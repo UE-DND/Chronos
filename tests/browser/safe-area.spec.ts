@@ -175,6 +175,8 @@ test('sheet stays docked while its handle is pulled upwards', async ({
 		{ width: 932, height: 430 }
 	]) {
 		await page.setViewportSize(viewport);
+		// The app updates its viewport token after the browser dispatches resize events.
+		await expect(page.locator('html')).toHaveCSS('--app-viewport-height', `${viewport.height}px`);
 		const handle = (await sheet.locator('.touch-none').boundingBox())!;
 		const x = handle.x + handle.width / 2;
 		const y = handle.y + handle.height / 2;
