@@ -11,8 +11,8 @@ allowBuilds:
   protobufjs: true
   workerd: true
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-  vite-plus: 1.7.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
 minimumReleaseAgeExclude:
   - pnpm@12.4.2
   - '@pnpm/exe.android-arm64@12.4.2'
