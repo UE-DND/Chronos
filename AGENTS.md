@@ -1,67 +1,42 @@
-<!--VITE PLUS START-->
+# Chronos
 
-# Using Vite+, the Unified Toolchain for the Web
+Chronos is a microkernel, plugin-driven timetable PWA and mobile app built with TypeScript, Svelte 5 (Runes), SvelteKit 3, Tailwind CSS 4, Capacitor 8 and Vite+ (`vp`, Node `26.13.0`, pnpm `12.4.2`). `packages/core` owns platform-independent domain models, scheduling algorithms, `ChronosEngine`, `ScopedContext` and slot/port contracts, while `packages/ui-kit` owns shared Svelte components, `ReactiveChronosController` and `ChronosMountable` containers. `apps/web` (`#lib/`, Dexie `ChronosDB`, Service Worker/PWA and `/api/plugins/[pluginId]/[...action]`) and `apps/mobile` (Capacitor shell, native updater and `CapacitorHttpSession`) implement host adapters (`$chronos-platform-adapter`). `packages/plugins/*` holds official plugins (`defineChronosPlugin`), `packages/codec-kit` provides shared codecs, and `scripts/` handles plugin builds, boundary checks and release tooling.
 
-This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
+## Architecture, plugin and stability contracts
 
-Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
+- Enforce workspace boundaries checked by `scripts/architecture/check-boundaries.ts`: keep `packages/core` pure (no `svelte`, `$app`, `$env`, `@capacitor/*` or DOM global reads/mutations), keep `packages/ui-kit` independent of hosts and business plugins, keep plugins isolated from host internals and other plugins, and never pull `@capacitor/*` into pure-Web builds.
+- Keep `ChronosEngine` snapshots read-only and mutate timetables through semantic actions (`ctx.actions` / engine methods) rather than overwriting lists from UI drafts. Return `null` from storage queries only for missing records; propagate DB, deserialization and mapping failures upward.
+- Gate plugin networking through `IPluginHttpService` (`allowedDomains` intersection, excluding public suffixes) and `/api/plugins/[pluginId]/[...action]` (`PluginDispatcher`, host version/profile header checks and per-process `PluginRateLimiter`). In `apps/mobile`, keep `CapacitorHttpSession` disabling auto-redirects and checking HTTPS, allowed domains and credential stripping across hops, preserve `org.uednd.chronos` signing/WebView `>= 116` guards (`apps/mobile/capacitor.config.ts`), and pass only public Firebase config (`PUBLIC_FIREBASE_*` / `google-services.json`).
+- Assemble distributions via `apps/web/config/distributions.toml`, `deploy-targets.ts` and `apps/web/scripts/run-host.ts`. Treat `dist/plugin-market/`, `apps/web/static/official-plugins/`, `*.generated.*` and `apps/web/static/licenses/third-party.json` as generated artifacts; never edit or reformat built plugin `.js` bundles (manifest SHA-256 verification).
+- Preserve backward compatibility for Dexie (`ChronosDB`), path-scoped storage namespaces (`createStorageNamespace`), plugin KV/binary formats, share-link and plugin manifest wire formats, and native update/deep-link protocols unless a breaking change is explicitly authorized.
 
-## Built-in Commands vs Scripts
+## Svelte, TypeScript and localization
 
-`vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
-
-## Running Scripts
-
-Run TypeScript and JavaScript files with `vpx <file>`, for example `vpx ./scripts/seed.ts --dry-run`. It handles enums, decorators, JSX, and tsconfig `paths`, so do not add `tsx` or `ts-node` to run scripts. `vpx --watch <file>` reruns the file when a file it uses changes, in place of `tsx watch`. `vp node <file>` runs plain Node.js.
-
-## Tool Versions
-
-Run `vp toolchain` to show versions and relationships in the active Vite+
-release. Add a tool name to select part of the graph. For example, run
-`vp toolchain vite`. Use `--global` to ignore the local `vite-plus` package. Use
-`vp why <package>` to show the package-manager dependency graph.
-
-## Review Checklist
-
-- [ ] Run `vp install` after pulling remote changes and before getting started.
-- [ ] Run `vp check` and `vp test` to format, lint, type check and test changes.
-- [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts necessary for validation, run via `vp run <script>`.
-- [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
-
-<!--VITE PLUS END-->
-
-## Quick Overview
-
-Chronos is a PWA timetable app.
-
-- Stack: TypeScript, Svelte 5, SvelteKit, Tailwind CSS 4
-- Data & i18n: Dexie (Client-side), Paraglide (en / zh-cn), Firebase Analytics
-- Package Manager: Use `vp` / `vpx` CLI only (do not invoke pnpm / npm / yarn / npx directly). `vpx` is the only allowed runner for one-off package binaries (e.g. `vpx @sveltejs/mcp ...`).
-- Developer docs: See `CONTRIBUTING.md` at the repository root
-
-## Write Code
-
-For behavior, framework, or architecture changes, use `.agents/skills/tobelazy/SKILL.md` to select relevant guidance. Simple edits need only the local context and a diff review.
-
-Proceed through implementation and applicable validation without waiting for plan approval. Decide reversible implementation details independently and do not reconfirm actions already authorized. Ask only about ambiguities that materially affect acceptance or unauthorized decisions involving data loss, breaking external protocols, or adding dependencies. Continue independent work while awaiting an answer. Declare authorized breaking changes in the final response.
-
-## Response Format
-
-Be concise. Do not write unsolicited "WHY" explanations. Required declarations (breaking changes, root cause, validation results) always override this.
-
-## Commit Convention
-
-Use Gitmoji format: `<emoji> <concise Chinese>` (no `feat:`/`fix:` prefix). e.g., `✨ 新增课表导出功能`.
-Do not commit / push unless explicitly requested; reporting completion ≠ committing.
-
-## Branch, Commit, and PR Contracts
-
-- Keep each commit focused on one logical change and follow the Commit Convention above.
-- When a larger change can be split into independently reviewable layers and an upper layer depends on lower-layer work that is not merged yet, prefer stacked pull requests: target the bottom pull request at the trunk and each higher pull request at the immediately preceding branch. Keep unrelated changes in separate pull requests targeting the appropriate trunk; all branches in a stack must belong to the same repository.
-- Pull request titles do not need Gitmoji. Use `.github/pull_request_template.md` for descriptions and omit the release-notes section for non-release pull requests.
+- Target strict TypeScript (`tsconfig.json`: `strict: true`, `checkJs: true`), include explicit file extensions on `#lib/*` imports in `apps/web`, and follow root `vite.config.ts` `fmt` (tabs, single quotes, no trailing commas, `printWidth: 100`, Tailwind sorting) and `lint` (`typeAware`, `typeCheck`, no floating/misused promises, `eqeqeq` or `debugger`).
+- Write Svelte 5 Runes (`runes: true`). For behavior, framework or architecture changes, follow `.agents/skills/tobelazy/SKILL.md` (and `.agents/docs/adr/README.md` / `CONTRIBUTING.md` for deeper guidance), and validate Svelte logic changes with `svelte-autofixer` (Svelte MCP or `vpx @sveltejs/mcp`).
+- Keep `zh-cn` and `en` in sync. Route host UI copy through `hostT` and `apps/web/src/lib/i18n/host-messages/{zh-cn,en}.ts` (`HOST_MESSAGES`), and plugin copy through `t` / `pluginText` in each plugin's `I18nCatalog`; do not edit generated `apps/web/src/lib/paraglide` files.
 
 ## Validation
 
-Canonical commands are `vp run check` and `vp run test` (see `CONTRIBUTING.md`; the `vite.config.ts` tasks perform project-specific setup and plugin preparation before running the underlying checks). Run scoped single-file tests during iteration, full suite once at the end; docs-only changes may skip tests with a note. Run `vp install` after cloning, switching branches, pulling dependency changes, or when the installation is stale. On env issues run `vp env doctor`, attempt the obvious fix first, and only ask for help if still blocked.
+Run commands from the repository root with Vite+ (`vp` / `vpx`, Node `26.13.0`); never invoke `pnpm`, `npm`, `yarn` or `npx` directly. Run `vp install` after cloning, switching branches or pulling dependency changes, and copy `.env.example` to `apps/web/.env.local` for local env overrides. Always use `vp run <task>` rather than bare `vp dev` / `vp build` so plugin and profile artifacts stay prepared.
 
-Skills share these validation results for the same final code state. Rerun affected checks only after further changes, failures, or new evidence. Fix failures caused by the requested change; report unrelated failures without expanding scope. Work is complete when the requested behavior is implemented, applicable validation is complete, and any remaining limitations are reported.
+```bash
+vp run check
+vp run test
+```
+
+Run scoped tests during development (`vp test <file>` at root or `vp run test:web -- <file>` for Web-hosted suites) and `vp run test` (`build:official-plugins` + workspace Vitest) at completion. For changes affecting plugins, host assembly, PWA/offline updates, adapters or native code, also run the affected verification tasks:
+
+```bash
+vp run verify:official-plugins
+vp run build          # or build:cloudflare / build:pages / build:mobile / mobile:build
+vp run test:browser   # Playwright PWA regression (run `vp exec playwright install chromium` once)
+```
+
+For plugin mount-boundary or KV/BroadcastChannel storage changes, run `vpx packages/ui-kit/tests/browser/verify-mountable.ts` and `vpx scripts/verify-plugin-storage.ts`. For `apps/mobile/` native changes, also verify `./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug` in `apps/mobile/android/` (and unsigned iOS `xcodebuild` when touching shared or iOS paths). Docs-only changes may skip tests with a note (`vp fmt --check <files>` and `git diff --check`). After further edits, failures or new evidence, rerun affected checks only. Fix regressions introduced by the change and report unrelated failures or remaining limitations.
+
+## Workflow and Git
+
+- Implement and validate without waiting for plan approval. Decide reversible details independently. Ask only when ambiguity materially affects acceptance or a decision about data loss, external protocol breaks or new dependencies lacks authorization. Continue independent work while waiting. Report authorized breaking changes.
+- Commit or push only on explicit request. Give each commit one logical change and a Gitmoji title of the form `<emoji> <concise Chinese summary>` (no `feat:`/`fix:` prefix). Gitmoji is optional for PR titles.
+- Prefer stacked PRs for dependent, independently reviewable changes. Keep each stack in one repository. Target `master` trunk with the first PR and the preceding branch with each subsequent PR. Open separate PRs against `master` for unrelated changes, using `.github/pull_request_template.md` (omitting the release-notes section for non-release PRs).
