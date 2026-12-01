@@ -12,7 +12,7 @@ import type { InstalledOfficialPluginRecord } from './official-plugin-types';
 describe('official-plugin-hmr', () => {
 	let mockService: Partial<OfficialPluginService>;
 	let mockEngine: Partial<ChronosEngine>;
-	let applyHotUpdateFn: ReturnType<typeof vi.fn>;
+	let applyHotUpdateFn: ReturnType<typeof vi.fn<OfficialPluginService['applyHotUpdate']>>;
 	let notifyFn: ReturnType<typeof vi.fn>;
 	let setThemeFn: ReturnType<typeof vi.fn>;
 	let installedMap: Map<string, InstalledOfficialPluginRecord>;
@@ -44,24 +44,26 @@ describe('official-plugin-hmr', () => {
 		vi.stubGlobal('window', {});
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('[]')));
 		installedMap = new Map([['tool-test', { ...sampleRecord }]]);
-		applyHotUpdateFn = vi.fn().mockImplementation(async (data) => {
-			const existing = installedMap.get(data.id)!;
-			const updated = {
-				...existing,
-				code: data.code,
-				cssCode: data.cssCode,
-				origin: { kind: 'user' as const },
-				installedAt: Date.now()
-			};
-			installedMap.set(data.id, updated);
-			return updated;
-		});
+		applyHotUpdateFn = vi
+			.fn<OfficialPluginService['applyHotUpdate']>()
+			.mockImplementation(async (data) => {
+				const existing = installedMap.get(data.id)!;
+				const updated = {
+					...existing,
+					code: data.code,
+					cssCode: data.cssCode,
+					origin: { kind: 'user' as const },
+					installedAt: Date.now()
+				};
+				installedMap.set(data.id, updated);
+				return updated;
+			});
 		notifyFn = vi.fn();
 		setThemeFn = vi.fn();
 
 		mockService = {
 			getInstalled: vi.fn().mockImplementation((id: string) => installedMap.get(id)),
-			applyHotUpdate: applyHotUpdateFn as any
+			applyHotUpdate: applyHotUpdateFn
 		};
 
 		mockEngine = {
@@ -337,9 +339,9 @@ describe('official-plugin-hmr', () => {
 		});
 		let updateSignal: AbortSignal | undefined;
 		applyHotUpdateFn.mockImplementationOnce(async (_data, options) => {
-			updateSignal = options.signal;
+			updateSignal = options?.signal;
 			await gate;
-			options.signal.throwIfAborted();
+			options?.signal?.throwIfAborted();
 			return sampleRecord;
 		});
 		const first = enqueuePluginHmr(service, engine, payload);

@@ -57,13 +57,6 @@ const shouldAnalyze = process.env.ANALYZE === 'true';
 const basePath = targetDef.basePath;
 const storageNamespace = createStorageNamespace(basePath);
 
-function resolveVendorChunkName(id: string): string | undefined {
-	if (!id.includes('node_modules')) return undefined;
-	if (id.includes('dexie')) return 'vendor-dexie';
-	if (id.includes('marked')) return 'vendor-marked';
-	return undefined;
-}
-
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), 'PUBLIC_');
 	const firebaseWebConfigured = Boolean(
@@ -146,7 +139,10 @@ export default defineConfig(({ mode }) => {
 			rolldownOptions: {
 				output: {
 					codeSplitting: {
-						groups: [{ debugName: 'vendor', name: resolveVendorChunkName }]
+						groups: [
+							{ name: 'vendor-dexie', test: /[\\/]node_modules[\\/]dexie[\\/]/, priority: 20 },
+							{ name: 'vendor-marked', test: /[\\/]node_modules[\\/]marked[\\/]/, priority: 10 }
+						]
 					}
 				}
 			}
@@ -155,30 +151,6 @@ export default defineConfig(({ mode }) => {
 			fs: {
 				allow: [webRoot, monorepoRoot]
 			}
-		},
-		staged: {
-			'*': 'vp check --fix'
-		},
-		fmt: {
-			useTabs: true,
-			singleQuote: true,
-			trailingComma: 'none',
-			printWidth: 100,
-			sortPackageJson: false,
-			sortTailwindcss: {
-				stylesheet: './src/routes/layout.css'
-			},
-			svelte: {},
-			ignorePatterns: [
-				'package-lock.json',
-				'pnpm-lock.yaml',
-				'yarn.lock',
-				'bun.lock',
-				'bun.lockb',
-				'static/',
-				'.svelte-kit/',
-				'**/*.generated.ts'
-			]
 		},
 		plugins: lazyPlugins(() => [
 			hostBuildContextPlugin(monorepoRoot),

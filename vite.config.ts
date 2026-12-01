@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vite-plus';
+import { defineConfig, lazyPlugins } from 'vite-plus';
 import { createChronosAlias } from './scripts/resolve-chronos-aliases.ts';
 
 const chronosAlias = createChronosAlias();
@@ -224,6 +224,12 @@ export default defineConfig({
 		options: {
 			typeAware: true,
 			typeCheck: true
+		},
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'error',
+			'@typescript-eslint/no-misused-promises': 'error',
+			eqeqeq: ['error', 'always', { null: 'ignore' }],
+			'no-debugger': 'error'
 		}
 	},
 	fmt: {
@@ -251,13 +257,13 @@ export default defineConfig({
 			'apps/mobile/ios/**'
 		]
 	},
-	plugins: [
+	plugins: lazyPlugins(() => [
 		svelte({
 			compilerOptions: {
 				runes: true
 			}
 		})
-	],
+	]),
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',
