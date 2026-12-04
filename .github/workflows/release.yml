@@ -162,7 +162,7 @@ jobs:
           PROFILE: ${{ matrix.profile }}
           COMMIT: ${{ needs.version.outputs.commit }}
           REPOSITORY: ${{ github.repository }}
-        run: node --experimental-strip-types scripts/official-plugin-build/android-release.ts reuse release-apks "$REPOSITORY" "$TAG" "$PROFILE" "$COMMIT" "$PUBLIC_ANDROID_SIGNING_CERT_SHA256"
+        run: node scripts/official-plugin-build/android-release.ts reuse release-apks "$REPOSITORY" "$TAG" "$PROFILE" "$COMMIT" "$PUBLIC_ANDROID_SIGNING_CERT_SHA256"
       - name: Build Android APK for ${{ matrix.name }}
         if: steps.reuse.outputs.reused != 'true'
         env:
@@ -198,7 +198,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/release-apks"
           cp "$APK" "$GITHUB_WORKSPACE/release-apks/${BASE_NAME}.apk"
           cd "$GITHUB_WORKSPACE"
-          node --experimental-strip-types scripts/official-plugin-build/android-release.ts inspect "release-apks/${BASE_NAME}.apk" apps/web/build/version.json "$ACTUAL_CERTIFICATE"
+          node scripts/official-plugin-build/android-release.ts inspect "release-apks/${BASE_NAME}.apk" apps/web/build/version.json "$ACTUAL_CERTIFICATE"
       - name: Verify reused APK signature
         if: steps.reuse.outputs.reused == 'true'
         run: |
@@ -292,7 +292,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           COMMIT: ${{ needs.version.outputs.commit }}
-        run: node --experimental-strip-types scripts/official-plugin-build/plugin-release.ts stage dist/plugin-market dist/plugin-history apps/web/build "$VERSION" "$COMMIT"
+        run: node scripts/official-plugin-build/plugin-release.ts stage dist/plugin-market dist/plugin-history apps/web/build "$VERSION" "$COMMIT"
       - name: Save immutable plugin history
         run: |
           git -C dist/plugin-history add releases
@@ -347,7 +347,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           PREVIOUS: ${{ needs.build.outputs.previous }}
-        run: node --experimental-strip-types scripts/official-plugin-build/plugin-release.ts smoke https://ue-dnd.github.io/Chronos/plugins/releases/ "$VERSION" "$PREVIOUS"
+        run: node scripts/official-plugin-build/plugin-release.ts smoke https://ue-dnd.github.io/Chronos/plugins/releases/ "$VERSION" "$PREVIOUS"
 
   cloudflare:
     name: Deploy Cloudflare production
@@ -387,17 +387,17 @@ jobs:
           path: release-ipas
           merge-multiple: true
       - name: Collect the iOS release record
-        run: node --experimental-strip-types scripts/official-plugin-build/ios-release.ts collect release-ipas ios-release.json
+        run: node scripts/official-plugin-build/ios-release.ts collect release-ipas ios-release.json
       - name: Publish a complete immutable Android release with combined notes
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-        run: node --experimental-strip-types scripts/official-plugin-build/android-release.ts publish release-apks "$REPOSITORY" android-release.json ios-release.json
+        run: node scripts/official-plugin-build/android-release.ts publish release-apks "$REPOSITORY" android-release.json ios-release.json
       - name: Publish immutable IPA assets to the same release
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-        run: node --experimental-strip-types scripts/official-plugin-build/ios-release.ts publish release-ipas "$REPOSITORY" ios-release-published.json
+        run: node scripts/official-plugin-build/ios-release.ts publish release-ipas "$REPOSITORY" ios-release-published.json
       - name: Upload Android release record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -446,8 +446,8 @@ jobs:
         run: |
           git fetch origin chronos/plugin-dist
           git worktree add --detach history FETCH_HEAD
-          node --experimental-strip-types scripts/official-plugin-build/android-release.ts stage history site records/android-release.json
-          node --experimental-strip-types scripts/official-plugin-build/ios-release.ts stage history site records/ios-release-published.json
+          node scripts/official-plugin-build/android-release.ts stage history site records/android-release.json
+          node scripts/official-plugin-build/ios-release.ts stage history site records/ios-release-published.json
           git -C history add android ios
           if ! git -C history diff --cached --quiet; then
             git -C history -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m '📦 保存移动端就绪发布记录'
@@ -502,8 +502,8 @@ jobs:
           path: records
       - name: Verify published mobile feeds and unchanged website identity
         run: |
-          node --experimental-strip-types scripts/official-plugin-build/android-release.ts smoke https://ue-dnd.github.io/Chronos/ records/android-release.json original-site/version.json
-          node --experimental-strip-types scripts/official-plugin-build/ios-release.ts smoke https://ue-dnd.github.io/Chronos/ records/ios-release-published.json
+          node scripts/official-plugin-build/android-release.ts smoke https://ue-dnd.github.io/Chronos/ records/android-release.json original-site/version.json
+          node scripts/official-plugin-build/ios-release.ts smoke https://ue-dnd.github.io/Chronos/ records/ios-release-published.json
       - name: Mark GitHub release as latest after all verifications pass
         env:
           GH_TOKEN: ${{ github.token }}

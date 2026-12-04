@@ -88,7 +88,7 @@ jobs:
           PROJECT=apps/mobile/ios/App/App.xcodeproj/project.pbxproj
           MARKETING="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT" | sort -u)"
           BUILD="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$PROJECT" | sort -u)"
-          EXPECTED_BUILD="$(node --experimental-strip-types scripts/versioning.ts "$VERSION")"
+          EXPECTED_BUILD="$(node scripts/versioning.ts "$VERSION")"
           [[ "$MARKETING" == "$VERSION" ]] || { echo "MARKETING_VERSION $MARKETING != $VERSION" >&2; exit 1; }
           [[ "$BUILD" == "$EXPECTED_BUILD" ]] || { echo "CURRENT_PROJECT_VERSION $BUILD != $EXPECTED_BUILD" >&2; exit 1; }
 
@@ -106,7 +106,7 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           COMMIT: ${{ inputs.ref }}
           REPOSITORY: ${{ github.repository }}
-        run: node --experimental-strip-types scripts/official-plugin-build/ios-release.ts reuse release-ipas "$REPOSITORY" "$TAG" "$PROFILE" "$COMMIT"
+        run: node scripts/official-plugin-build/ios-release.ts reuse release-ipas "$REPOSITORY" "$TAG" "$PROFILE" "$COMMIT"
 
       - name: Build unsigned IPA for ${{ inputs.name }}
         if: steps.reuse.outputs.reused != 'true'
@@ -131,7 +131,7 @@ jobs:
           test -s "$APP/GoogleService-Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw -o - "$APP/Info.plist")" == 'org.uednd.chronos'
           test "$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist")" == "$VERSION"
-          test "$(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist")" == "$(node --experimental-strip-types scripts/versioning.ts "$VERSION")"
+          test "$(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist")" == "$(node scripts/versioning.ts "$VERSION")"
           PAYLOAD="$RUNNER_TEMP/ipa/Payload"
           rm -rf "$RUNNER_TEMP/ipa"
           mkdir -p "$PAYLOAD"
@@ -141,7 +141,7 @@ jobs:
           mkdir -p release-ipas
           IPA="$GITHUB_WORKSPACE/release-ipas/${BASE_NAME}.ipa"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$IPA" Payload)
-          node --experimental-strip-types scripts/official-plugin-build/ios-release.ts inspect "$IPA" apps/web/build/version.json
+          node scripts/official-plugin-build/ios-release.ts inspect "$IPA" apps/web/build/version.json
           ls -lh release-ipas
 
       - name: Upload IPA artifact
