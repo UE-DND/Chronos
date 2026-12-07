@@ -216,7 +216,7 @@ export function checkBoundaries(
 				if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
 					const name = ts.isPropertyAccessExpression(node)
 						? node.name.text
-						: node.argumentExpression && ts.isStringLiteralLike(node.argumentExpression)
+						: ts.isStringLiteralLike(node.argumentExpression)
 							? node.argumentExpression.text
 							: undefined;
 					const symbol = name

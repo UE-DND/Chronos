@@ -392,7 +392,6 @@ final class ChronosUpdateManager {
             }
             synchronized (this) { checkpoint(taskId); put("privateReady", true); save(); }
             verifyApk(file, target);
-            checkpoint(taskId);
             final int sessionId;
             synchronized (this) {
                 checkpoint(taskId);

@@ -82,11 +82,6 @@ final class TodayWidgetData {
 		int preparingIndex = findIndex(items, CourseStatus.PREPARING);
 		int upcomingIndex = findIndex(items, CourseStatus.UPCOMING);
 		int focusIndex = currentIndex >= 0 ? currentIndex : preparingIndex >= 0 ? preparingIndex : upcomingIndex;
-		if (focusIndex < 0) {
-			Collections.reverse(items);
-			if (!items.isEmpty()) items.get(0).showStatus = true;
-			return items;
-		}
 
 		List<CourseItem> prioritized = new ArrayList<>(items.size());
 		prioritized.addAll(items.subList(focusIndex, items.size()));

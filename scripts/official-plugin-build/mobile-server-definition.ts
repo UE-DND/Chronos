@@ -48,11 +48,6 @@ function validateDefinition(
 			);
 		}
 	}
-	if (!actions.has(serverAction)) {
-		throw new Error(
-			`mobilePluginDefinition.actions must match serverDefinition.proxy.action (${serverAction})`
-		);
-	}
 	if (!Array.isArray(candidate.cookieOrigins)) {
 		throw new Error('mobilePluginDefinition.cookieOrigins must be an array');
 	}

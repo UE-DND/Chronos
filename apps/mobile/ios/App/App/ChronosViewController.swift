@@ -24,7 +24,7 @@ class ChronosViewController: CAPBridgeViewController {
     private func checkStartupDisplay() {
         guard !splashHidden, let webView else { return }
         webView.evaluateJavaScript("window.__chronosStartupDisplayReady === true") { [weak self] result, _ in
-            let ready = (result as? Bool) == true || (result as? NSNumber)?.boolValue == true
+            let ready = (result as? Bool) == true
             if ready {
                 self?.hideStartupSplash()
             }

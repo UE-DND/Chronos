@@ -162,6 +162,7 @@ async function downloadPackage(
 				console.error('[iOS updater] Could not attach download progress listener:', error);
 				return null;
 			});
+		let saved: { sha256: string; uri: string };
 		try {
 			if (current.canceled) throw coded('download_canceled', 'Update canceled');
 			reportProgress(onProgress, 'downloading', null);
@@ -169,7 +170,8 @@ async function downloadPackage(
 			const result = await plugin.download({ url: update.ipaUrl, sha256: update.sha256 });
 			if (result.sha256 !== update.sha256)
 				throw coded('integrity_mismatch', 'iOS package digest mismatch');
-			verified = { sha256: result.sha256, uri: result.uri };
+			saved = { sha256: result.sha256, uri: result.uri };
+			verified = saved;
 		} catch (error) {
 			if (current.canceled || isCancelMessage(error))
 				throw coded('download_canceled', 'Update canceled', error);
@@ -188,8 +190,6 @@ async function downloadPackage(
 			}
 		}
 
-		const saved = verified;
-		if (!saved) throw coded('download_failed', 'Could not download the iOS package');
 		if (current.canceled) throw coded('download_canceled', 'Update canceled');
 		reportProgress(onProgress, 'installing', null);
 		await sharePackage(saved.uri, filenameFor(update));

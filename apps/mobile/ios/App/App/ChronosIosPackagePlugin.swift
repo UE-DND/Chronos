@@ -74,7 +74,6 @@ private final class PackageDownload: NSObject, URLSessionDownloadDelegate {
     private var status = 0
     private var moved = false
     private var canceled = false
-    private var completed = false
 
     init(plugin: ChronosIosPackagePlugin, call: CAPPluginCall, expected: String, destination: URL) {
         self.plugin = plugin
@@ -100,12 +99,8 @@ private final class PackageDownload: NSObject, URLSessionDownloadDelegate {
     }
 
     private func finish() {
-        guard !completed else { return }
-        completed = true
         session?.finishTasksAndInvalidate()
-        if let plugin {
-            plugin.complete(self)
-        }
+        plugin?.complete(self)
     }
 
     func urlSession(

@@ -43,7 +43,6 @@ export async function readAndroidInstallationIdentity() {
 }
 
 async function updateAndroidTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): Promise<void> {
-	if (!isCapacitorNative() || Capacitor.getPlatform() !== 'android') return;
 	const widget = registerPlugin<{
 		updateSnapshot(options: { snapshot: TodayWidgetSnapshot }): Promise<void>;
 	}>('ChronosWidget');
@@ -51,12 +50,7 @@ async function updateAndroidTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): 
 }
 
 export function isCapacitorNative(): boolean {
-	if (typeof window === 'undefined') return false;
-	try {
-		return Capacitor.isNativePlatform();
-	} catch {
-		return false;
-	}
+	return typeof window !== 'undefined' && Capacitor.isNativePlatform();
 }
 
 export async function readIosInstallationIdentity() {
@@ -112,8 +106,7 @@ async function handleClipboardCall(method: string, params?: unknown): Promise<un
 	}
 
 	if (method === 'readText') {
-		const result = await Clipboard.read();
-		return result.value ?? '';
+		return (await Clipboard.read()).value;
 	}
 	if (method === 'writeText') {
 		const text = (params as { text?: string })?.text ?? '';
@@ -145,13 +138,11 @@ export function createCapacitorNativeBridge(): NativeHostBridge {
 let activeSetBackListener: ((enabled: boolean) => void) | null = null;
 
 export function updateMobileBackState(canGoBack: boolean): void {
-	if (typeof window === 'undefined' || !isCapacitorNative() || !Capacitor.isPluginAvailable('App'))
-		return;
 	activeSetBackListener?.(canGoBack);
 }
 
 export function initMobilePlatform(callbacks?: HostPlatformInitCallbacks): () => void {
-	if (typeof window === 'undefined' || !isCapacitorNative()) return () => {};
+	if (!isCapacitorNative()) return () => {};
 
 	if (Capacitor.getPlatform() === 'android') void flushAndroidUpdateEvents().catch(() => {});
 
@@ -160,7 +151,7 @@ export function initMobilePlatform(callbacks?: HostPlatformInitCallbacks): () =>
 	(window as unknown as Record<string, unknown>)[CHRONOS_NATIVE_BRIDGE_KEY] = bridge;
 
 	// 2. Request persistent storage for WebView IndexedDB
-	if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+	if (navigator.storage?.persist) {
 		void navigator.storage.persist().catch(() => {});
 	}
 
@@ -269,7 +260,7 @@ export function initMobilePlatform(callbacks?: HostPlatformInitCallbacks): () =>
 			void handle.remove();
 		}
 		activeHandles.length = 0;
-		Reflect.deleteProperty(window as object, CHRONOS_NATIVE_BRIDGE_KEY);
+		Reflect.deleteProperty(window, CHRONOS_NATIVE_BRIDGE_KEY);
 	};
 }
 
@@ -354,8 +345,7 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 		platformType,
 		supportsPwaInstall: false,
 		shouldShowInstallGuide: false,
-		classNotifications:
-			isNative && platformType === 'android' ? createAndroidClassNotifications() : undefined,
+		classNotifications: platformType === 'android' ? createAndroidClassNotifications() : undefined,
 		init(callbacks) {
 			return initMobilePlatform(callbacks);
 		},
@@ -371,10 +361,10 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 		shareFile(filename: string, content: string | Uint8Array, mimeType: string) {
 			return shareFileWithMobile(filename, content, mimeType);
 		},
-		...(isNative && platformType === 'android'
+		...(platformType === 'android'
 			? { updateTodayWidgetSnapshot: updateAndroidTodayWidgetSnapshot }
 			: {}),
-		...(isNative && (platformType === 'android' || platformType === 'ios')
+		...(platformType !== 'web'
 			? {
 					wrapHttpService(inner: IHttpService): IHttpService {
 						const registry = createGeneratedMobilePluginServerRegistry(
@@ -384,7 +374,7 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 					}
 				}
 			: {}),
-		...(isNative && (platformType === 'android' || platformType === 'ios')
+		...(platformType !== 'web'
 			? {
 					analytics: {
 						async logEvent(name, params) {
@@ -399,12 +389,11 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 				}
 			: {}),
 		getAndroidInstallationIdentity:
-			isNative && platformType === 'android' ? readAndroidInstallationIdentity : undefined,
-		getIosInstallationIdentity:
-			isNative && platformType === 'ios' ? readIosInstallationIdentity : undefined,
+			platformType === 'android' ? readAndroidInstallationIdentity : undefined,
+		getIosInstallationIdentity: platformType === 'ios' ? readIosInstallationIdentity : undefined,
 		getUpdateAction(): PlatformUpdateAction {
-			if (isNative && platformType === 'android') return createAndroidUpdateAction();
-			if (isNative && platformType === 'ios') return createIosUpdateAction();
+			if (platformType === 'android') return createAndroidUpdateAction();
+			if (platformType === 'ios') return createIosUpdateAction();
 			return {
 				mode: 'external-link',
 				canApplyInApp: false,

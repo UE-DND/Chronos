@@ -151,9 +151,8 @@ export async function compileOfficialPluginEntry(
 	}
 
 	let cssCode: string | null = null;
-	const distFiles = existsSync(outDir) ? readdirSync(outDir) : [];
-	const emittedCss = distFiles.find((f) => f.endsWith('.css'));
-	if (emittedCss && existsSync(resolve(outDir, emittedCss))) {
+	const emittedCss = readdirSync(outDir).find((f) => f.endsWith('.css'));
+	if (emittedCss) {
 		const raw = readFileSync(resolve(outDir, emittedCss), 'utf8');
 		if (raw.trim().length > 0) cssCode = raw;
 	}

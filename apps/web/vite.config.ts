@@ -124,7 +124,7 @@ export default defineConfig(({ mode }) => {
 			),
 			__CHRONOS_PROFILE__: JSON.stringify(resolveProfileId()),
 			__CHRONOS_PLUGIN_MARKET_BASE_URL__: JSON.stringify(
-				process.env.CHRONOS_PLUGIN_MARKET_BASE_URL ?? env.CHRONOS_PLUGIN_MARKET_BASE_URL ?? ''
+				process.env.CHRONOS_PLUGIN_MARKET_BASE_URL ?? ''
 			),
 			__ANDROID_RELEASE_FEED_URL__: JSON.stringify(
 				env.PUBLIC_ANDROID_RELEASE_FEED_URL?.trim() ?? ''

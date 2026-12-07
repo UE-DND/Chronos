@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveMarketFile, marketFiles } from './market-files.ts';
@@ -37,7 +37,6 @@ function verifySelfContainedPluginCss(
 	webPublicDir: string
 ): number {
 	let failures = 0;
-	const seen = new Set<string>();
 
 	for (const manifestUrl of catalog.manifests) {
 		const manifestPath = resolveMarketFile(
@@ -45,11 +44,8 @@ function verifySelfContainedPluginCss(
 			resolve(webPublicDir, 'catalog.json'),
 			manifestUrl
 		);
-		if (!existsSync(manifestPath)) continue;
 		const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
-		const pluginId = typeof manifest.id === 'string' ? manifest.id : undefined;
-		if (!pluginId || seen.has(pluginId)) continue;
-		seen.add(pluginId);
+		const pluginId = manifest.id as string;
 
 		if (!pluginRequiresTailwindSource(pluginId)) continue;
 
@@ -61,12 +57,6 @@ function verifySelfContainedPluginCss(
 		}
 
 		const cssPath = resolveMarketFile(webPublicDir, manifestPath, cssUrl);
-		if (!existsSync(cssPath)) {
-			console.error(`✗ ${pluginId}: missing bundle.css at ${cssUrl}`);
-			failures++;
-			continue;
-		}
-
 		const cssContent = readFileSync(cssPath, 'utf8');
 		if (PREFLIGHT_MARKERS.some((marker) => cssContent.includes(marker))) {
 			console.error(`✗ ${pluginId}: bundle.css appears to include Tailwind Preflight`);
@@ -106,29 +96,20 @@ export function verifyOfficialPlugins(webPublicDir = defaultWebPublicDir, checkC
 			resolve(webPublicDir, 'catalog.json'),
 			manifestUrl
 		);
-		if (!existsSync(manifestPath)) {
-			console.error(`✗ missing manifest: ${manifestUrl}`);
-			failures++;
-			continue;
-		}
 		const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
-		const pluginId = typeof manifest.id === 'string' && manifest.id ? manifest.id : manifestUrl;
+		const pluginId = manifest.id as string;
 
 		let assetBytes = 0;
-		if (typeof manifest.colorsUrl === 'string') {
+		if (typeof manifest.colorsUrl === 'string' && manifest.colorsUrl) {
 			const colorPath = resolveMarketFile(webPublicDir, manifestPath, manifest.colorsUrl);
-			if (existsSync(colorPath)) {
-				const wallpaper = JSON.parse(readFileSync(colorPath, 'utf8')).wallpaper;
-				if (wallpaper) {
-					const imagePath = resolveMarketFile(webPublicDir, colorPath, wallpaper.url);
-					if (existsSync(imagePath)) assetBytes += readFileSync(imagePath).byteLength;
-					if (
-						!existsSync(imagePath) ||
-						createHash('sha256').update(readFileSync(imagePath)).digest('hex') !== wallpaper.sha256
-					) {
-						console.error(`✗ ${pluginId}: wallpaper integrity mismatch`);
-						failures++;
-					}
+			const wallpaper = JSON.parse(readFileSync(colorPath, 'utf8')).wallpaper;
+			if (wallpaper) {
+				const imagePath = resolveMarketFile(webPublicDir, colorPath, wallpaper.url);
+				const imageBytes = readFileSync(imagePath);
+				assetBytes += imageBytes.byteLength;
+				if (createHash('sha256').update(imageBytes).digest('hex') !== wallpaper.sha256) {
+					console.error(`✗ ${pluginId}: wallpaper integrity mismatch`);
+					failures++;
 				}
 			}
 		}
@@ -143,11 +124,6 @@ export function verifyOfficialPlugins(webPublicDir = defaultWebPublicDir, checkC
 				continue;
 			}
 			const assetPath = resolveMarketFile(webPublicDir, manifestPath, url);
-			if (!existsSync(assetPath)) {
-				console.error(`✗ ${pluginId}: missing asset ${url}`);
-				failures++;
-				continue;
-			}
 			const asset = readFileSync(assetPath);
 			assetBytes += asset.byteLength;
 			const actual = createHash('sha256').update(asset).digest('hex');

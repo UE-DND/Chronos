@@ -26,7 +26,7 @@ export function loadDevPluginBuildPayload(
 		id: plugin.id,
 		type: plugin.type,
 		rev: devRev,
-		manifest: manifest ?? undefined,
+		manifest,
 		code: readOptionalUtf8(resolve(revDir, OFFICIAL_PLUGIN_BUNDLE_JS)),
 		cssCode: readOptionalUtf8(resolve(revDir, OFFICIAL_PLUGIN_BUNDLE_CSS)),
 		colorsJson: readOptionalUtf8(resolve(revDir, 'colors.json')),
