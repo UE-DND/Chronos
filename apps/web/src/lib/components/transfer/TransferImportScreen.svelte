@@ -103,7 +103,7 @@
 				{@const isSelected = activeSlotId === slot.id}
 				<button
 					type="button"
-					id={importSegments[index]?.id}
+					id={importSegments[index].id}
 					role="tab"
 					aria-controls={panelId}
 					aria-selected={isSelected}

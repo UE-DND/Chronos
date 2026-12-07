@@ -64,15 +64,18 @@
 				sectionMap[targetSectionId] = section;
 			}
 
-			const context = item.onClick
-				? controller.getPluginContextForSlot('mine.item', item.id)
-				: undefined;
+			let onClick: (() => void | Promise<void>) | undefined;
+			if (item.onClick) {
+				const handler = item.onClick;
+				const context = controller.getPluginContextForSlot('mine.item', item.id);
+				onClick = () => handler.call(item, context);
+			}
 			section.items.push({
 				id: item.id,
 				title: resolveLocalizedText(item.title),
 				supporting: resolveLocalizedText(item.supporting),
 				href: item.href,
-				onClick: item.onClick && context ? () => item.onClick!(context) : undefined,
+				onClick,
 				icon: resolveIcon(item.icon, item.id),
 				iconTone: item.iconTone ?? 'neutral'
 			});

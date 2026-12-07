@@ -52,7 +52,7 @@
 
 	function openPicker() {
 		if (disabled || options.length === 0) return;
-		draftStart = validOption(startValue) ? startValue : (options[0]?.value ?? '');
+		draftStart = validOption(startValue) ? startValue : options[0].value;
 		draftEnd =
 			validOption(endValue) && Number(endValue) >= Number(draftStart) ? endValue : draftStart;
 		open = true;

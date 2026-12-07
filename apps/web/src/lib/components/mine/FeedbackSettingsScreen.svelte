@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { DEFAULT_USER_PREFERENCES, PREPARE_REMINDER_MINUTES_OPTIONS } from '@chronos/core';
+	import { PREPARE_REMINDER_MINUTES_OPTIONS } from '@chronos/core';
 	import { PickerWheel } from '@chronos/ui-kit';
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
@@ -17,17 +17,10 @@
 	onMount(() => {
 		hapticSupported = isVibrationSupported();
 	});
-	const hapticFeedbackEnabled = $derived(
-		shell.controller.userPreferences?.hapticFeedbackEnabled ?? true
-	);
-	const reduceMotionEnabled = $derived(
-		shell.controller.userPreferences?.reduceMotionEnabled ?? false
-	);
+	const hapticFeedbackEnabled = $derived(shell.controller.userPreferences.hapticFeedbackEnabled);
+	const reduceMotionEnabled = $derived(shell.controller.userPreferences.reduceMotionEnabled);
 
-	const prepareReminderMinutes = $derived(
-		shell.controller.userPreferences?.prepareReminderMinutes ??
-			DEFAULT_USER_PREFERENCES.prepareReminderMinutes
-	);
+	const prepareReminderMinutes = $derived(shell.controller.userPreferences.prepareReminderMinutes);
 	const notifications = $derived(shell.classNotifications.state);
 	let permissionHelpOpen = $state(false);
 	async function openNotificationSettings() {

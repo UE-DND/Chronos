@@ -132,7 +132,7 @@
 			return;
 		}
 
-		if ((wasExpanded && !currExpanded) || (wasPreview && !currPreviewActive) || displayedChanged) {
+		if (wasExpanded || wasPreview || displayedChanged) {
 			triggerGlassLinger();
 		}
 	});
@@ -144,10 +144,6 @@
 	});
 
 	$effect(() => {
-		if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-			hasFinePointer = false;
-			return;
-		}
 		const mediaQuery = window.matchMedia('(any-hover: hover) and (any-pointer: fine)');
 		const syncFinePointer = () => {
 			hasFinePointer = mediaQuery.matches;

@@ -16,15 +16,13 @@
 	let { shell }: { shell: AppShellController } = $props();
 	let layoutMode = $derived(shell.state.effectiveTimetableLayoutMode);
 	const compactLandscape = $derived(shell.state.compactLandscape);
-	let capsuleCornerStyle = $derived(
-		shell.controller.userPreferences?.capsuleCornerStyle ?? 'sharp'
-	);
+	let capsuleCornerStyle = $derived(shell.controller.userPreferences.capsuleCornerStyle);
 	let currentPeriodHighlightEnabled = $derived(
-		shell.controller.userPreferences?.currentPeriodHighlightEnabled ?? false
+		shell.controller.userPreferences.currentPeriodHighlightEnabled
 	);
 
 	const fontSettings = createFontSizeSettings({
-		initial: untrack(() => shell.controller.userPreferences?.fontSizeScale ?? 1),
+		initial: untrack(() => shell.controller.userPreferences.fontSizeScale),
 		preview: (scale) => shell.previewFontSizeScale(scale),
 		save: (scale) => shell.setFontSizeScale(scale),
 		onError: () => shell.controller.notify(hostT('wallpaper.settings.saveFailed'), 'error')
@@ -37,7 +35,7 @@
 		hostT('display.font.maximum')
 	]);
 	$effect(() => {
-		const saved = shell.controller.userPreferences?.fontSizeScale ?? 1;
+		const saved = shell.controller.userPreferences.fontSizeScale;
 		untrack(() => fontSettings.sync(saved));
 	});
 	onDestroy(() => fontSettings.destroy());
@@ -164,7 +162,7 @@
 			await shell.setCurrentPeriodHighlightEnabled(checked);
 		} catch {
 			currentPeriodHighlightEnabled =
-				shell.controller.userPreferences?.currentPeriodHighlightEnabled ?? false;
+				shell.controller.userPreferences.currentPeriodHighlightEnabled;
 			shell.controller.notify(hostT('wallpaper.settings.saveFailed'), 'error');
 		}
 	}

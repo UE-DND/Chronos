@@ -26,10 +26,10 @@
 	const compactLandscape = new MediaQuery('(orientation: landscape) and (max-height: 500px)');
 	const displayedTabs = $derived(compactLandscape.current ? sortedTabs.toReversed() : sortedTabs);
 	const activeTabId = $derived(shellTab.activeTabId);
-	const isEditing = $derived(Boolean(timetableScreen?.state.isEditing));
-	const isDragging = $derived(Boolean(timetableScreen?.interaction.isDragging));
-	const isDragOverDeleteZone = $derived(Boolean(timetableScreen?.interaction.drag?.overDeleteZone));
-	const hasTimetable = $derived(Boolean(timetableScreen?.state.currentTimetable));
+	const isEditing = $derived(timetableScreen.state.isEditing);
+	const isDragging = $derived(timetableScreen.interaction.isDragging);
+	const isDragOverDeleteZone = $derived(Boolean(timetableScreen.interaction.drag?.overDeleteZone));
+	const hasTimetable = $derived(Boolean(timetableScreen.state.currentTimetable));
 
 	let layoutOptionsSheet = $state(false);
 
@@ -57,7 +57,7 @@
 
 	function handleTabClick(event: MouseEvent, tab: BottomTabSlotContribution) {
 		haptic.medium();
-		if (timetableScreen?.state.isEditing && tab.hostPanel !== 'timetable') {
+		if (timetableScreen.state.isEditing && tab.hostPanel !== 'timetable') {
 			timetableScreen.setEditing(false);
 		}
 		if (tab.onClick) {
@@ -65,7 +65,7 @@
 			void tab.onClick(event, ctx);
 			return;
 		}
-		if (tab.hostPanel === 'timetable' && activeTabId === tab.id && timetableScreen) {
+		if (tab.hostPanel === 'timetable' && activeTabId === tab.id) {
 			timetableScreen.jumpToCurrentWeek();
 			return;
 		}

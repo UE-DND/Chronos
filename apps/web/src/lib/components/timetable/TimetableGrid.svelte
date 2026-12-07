@@ -462,10 +462,7 @@
 
 	const gridGestureHandlers = $derived(
 		interaction.createGridHandlers({
-			onClickEmpty: () => {
-				if (interaction.isDragging || interaction.isClickGuarded()) return;
-				interaction.exitEdit();
-			}
+			onClickEmpty: () => interaction.exitEdit()
 		})
 	);
 

@@ -54,16 +54,14 @@
 	const academicWeek = $derived(
 		timetable ? calendarService.calculateAcademicWeek(today, timetable.academicConfig) : null
 	);
-	const displayedWeek = $derived(controller.activeWeek ?? academicWeek ?? 1);
-	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? controller.activeWeek ?? 1));
-	const periodHighlightEnabled = $derived(
-		controller.userPreferences?.currentPeriodHighlightEnabled ?? false
-	);
+	const displayedWeek = $derived(controller.activeWeek);
+	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? controller.activeWeek));
+	const periodHighlightEnabled = $derived(controller.userPreferences.currentPeriodHighlightEnabled);
 	const currentPeriodIndex = $derived(controller.currentPeriodIndex);
-	const layoutMode = $derived(controller.userPreferences?.timetableLayoutMode ?? 'compact');
-	const capsuleCornerStyle = $derived(controller.userPreferences?.capsuleCornerStyle ?? 'sharp');
+	const layoutMode = $derived(controller.userPreferences.timetableLayoutMode);
+	const capsuleCornerStyle = $derived(controller.userPreferences.capsuleCornerStyle);
 	const paletteCourses = $derived(timetable?.courses ?? []);
-	const courseBadges = $derived(controller.courseBadges ?? {});
+	const courseBadges = $derived(controller.courseBadges);
 
 	const preview = $derived(
 		timetable
@@ -83,7 +81,7 @@
 	const gridModel = $derived(preview?.gridModel ?? null);
 	const courseDisplayModels = $derived(preview?.courseDisplayModels ?? []);
 
-	const wallpaperMaskEnabled = $derived(controller.userPreferences?.wallpaperMaskEnabled ?? true);
+	const wallpaperMaskEnabled = $derived(controller.userPreferences.wallpaperMaskEnabled);
 	let previewImageEl = $state<HTMLImageElement>();
 	let initialized = $state(false);
 	let viewportEl: HTMLDivElement | undefined = $state();
@@ -230,7 +228,6 @@
 	});
 
 	function applyTransform(next: CropTransform) {
-		if (naturalWidth <= 0 || naturalHeight <= 0 || frameWidth <= 0 || frameHeight <= 0) return;
 		transform = clampTransform(next, naturalWidth, naturalHeight, frameWidth, frameHeight);
 	}
 

@@ -481,7 +481,6 @@ export const zhCn = {
 	'pwa.guide.chrome.hint.title': '提示：',
 	'pwa.guide.chrome.hint.body':
 		'若点击按钮未弹出安装窗口，亦可在 Chrome / Edge 地址栏右侧点击安装图标 ⊕，或在菜单中选择「安装 Chronos」。Firefox 等浏览器暂不支持一键安装。',
-	'pwa.snackbar.alreadyInstalled': '当前已成功安装为桌面应用',
 	'pwa.snackbar.manualInstall':
 		'请用 Chrome / Edge 地址栏右侧的安装图标 ⊕ 或菜单中的“安装 Chronos”',
 	'pwa.snackbar.unsupportedInstall': '当前浏览器不支持一键安装，请改用 Chrome / Edge 打开后安装',

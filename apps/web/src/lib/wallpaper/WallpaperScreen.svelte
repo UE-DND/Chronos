@@ -20,7 +20,7 @@
 	const wallpaperUri = $derived(shell.state.wallpaperUri);
 	const hasWallpaper = $derived(Boolean(wallpaperUri));
 	const hasCustom = $derived(shell.wallpaper.state.hasCustom);
-	const wallpaperMaskEnabled = $derived(controller.userPreferences?.wallpaperMaskEnabled ?? true);
+	const wallpaperMaskEnabled = $derived(controller.userPreferences.wallpaperMaskEnabled);
 	let previewEl = $state<HTMLDivElement>();
 	const timetable = $derived(controller.currentTimetable);
 	function pt(key: string) {

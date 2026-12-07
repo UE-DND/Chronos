@@ -72,14 +72,7 @@
 	}
 
 	async function handleSave() {
-		if (
-			loading ||
-			loadFailed ||
-			saving ||
-			!open ||
-			findInvalidSchemaFields(schema, formValues).length > 0
-		)
-			return;
+		if (loading || loadFailed || saving || !open || invalidFields.length > 0) return;
 		saving = true;
 		try {
 			const ctx = engine.getPluginContext(pluginId);

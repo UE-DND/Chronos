@@ -61,7 +61,7 @@
 			value.length === defaults.length &&
 			value.every(
 				(period, i) =>
-					period.startTime === defaults[i]?.startTime && period.endTime === defaults[i]?.endTime
+					period.startTime === defaults[i].startTime && period.endTime === defaults[i].endTime
 			)
 		);
 	});
@@ -172,7 +172,7 @@
 	}
 
 	function confirmReset() {
-		value = defaultPeriodTimes().map((period) => ({ ...period }));
+		value = defaultPeriodTimes();
 		resetConfirmOpen = false;
 	}
 

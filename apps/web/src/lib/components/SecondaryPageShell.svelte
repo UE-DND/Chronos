@@ -21,7 +21,7 @@
 
 	let {
 		title,
-		backFallback = { kind: 'shell' } as BackFallback,
+		backFallback = { kind: 'shell' },
 		actions,
 		landscapeRail,
 		railPluginId,

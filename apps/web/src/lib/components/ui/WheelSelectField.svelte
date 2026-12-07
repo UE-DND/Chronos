@@ -33,9 +33,7 @@
 
 	function openPicker() {
 		if (disabled || options.length === 0) return;
-		draftValue = options.some((option) => option.value === value)
-			? value
-			: (options[0]?.value ?? '');
+		draftValue = options.some((option) => option.value === value) ? value : options[0].value;
 		open = true;
 		void tick().then(() => wheel?.scrollToValue());
 	}

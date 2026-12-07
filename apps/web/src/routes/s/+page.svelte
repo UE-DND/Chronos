@@ -3,7 +3,6 @@
 	import { onMount } from 'svelte';
 	import { navigateForward } from '#lib/navigation/nav-coordinator.ts';
 	import { resolve } from '$app/paths';
-	import { browser } from '$app/env';
 	import { trackEvent } from '#lib/client/analytics.ts';
 	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import { ensureEngineFullyReady } from '#lib/services/app-engine.ts';
@@ -16,8 +15,6 @@
 	let status = $state<'loading' | 'error'>('loading');
 
 	onMount(() => {
-		if (!browser) return;
-
 		void (async () => {
 			try {
 				const engine = await ensureEngineFullyReady();

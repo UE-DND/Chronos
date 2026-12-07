@@ -92,7 +92,7 @@
 		presentation.syncRoute(pathname);
 		if (isShellRoute(pathname)) {
 			if (ready) shellTab.init();
-			if (ready && !markedVisible && typeof performance !== 'undefined') {
+			if (ready && !markedVisible) {
 				markedVisible = true;
 				performance.mark('chronos-timetable-visible');
 			}

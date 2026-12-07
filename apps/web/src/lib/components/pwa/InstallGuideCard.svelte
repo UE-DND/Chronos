@@ -13,19 +13,6 @@
 	const controller = getAppController();
 
 	async function handleInstallAction() {
-		// Note: this handler only runs from the generic Chromium branch below
-		// (standalone / installed / macSafari / iOS render their own cards),
-		// but the guards stay for robustness if the branch structure changes.
-		if (pwaInstallController.isStandalone) {
-			snackbarKey('pwa.snackbar.alreadyInstalled');
-			return;
-		}
-
-		if (pwaInstallController.isInstalledLocally) {
-			pwaInstallController.openInApp();
-			return;
-		}
-
 		if (pwaInstallController.canPrompt) {
 			const installed = await pwaInstallController.install();
 			if (!installed) snackbarKey('pwa.snackbar.manualInstall');

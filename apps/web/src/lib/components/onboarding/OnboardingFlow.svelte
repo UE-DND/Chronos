@@ -47,11 +47,11 @@
 	const layoutMode = $derived(shell.state.effectiveTimetableLayoutMode);
 	const compactLandscape = $derived(shell.state.compactLandscape);
 	let dialogNode = $state<HTMLElement | null>(null);
-	let analyticsEnabled = $state(shell.controller.userPreferences?.analyticsEnabled ?? true);
+	let analyticsEnabled = $state(shell.controller.userPreferences.analyticsEnabled);
 	let legalAccepted = $state(false);
 	const systemReducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)', false);
 	const reducedMotion = $derived(
-		systemReducedMotion.current || (shell.controller.userPreferences?.reduceMotionEnabled ?? false)
+		systemReducedMotion.current || shell.controller.userPreferences.reduceMotionEnabled
 	);
 
 	const layoutOptions = $derived.by(() => {

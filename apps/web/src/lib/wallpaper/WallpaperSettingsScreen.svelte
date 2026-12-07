@@ -1,11 +1,6 @@
 <script lang="ts">
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
-	import {
-		DEFAULT_USER_PREFERENCES,
-		resolveLocalizedText,
-		type ThemeMode,
-		type WallpaperSource
-	} from '@chronos/core';
+	import { resolveLocalizedText, type ThemeMode, type WallpaperSource } from '@chronos/core';
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import { getAppEngine, getOfficialPluginService } from '#lib/services/app-engine.ts';
 	import { normalizeAppLocale } from '#lib/i18n/locale-sync.ts';
@@ -16,24 +11,18 @@
 	import MineSection from '#lib/components/mine/MineSection.svelte';
 	import MineRow from '#lib/components/mine/MineRow.svelte';
 	let { shell }: { shell: AppShellController } = $props();
-	let themeMode = $derived(shell.controller.userPreferences?.themeMode ?? 'auto');
+	let themeMode = $derived(shell.controller.userPreferences.themeMode);
 	const visualThemeId = $derived(shell.controller.activeThemeId);
 	const wallpaperColorsSelected = $derived(
-		shell.state.wallpaperColorsAvailable &&
-			(shell.controller.userPreferences?.wallpaperColorEnabled ?? false)
+		shell.state.wallpaperColorsAvailable && shell.controller.userPreferences.wallpaperColorEnabled
 	);
-	const wallpaperMaskSelected = $derived(
-		shell.controller.userPreferences?.wallpaperMaskEnabled ??
-			DEFAULT_USER_PREFERENCES.wallpaperMaskEnabled
-	);
+	const wallpaperMaskSelected = $derived(shell.controller.userPreferences.wallpaperMaskEnabled);
 	const selectedTheme = $derived.by(() => {
 		void shell.controller.slotVersion;
 		return getAppEngine().themes.getTheme(visualThemeId);
 	});
 	const activeLocale = $derived(normalizeAppLocale(shell.controller.locale));
-	let source = $derived(
-		shell.controller.userPreferences?.wallpaperSource ?? DEFAULT_USER_PREFERENCES.wallpaperSource
-	);
+	let source = $derived(shell.controller.userPreferences.wallpaperSource);
 	const wallpaperColorsDisabled = $derived(!shell.state.wallpaperColorsAvailable);
 	const wallpaperMaskDisabled = $derived(!shell.state.hasWallpaper);
 	let savingSource = $state(false);
@@ -64,20 +53,15 @@
 		void activeLocale;
 
 		const engine = getAppEngine();
-		let pluginService: ReturnType<typeof getOfficialPluginService> | undefined;
-		try {
-			pluginService = getOfficialPluginService();
-		} catch {
-			// fallback in test envs without official plugin service
-		}
+		const pluginService = getOfficialPluginService();
 
 		return engine.themes
 			.getThemes()
 			.map((theme) => {
 				const ownerPluginId =
 					engine.slots.resolveOwner('theme.definition', theme.id) ??
-					(pluginService?.getInstalled(`theme-${theme.id}`) ? `theme-${theme.id}` : undefined);
-				const pluginRecord = ownerPluginId ? pluginService?.getInstalled(ownerPluginId) : undefined;
+					(pluginService.getInstalled(`theme-${theme.id}`) ? `theme-${theme.id}` : undefined);
+				const pluginRecord = ownerPluginId ? pluginService.getInstalled(ownerPluginId) : undefined;
 				const marketDescription = pluginRecord?.manifest.description;
 
 				return {

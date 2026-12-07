@@ -76,11 +76,7 @@
 			}
 		];
 	});
-	function resolveManifestText(
-		value: string | Record<string, string> | (() => string) | undefined
-	): string {
-		if (!value) return '';
-		if (typeof value === 'function') return value();
+	function resolveManifestText(value: string | Record<string, string> | undefined): string {
 		if (typeof value === 'string') return value;
 		return resolveLocaleMapText(value, activeLocale);
 	}
@@ -107,9 +103,8 @@
 	function handleOpenConfig(
 		id: string,
 		name: string,
-		schema?: ConfigSchema<Record<string, unknown>>
+		schema: ConfigSchema<Record<string, unknown>>
 	) {
-		if (!schema) return;
 		configModalData = { id, name, schema };
 		configModalOpen = true;
 	}
@@ -281,13 +276,13 @@
 										{/if}
 									{/if}
 									{#if record.manifest.configSchema}
+										{@const configSchema = record.manifest.configSchema}
 										<div class="flex items-center gap-1.5">
 											<Button
 												variant="outlined"
 												class="text-label-small h-7 px-2.5"
 												disabled={isBusy || update?.status === 'confirmation-required'}
-												onclick={() =>
-													handleOpenConfig(record.manifest.id, name, record.manifest.configSchema)}
+												onclick={() => handleOpenConfig(record.manifest.id, name, configSchema)}
 											>
 												<TuneFill class="mr-0.5 size-3" />
 												{hostT('plugins.action.settings')}

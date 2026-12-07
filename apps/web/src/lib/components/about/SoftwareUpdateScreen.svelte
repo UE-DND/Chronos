@@ -65,7 +65,9 @@
 				if (active) dispose = cleanup;
 				else cleanup();
 			})
-			.catch(() => {});
+			.catch((error) =>
+				console.error('[SoftwareUpdateScreen] failed to observe native updates', error)
+			);
 		return () => {
 			active = false;
 			dispose();
@@ -207,7 +209,7 @@
 						<Button
 							variant="filled"
 							class="w-full"
-							disabled={updateState.state.updating || appStartup.state.failure !== null}
+							disabled={appStartup.state.failure !== null}
 							onclick={() => void updateState.installUpdate()}
 						>
 							{#if updateMode === 'external-link'}

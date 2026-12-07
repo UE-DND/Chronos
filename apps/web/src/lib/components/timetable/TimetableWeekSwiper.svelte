@@ -35,7 +35,7 @@
 	const screenState = $derived(screen.state);
 	const weeks = $derived(screenState.weeks);
 	const periodHighlightEnabled = $derived(
-		shell.controller.userPreferences?.currentPeriodHighlightEnabled ?? false
+		shell.controller.userPreferences.currentPeriodHighlightEnabled
 	);
 	const allowPagerTouch = $derived(!screenState.isEditing);
 

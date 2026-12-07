@@ -502,7 +502,6 @@ export const en = {
 	'pwa.guide.chrome.hint.title': 'Tip:',
 	'pwa.guide.chrome.hint.body':
 		'If the install prompt does not appear, use the install icon in the Chrome / Edge address bar or choose Install Chronos from the menu. One-tap install is not supported in Firefox and similar browsers.',
-	'pwa.snackbar.alreadyInstalled': 'Already installed as a desktop app',
 	'pwa.snackbar.manualInstall':
 		'Use the install icon in the Chrome / Edge address bar, or choose Install Chronos from the menu',
 	'pwa.snackbar.unsupportedInstall':

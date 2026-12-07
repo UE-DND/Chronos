@@ -12,23 +12,7 @@
 
 	const clampedPercent = $derived(percent === null ? null : Math.max(0, Math.min(100, percent)));
 
-	const phaseLabel = $derived.by(() => {
-		switch (phase) {
-			case 'downloading':
-				return hostT('about.update.phase.downloading');
-			case 'verifying':
-			case 'awaiting-permission':
-			case 'awaiting-confirmation':
-			case 'waiting-network':
-				return hostT(`about.update.phase.${phase}`);
-			case 'installing':
-				return hostT('about.update.phase.installing');
-			case 'restarting':
-				return hostT('about.update.phase.restarting');
-			default:
-				return hostT('about.update.installing');
-		}
-	});
+	const phaseLabel = $derived(hostT(`about.update.phase.${phase}`));
 </script>
 
 <div class="flex flex-col gap-3 rounded-2xl bg-surface-container px-4 py-5">

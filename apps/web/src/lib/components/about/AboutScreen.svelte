@@ -49,7 +49,7 @@
 
 	let savingAnalytics = $state(false);
 	let localAnalyticsOverride = $state<boolean | null>(null);
-	const analyticsEnabled = $derived(shell.controller.userPreferences?.analyticsEnabled ?? true);
+	const analyticsEnabled = $derived(shell.controller.userPreferences.analyticsEnabled);
 	const analyticsChecked = $derived(localAnalyticsOverride ?? analyticsEnabled);
 
 	async function refreshDataUsage() {

@@ -32,13 +32,9 @@
 	const hasWallpaper = $derived(shell.state.hasWallpaper);
 	const wallpaperUri = $derived(shell.state.wallpaperUri);
 	const isDark = $derived(shell.state.isDark);
-	const wallpaperMaskEnabled = $derived(
-		shell.controller.userPreferences?.wallpaperMaskEnabled ?? true
-	);
+	const wallpaperMaskEnabled = $derived(shell.controller.userPreferences.wallpaperMaskEnabled);
 	const layoutMode = $derived(shell.state.effectiveTimetableLayoutMode);
-	const capsuleCornerStyle = $derived(
-		shell.controller.userPreferences?.capsuleCornerStyle ?? 'sharp'
-	);
+	const capsuleCornerStyle = $derived(shell.controller.userPreferences.capsuleCornerStyle);
 
 	let containerEl = $state<HTMLDivElement | undefined>();
 
