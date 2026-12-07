@@ -36,7 +36,6 @@ export const QR_CODEC_MESSAGES = {
 		'import.ui.dropAria': '二维码图片上传区域',
 		'export.action.title': '二维码',
 		'export.action.description': '生成分享二维码 PNG 图片并保存',
-		'export.error.noTimetable': '无可导出的课表',
 		'export.success': '已生成并下载导出为二维码',
 		'timetable.unnamedCourse': '未命名课程',
 		'timetable.defaultName': '二维码导入课表',
@@ -64,7 +63,6 @@ export const QR_CODEC_MESSAGES = {
 		'import.ui.dropAria': 'QR image upload area',
 		'export.action.title': 'QR code',
 		'export.action.description': 'Generate a shareable QR PNG image and download',
-		'export.error.noTimetable': 'No timetable to export',
 		'export.success': 'Timetable QR code downloaded',
 		'timetable.unnamedCourse': 'Untitled course',
 		'timetable.defaultName': 'Imported timetable (QR)',
@@ -79,5 +77,5 @@ export type QrCodecLabels = Record<keyof (typeof QR_CODEC_MESSAGES)['zh-cn'], st
 
 export function qrCodecLabels(locale: string): QrCodecLabels {
 	const normalized = locale.toLowerCase() === 'en' ? 'en' : 'zh-cn';
-	return QR_CODEC_MESSAGES[normalized] as QrCodecLabels;
+	return QR_CODEC_MESSAGES[normalized];
 }

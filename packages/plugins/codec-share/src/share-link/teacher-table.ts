@@ -53,6 +53,6 @@ export class TeacherTable {
 
 	decode(index: number): string {
 		if (index < 1 || index > this.names.length) return '';
-		return this.names[index - 1] ?? '';
+		return this.names[index - 1];
 	}
 }

@@ -44,10 +44,7 @@ export class NodeCqutSession implements CqutSession {
 			responseHeaders[key] = val;
 		});
 
-		const rawHeaders = response.headers as Headers & { getSetCookie?: () => string[] };
-		const setCookieList =
-			rawHeaders.getSetCookie?.() ??
-			(response.headers.get('set-cookie') ? [response.headers.get('set-cookie')!] : []);
+		const setCookieList = response.headers.getSetCookie();
 		if (setCookieList.length > 0) {
 			responseHeaders['set-cookie'] = setCookieList;
 		}

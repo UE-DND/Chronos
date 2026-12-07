@@ -6,6 +6,7 @@ import {
 	ImportSlotError,
 	type ChronosMountable,
 	type Timetable,
+	type ReadonlyTimetable,
 	type Course
 } from '@chronos/core';
 import {
@@ -43,7 +44,7 @@ export interface V2CompactQrPayload {
 	// [nameIdx, teacherIdx, locationIdx, dayOfWeek, startPeriod, endPeriod, weekBitmask, remarkIdx?]
 }
 
-export async function serializeTimetableForQr(timetable: Timetable): Promise<string> {
+export async function serializeTimetableForQr(timetable: ReadonlyTimetable): Promise<string> {
 	const interner = new StringInterner();
 
 	const coursesData: V2CompactQrPayload['c'] = timetable.courses.map((course) => {
@@ -75,17 +76,13 @@ export async function serializeTimetableForQr(timetable: Timetable): Promise<str
 		c: coursesData
 	};
 
-	if (timetable.academicConfig?.termStartDate) {
-		payload.d = timetable.academicConfig.termStartDate;
+	const { termStartDate, startWeek, endWeek, periodTimes } = timetable.academicConfig;
+	if (termStartDate) {
+		payload.d = termStartDate;
 	}
-	if (
-		timetable.academicConfig?.startWeek !== undefined ||
-		timetable.academicConfig?.endWeek !== undefined
-	) {
-		payload.w = [timetable.academicConfig.startWeek ?? 1, timetable.academicConfig.endWeek ?? 20];
-	}
-	if (timetable.academicConfig?.periodTimes?.length) {
-		payload.p = timetable.academicConfig.periodTimes.map((p) => [p.index, p.startTime, p.endTime]);
+	payload.w = [startWeek, endWeek];
+	if (periodTimes.length > 0) {
+		payload.p = periodTimes.map((p) => [p.index, p.startTime, p.endTime]);
 	}
 
 	const json = JSON.stringify(payload);
@@ -197,7 +194,7 @@ export function createQrCodecPlugin(options: CreateQrCodecPluginOptions = {}) {
 				inputSchema: qrCodeImportSchema,
 				async executeImport(inputs) {
 					const labels = qrCodecLabels(ctx.i18n.locale);
-					const content = inputs.content as string | undefined;
+					const content = inputs.content;
 					if (!content?.trim()) {
 						throw new ImportSlotError('no-data', t('import.error.empty'));
 					}
@@ -212,14 +209,10 @@ export function createQrCodecPlugin(options: CreateQrCodecPluginOptions = {}) {
 				disposition: 'download',
 				isPrimary: false,
 				description: () => t('export.action.description'),
-				async export(timetable: Timetable, exportCtx) {
-					const targetTimetable = timetable ?? exportCtx?.state.currentTimetable;
-					if (!targetTimetable) {
-						throw new Error(t('export.error.noTimetable'));
-					}
-					const payload = await serializeTimetableForQr(targetTimetable);
+				async export(timetable) {
+					const payload = await serializeTimetableForQr(timetable);
 					const png = await generateQrPng(payload, { margin: 2 });
-					const safeName = (targetTimetable.name || 'timetable').replace(/[/\\?%*:|"<>]/g, '_');
+					const safeName = (timetable.name || 'timetable').replace(/[/\\?%*:|"<>]/g, '_');
 					return {
 						filename: `${safeName}-qrcode.png`,
 						mimeType: 'image/png',

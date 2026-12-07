@@ -15,7 +15,7 @@ export function extractOwnText(element: Element | null | undefined): string {
 	if (!element) return '';
 	let text = '';
 	for (let i = 0; i < element.childNodes.length; i += 1) {
-		const node = element.childNodes[i]!;
+		const node = element.childNodes[i];
 		if (node.nodeType === 3 /* Node.TEXT_NODE */) {
 			text += node.textContent ?? '';
 		}

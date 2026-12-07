@@ -11,8 +11,7 @@ export function parseWeeks(raw: string): number[] {
 
 	const BLOCK_REGEX = /([\d,\-\s]+)周(?:\((?:单|双)\))?/g;
 	for (const match of normalized.matchAll(BLOCK_REGEX)) {
-		const rangeStr = match[1] ?? '';
-		const fullMatch = match[0] ?? '';
+		const [fullMatch, rangeStr] = match;
 		const parity: WeekParity = fullMatch.includes('(单)')
 			? 'ODD'
 			: fullMatch.includes('(双)')

@@ -38,19 +38,6 @@ export async function withNetworkRetry<T>(
 	throw lastError;
 }
 
-function mergeSignals(signals: AbortSignal[]): AbortSignal {
-	if (signals.length === 1) return signals[0]!;
-	const controller = new AbortController();
-	for (const signal of signals) {
-		if (signal.aborted) {
-			controller.abort(signal.reason);
-			return controller.signal;
-		}
-		signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
-	}
-	return controller.signal;
-}
-
 export async function requestStep(
 	session: CqutSession,
 	url: string,
@@ -59,7 +46,7 @@ export async function requestStep(
 	step: string
 ): Promise<AppResult<CqutResponse>> {
 	const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-	const signal = options.signal ? mergeSignals([options.signal, timeoutSignal]) : timeoutSignal;
+	const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
 
 	const executeOnce = async (): Promise<CqutResponse> => {
 		const req: CqutRequest = {

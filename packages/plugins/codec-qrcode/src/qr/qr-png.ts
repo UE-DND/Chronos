@@ -56,7 +56,7 @@ function rasterizeQrMatrix(
 				moduleRow < matrix.size &&
 				moduleCol >= 0 &&
 				moduleCol < matrix.size &&
-				matrix.modules[moduleRow]![moduleCol]!;
+				matrix.modules[moduleRow][moduleCol];
 			const offset = (y * width + x) * 4;
 			const value = isDark ? 0 : 255;
 			rgba[offset] = value;

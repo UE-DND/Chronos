@@ -60,7 +60,7 @@ function createCasFetcher(session: CqutSession): Fetcher {
 		const setCookieList =
 			response.getSetCookie?.() ??
 			(Array.isArray(response.headers['set-cookie'])
-				? (response.headers['set-cookie'] as string[])
+				? response.headers['set-cookie']
 				: typeof response.headers['set-cookie'] === 'string'
 					? [response.headers['set-cookie']]
 					: []);
@@ -144,12 +144,7 @@ export async function loginCas(
 		return failure(toUpstreamNetworkError(err, '统一身份认证登录', signal));
 	}
 
-	const casSession = loginResult.data;
-	if (casSession.kind !== 'ticket') {
-		return failure(AppError.auth('登录失败，请重新输入账号或密码'));
-	}
-
-	const ticket = casSession.ticket;
+	const ticket = loginResult.data.ticket;
 	const casLoginUrl = `${endpoints.casServiceUrl}?ticket=${encodeURIComponent(ticket)}`;
 	const sessionResponseResult = await requestStep(
 		session,

@@ -60,7 +60,7 @@ export function encodePayloadToCodewords(text: string, version: number): Uint8Ar
 	for (let i = 0; i < bits.length / 8; i++) {
 		let byteVal = 0;
 		for (let b = 0; b < 8; b++) {
-			byteVal = (byteVal << 1) | bits[i * 8 + b]!;
+			byteVal = (byteVal << 1) | bits[i * 8 + b];
 		}
 		dataCodewords[i] = byteVal;
 	}
@@ -88,12 +88,12 @@ export function encodePayloadToCodewords(text: string, version: number): Uint8Ar
 	const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
 	for (let i = 0; i < maxDataLen; i++) {
 		for (const block of dataBlocks) {
-			if (i < block.length) finalCodewords.push(block[i]!);
+			if (i < block.length) finalCodewords.push(block[i]);
 		}
 	}
 	for (let i = 0; i < spec.eccPerBlock; i++) {
 		for (const block of eccBlocks) {
-			finalCodewords.push(block[i]!);
+			finalCodewords.push(block[i]);
 		}
 	}
 

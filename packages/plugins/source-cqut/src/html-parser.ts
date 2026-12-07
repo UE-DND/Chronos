@@ -116,7 +116,7 @@ export function parseHtmlTimetable(
 
 				let rawValue = '';
 				for (let i = 0; i < paragraph.childNodes.length; i += 1) {
-					const node = paragraph.childNodes[i]!;
+					const node = paragraph.childNodes[i];
 					if (node !== titleSpan) {
 						rawValue += node.textContent ?? '';
 					}

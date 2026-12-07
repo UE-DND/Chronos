@@ -71,7 +71,7 @@ export function createTodayScreenController(): TodayScreenController {
 	}
 	function prepareReminderMinutes() {
 		return (
-			snapshot?.userPreferences?.prepareReminderMinutes ??
+			snapshot?.userPreferences.prepareReminderMinutes ??
 			DEFAULT_USER_PREFERENCES.prepareReminderMinutes
 		);
 	}
@@ -153,7 +153,7 @@ export function createTodayScreenController(): TodayScreenController {
 			timetable?.id,
 			timetable?.academicConfig,
 			timetable?.courses,
-			scope === 'all' ? snapshot.timetables?.map((t) => [t.id, t.updatedAt]) : null
+			scope === 'all' ? snapshot.timetables.map((t) => [t.id, t.updatedAt]) : null
 		]);
 		if (key !== queryKey) {
 			queryKey = key;

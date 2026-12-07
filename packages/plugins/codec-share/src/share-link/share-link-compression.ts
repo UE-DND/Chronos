@@ -1,4 +1,4 @@
-import { deflateRaw, inflateRaw } from '@chronos/codec-kit';
+import { deflateRaw } from '@chronos/codec-kit';
 
 const MAX_SHARE_DECOMPRESSED_BYTES = 262_144;
 
@@ -14,11 +14,6 @@ export async function decompressShare(
 	bytes: Uint8Array,
 	maxBytes: number = MAX_SHARE_DECOMPRESSED_BYTES
 ): Promise<Uint8Array> {
-	if (typeof DecompressionStream === 'undefined') {
-		const decompressed = await inflateRaw(bytes);
-		if (decompressed.length > maxBytes) throw new ShareDecompressionTooLargeError();
-		return decompressed;
-	}
 	const stream = new ReadableStream<Uint8Array>({
 		start(controller) {
 			controller.enqueue(bytes);

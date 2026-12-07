@@ -4,11 +4,11 @@
 	import {
 		appShellScroll,
 		pluginText,
+		writeClipboardText,
 		type EdgeBarAction,
 		type PluginEdgeActions
 	} from '@chronos/ui-kit';
 	import { ERROR_LOG_ANALYTICS } from './analytics';
-	import { copyTextWithFallback } from './copy-text';
 	import { formatErrorLogClipboard, type ErrorLogEntry } from './error-log';
 	import { ERROR_LOG_MESSAGES } from './messages';
 	import { ERROR_LOG_PLUGIN_ID } from './constants';
@@ -48,9 +48,9 @@
 	async function copyEntries(targetEntries: readonly ErrorLogEntry[]) {
 		const text = formatErrorLogClipboard(targetEntries, {
 			pluginVersion: readBundledPluginVersion(),
-			userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined
+			userAgent: navigator.userAgent
 		});
-		const ok = await copyTextWithFallback(text);
+		const ok = await writeClipboardText(text);
 		trackPluginAnalytics(pluginContext, ERROR_LOG_ANALYTICS.copy);
 		pluginContext.actions.notify(
 			ok ? pt('screen.notify.copySuccess') : pt('screen.notify.copyFailed'),

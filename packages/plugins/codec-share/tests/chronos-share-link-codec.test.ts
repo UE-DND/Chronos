@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Course } from '@chronos/core';
-import { createTimetable } from '@chronos/core';
+import { createCourse, createTimetable } from '@chronos/core';
 import { bitmaskToWeeks, deflateRaw, inflateRaw, weeksToBitmask } from '@chronos/codec-kit';
 import {
 	decodeBinaryToTimetable,
@@ -747,4 +747,45 @@ it('measures actual link length and preserves a custom host entry', async () => 
 	expect(link).toBe(entry + '#' + (await encodeSharePayload(timetable)));
 	expect(await estimateShareLinkLength(timetable, entry)).toBe(link.length);
 	await expect(encodeShareLink(timetable, '/s')).rejects.toThrow();
+});
+
+it('encodes courses with explicit undefined teacher or location via createCourse or raw input', async () => {
+	const base = sampleTimetable();
+	const timetable = createTimetable({
+		...base,
+		courses: [
+			createCourse({
+				id: 'explicit-undefined',
+				name: '高等数学',
+				teacher: undefined,
+				location: undefined,
+				dayOfWeek: 1,
+				startPeriod: 1,
+				endPeriod: 2,
+				weeks: [1, 2]
+			}),
+			{
+				...createCourse({
+					id: 'raw-undefined',
+					name: '线性代数',
+					dayOfWeek: 2,
+					startPeriod: 3,
+					endPeriod: 4,
+					weeks: [1, 2]
+				}),
+				teacher: undefined as unknown as string,
+				location: undefined as unknown as string
+			}
+		]
+	});
+
+	const decoded = await decodeSharePayload(await encodeSharePayload(timetable));
+	expect(decoded.ok).toBe(true);
+	if (decoded.ok) {
+		expect(decoded.value.courses).toHaveLength(2);
+		expect(decoded.value.courses[0].teacher).toBe('');
+		expect(decoded.value.courses[0].location).toBe('');
+		expect(decoded.value.courses[1].teacher).toBe('');
+		expect(decoded.value.courses[1].location).toBe('');
+	}
 });

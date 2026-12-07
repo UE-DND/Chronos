@@ -62,7 +62,7 @@
 
 	function resolvePaint(hit: (typeof screen.courseEntries)[number]['hit']) {
 		const key = coursePaintKey(hit.timetableId, hit.course.name);
-		return screen.paintByCourseKey.get(key) ?? COURSE_PALETTE_ENTRIES[0]!;
+		return screen.paintByCourseKey.get(key) ?? COURSE_PALETTE_ENTRIES[0];
 	}
 
 	const courseNavigation = $derived(context.tryService(IHostNavigation));

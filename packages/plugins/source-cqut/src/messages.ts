@@ -71,7 +71,6 @@ export const SOURCE_CQUT_MESSAGES = {
 		'import.online.field.password.placeholder': '请输入密码',
 		'import.online.error.credentials': '请输入学号与密码',
 		'import.online.notify.connecting': '正在连接知行理工...',
-		'import.online.error.proxyUnsupported': '当前环境不支持在线教务同步',
 		'import.online.error.authFailed': '教务认证失败，请检查学号与密码',
 		'import.html.tab.title': '教务 HTML',
 		'import.html.tab.supporting': '从教务系统导出的 HTML 课表文件导入',
@@ -119,8 +118,6 @@ export const SOURCE_CQUT_MESSAGES = {
 		'import.online.field.password.placeholder': 'Enter password',
 		'import.online.error.credentials': 'Enter student ID and password',
 		'import.online.notify.connecting': 'Connecting to CQUT...',
-		'import.online.error.proxyUnsupported':
-			'Online academic sync is not available in this environment',
 		'import.online.error.authFailed': 'Authentication failed. Check your credentials',
 		'import.html.tab.title': 'Academic HTML',
 		'import.html.tab.supporting': 'Import an HTML timetable export file',

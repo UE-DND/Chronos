@@ -18,9 +18,9 @@ export interface HolidayCnYearPayload {
 }
 
 const FALLBACK_BY_YEAR: Record<number, HolidayCnYearPayload> = {
-	2025: fallback2025 as HolidayCnYearPayload,
-	2026: fallback2026 as HolidayCnYearPayload,
-	2027: fallback2027 as HolidayCnYearPayload
+	2025: fallback2025,
+	2026: fallback2026,
+	2027: fallback2027
 };
 
 export function parseHolidayCnOffDays(payload: HolidayCnYearPayload): CalendarHoliday[] {
@@ -67,7 +67,7 @@ export async function fetchHolidayCnYears(
 	const byYear: Record<number, CalendarHoliday[]> = {};
 	const sourceByYear: HolidayCnFetchResult['sourceByYear'] = {};
 	years.forEach((year, index) => {
-		const result = results[index]!;
+		const result = results[index];
 		byYear[year] = result.holidays;
 		sourceByYear[year] = result.source;
 	});

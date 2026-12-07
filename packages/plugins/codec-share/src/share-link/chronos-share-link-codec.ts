@@ -102,7 +102,9 @@ export function formatShareClipboardText(
 	link: string,
 	labels: ShareClipboardLabels = DEFAULT_SHARE_LABELS
 ): string {
-	const name = normalizeTimetableName(timetableName) || labels['share.clipboard.unnamed'];
+	const name = timetableName.trim()
+		? normalizeTimetableName(timetableName)
+		: labels['share.clipboard.unnamed'];
 	return labels['share.clipboard.template'].replace('{name}', name).replace('{link}', link);
 }
 

@@ -149,6 +149,7 @@ describe('today plugin', () => {
 						now: new Date('2026-03-02T10:00:00'),
 						todayIso: '2026-03-02',
 						currentTimetable: timetable,
+						userPreferences: engine.state.userPreferences,
 						coursePaletteRevision: 0
 					});
 					return () => {};

@@ -6,10 +6,7 @@ const CHRONOS_QR_PNG_KEYWORD = 'chronos-qr';
 
 function readU32BE(bytes: Uint8Array, offset: number): number {
 	return (
-		(bytes[offset]! << 24) |
-		(bytes[offset + 1]! << 16) |
-		(bytes[offset + 2]! << 8) |
-		bytes[offset + 3]!
+		(bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]
 	);
 }
 
@@ -30,10 +27,10 @@ export function extractChronosQrFromPng(bytes: Uint8Array): string | null {
 	while (offset + 12 <= bytes.length) {
 		const length = readU32BE(bytes, offset);
 		const type = String.fromCharCode(
-			bytes[offset + 4]!,
-			bytes[offset + 5]!,
-			bytes[offset + 6]!,
-			bytes[offset + 7]!
+			bytes[offset + 4],
+			bytes[offset + 5],
+			bytes[offset + 6],
+			bytes[offset + 7]
 		);
 		const dataStart = offset + 8;
 		const dataEnd = dataStart + length;
@@ -89,13 +86,9 @@ export async function decodeQrFromBlob(
 	const fromPng = extractChronosQrFromPng(bytes);
 	if (fromPng) return fromPng;
 
-	try {
-		const text = new TextDecoder().decode(bytes);
-		const match = /chronos-qr:[A-Za-z0-9+/=:_-]+/.exec(text);
-		if (match) return match[0];
-	} catch {
-		// continue to image rasterization
-	}
+	const text = new TextDecoder().decode(bytes);
+	const match = /chronos-qr:[A-Za-z0-9+/=:_-]+/.exec(text);
+	if (match) return match[0];
 
 	const url = URL.createObjectURL(blob);
 	const canvas = document.createElement('canvas');

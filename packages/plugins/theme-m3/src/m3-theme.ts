@@ -180,9 +180,9 @@ function argbToHex(argb: number): string {
 function parseHexColor(hex: string): number | null {
 	const cleaned = hex.replace('#', '').trim();
 	if (cleaned.length === 3) {
-		const r = cleaned[0]! + cleaned[0]!;
-		const g = cleaned[1]! + cleaned[1]!;
-		const b = cleaned[2]! + cleaned[2]!;
+		const r = cleaned[0] + cleaned[0];
+		const g = cleaned[1] + cleaned[1];
+		const b = cleaned[2] + cleaned[2];
 		return Number.parseInt(`ff${r}${g}${b}`, 16);
 	}
 	if (cleaned.length === 6) {
@@ -296,12 +296,9 @@ export function buildM3Tokens(mode: 'light' | 'dark', seedColor?: string): Recor
 	mergeBaseColorsIntoTokens(tokens, mode);
 
 	return {
-		surface: tokens['surface'] ?? (isDark ? '#141318' : '#fef7ff'),
-		onSurface: tokens['on-surface'] ?? (isDark ? '#e6e0e9' : '#1d1b20'),
-		primary: tokens['primary'] ?? (isDark ? '#a8c7fa' : '#0068b7'),
-		onPrimary: tokens['on-primary'] ?? (isDark ? '#003366' : '#ffffff'),
-		surfaceVariant: tokens['surface-container-low'] ?? (isDark ? '#1d1b20' : '#f7f2fa'),
-		outline: tokens['outline'] ?? (isDark ? '#938f99' : '#79747e'),
+		onSurface: tokens['on-surface'],
+		onPrimary: tokens['on-primary'],
+		surfaceVariant: tokens['surface-container-low'],
 		...tokens
 	};
 }

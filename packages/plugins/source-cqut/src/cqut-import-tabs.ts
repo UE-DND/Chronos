@@ -43,9 +43,6 @@ async function executeCqutOnlineImport(
 	activeCtx.actions.notify(t('import.online.notify.connecting'), 'info');
 
 	const http = activeCtx.service(IPluginHttpService);
-	if (!http.proxy) {
-		throw new ImportSlotError('unsupported', t('import.online.error.proxyUnsupported'));
-	}
 
 	const { response, body } = await callPluginServerJson<CqutScheduleRawInput>(
 		http,
@@ -65,7 +62,7 @@ async function executeCqutHtmlImport(
 	inputs: HtmlImportForm
 ): Promise<Timetable> {
 	const fileContent = inputs.file;
-	if (!fileContent || typeof fileContent !== 'string') {
+	if (!fileContent) {
 		throw new ImportSlotError('no-data', t('import.html.error.invalidFile'));
 	}
 	return parseHtmlTimetable(fileContent, {
@@ -109,14 +106,13 @@ export function registerCqutImportTabs(options: RegisterCqutImportTabsOptions): 
 				termStartDate: ''
 			},
 			validateConfirmInputs: (inputs) => {
-				const termStartDate = inputs.termStartDate as string | undefined;
+				const termStartDate = inputs.termStartDate;
 				if (!termStartDate?.trim()) {
 					return t('import.html.error.termStartRequired');
 				}
 				return null;
 			},
-			finalizePreview: (preview, inputs) =>
-				finalizeHtmlPreview(preview, inputs as HtmlConfirmForm, t),
+			finalizePreview: (preview, inputs) => finalizeHtmlPreview(preview, inputs, t),
 			executeImport: (inputs) => executeCqutHtmlImport(t, inputs)
 		});
 	}

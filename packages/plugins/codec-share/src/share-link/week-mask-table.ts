@@ -7,9 +7,9 @@ function encodeWeekMaskEntry(weeks: readonly number[]): number[] {
 	if (weeks.length === 0) return [];
 
 	const sorted = [...weeks].sort((left, right) => left - right);
-	const contiguous = sorted.every((week, index) => index === 0 || week === sorted[index - 1]! + 1);
-	const start = sorted[0]!;
-	const end = sorted[sorted.length - 1]!;
+	const contiguous = sorted.every((week, index) => index === 0 || week === sorted[index - 1] + 1);
+	const start = sorted[0];
+	const end = sorted[sorted.length - 1];
 
 	if (contiguous && start >= 1 && start <= 127 && end <= 255) {
 		return [WEEK_MASK_RANGE_FLAG | start, end];
@@ -22,15 +22,15 @@ function encodeWeekMaskEntry(weeks: readonly number[]): number[] {
 function decodeWeekMaskEntry(entry: number[]): number[] {
 	if (entry.length === 0) return [];
 
-	if (entry.length === 2 && (entry[0]! & WEEK_MASK_RANGE_FLAG) !== 0) {
-		const start = entry[0]! & 0x7f;
-		const end = entry[1]!;
+	if (entry.length === 2 && (entry[0] & WEEK_MASK_RANGE_FLAG) !== 0) {
+		const start = entry[0] & 0x7f;
+		const end = entry[1];
 		if (!end || end < start) return [];
 		return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 	}
 
 	if (entry.length === 4) {
-		const mask = (entry[0]! | (entry[1]! << 8) | (entry[2]! << 16) | (entry[3]! << 24)) >>> 0;
+		const mask = (entry[0] | (entry[1] << 8) | (entry[2] << 16) | (entry[3] << 24)) >>> 0;
 		return bitmaskToWeeks(mask);
 	}
 

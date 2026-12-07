@@ -17,9 +17,6 @@ function getErrorCode(error: unknown): string | undefined {
 }
 
 function isDomAbortOrTimeout(error: unknown): boolean {
-	if (error instanceof DOMException) {
-		return error.name === 'AbortError' || error.name === 'TimeoutError';
-	}
 	if (error && typeof error === 'object' && 'name' in error) {
 		const name = (error as { name?: unknown }).name;
 		return name === 'AbortError' || name === 'TimeoutError';
@@ -83,15 +80,6 @@ export function isTransientNetworkError(error: unknown): boolean {
 	const cause = getCause(error);
 	if (cause && isTransientNetworkError(cause)) return true;
 
-	if (error instanceof TypeError && error.message === 'fetch failed' && cause) {
-		if (isDomAbortOrTimeout(cause)) {
-			const causeName = (cause as { name?: unknown }).name;
-			return causeName === 'TimeoutError';
-		}
-		const causeCode = getErrorCode(cause);
-		if (causeCode && TRANSIENT_NETWORK_CODES.has(causeCode)) return true;
-	}
-
 	return false;
 }
 
@@ -106,11 +94,6 @@ function isTimeoutError(error: unknown): boolean {
 
 	const cause = getCause(error);
 	if (cause && isTimeoutError(cause)) return true;
-
-	if (error instanceof TypeError && error.message === 'fetch failed' && cause) {
-		if (isDomAbortOrTimeout(cause)) return true;
-		if (isTimeoutCode(getErrorCode(cause))) return true;
-	}
 
 	return false;
 }

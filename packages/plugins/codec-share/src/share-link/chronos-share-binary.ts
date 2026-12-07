@@ -74,14 +74,12 @@ function daysSinceEpochToDate(days: number): string {
 function parsePeriodClock(value: string): number {
 	const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
 	if (!match) throw new ShareBinaryDecodeError('invalid period time');
-	const hours = Number.parseInt(match[1]!, 10);
-	const minutes = Number.parseInt(match[2]!, 10);
+	const hours = Number.parseInt(match[1], 10);
+	const minutes = Number.parseInt(match[2], 10);
 	if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
 		throw new ShareBinaryDecodeError('invalid period time');
 	}
-	const total = hours * 60 + minutes;
-	if (total >= MINUTES_PER_DAY) throw new ShareBinaryDecodeError('invalid period time');
-	return total;
+	return hours * 60 + minutes;
 }
 
 function formatPeriodClock(minutes: number): string {
@@ -122,11 +120,11 @@ function readPeriodTimes(
 		if (nextOffset + 5 > bytes.length) {
 			throw new ShareBinaryDecodeError('truncated period entry');
 		}
-		const periodIndex = bytes[nextOffset]!;
-		const startLow = bytes[nextOffset + 1]!;
-		const startHigh = bytes[nextOffset + 2]!;
-		const endLow = bytes[nextOffset + 3]!;
-		const endHigh = bytes[nextOffset + 4]!;
+		const periodIndex = bytes[nextOffset];
+		const startLow = bytes[nextOffset + 1];
+		const startHigh = bytes[nextOffset + 2];
+		const endLow = bytes[nextOffset + 3];
+		const endHigh = bytes[nextOffset + 4];
 		const startMinutes = startLow | (startHigh << 8);
 		const endMinutes = endLow | (endHigh << 8);
 		periodTimes.push({
@@ -229,9 +227,8 @@ function decodeLocation(strings: string[], buildingIdx: number, room: string): s
 const academicCalendarService = new AcademicCalendarService();
 
 function normalizeTimetable(timetable: ReadonlyTimetable): ReadonlyTimetable {
-	const rawTermStart = timetable.academicConfig?.termStartDate ?? '';
 	const termStartDate = academicCalendarService.normalizeTermStartDate(
-		rawTermStart,
+		timetable.academicConfig.termStartDate,
 		todayIsoDate()
 	);
 	return {
@@ -239,13 +236,10 @@ function normalizeTimetable(timetable: ReadonlyTimetable): ReadonlyTimetable {
 		name: normalizeTimetableName(timetable.name),
 		academicConfig: {
 			...timetable.academicConfig,
-			termStartDate,
-			startWeek: timetable.academicConfig?.startWeek ?? 1,
-			endWeek: timetable.academicConfig?.endWeek ?? DEFAULT_END_WEEK,
-			periodTimes: timetable.academicConfig?.periodTimes ?? []
+			termStartDate
 		},
 		courses: consolidateCourses(
-			(timetable.courses ?? []).map((course) => ({
+			timetable.courses.map((course) => ({
 				...course,
 				weeks: [...course.weeks],
 				name: normalizedCourseName(course.name),
@@ -275,14 +269,12 @@ export function encodeTimetableToBinary(timetable: ReadonlyTimetable): Uint8Arra
 	}
 	const hasRemarks = normalized.courses.some((course) => (course.remark?.length ?? 0) > 0);
 
-	const firstWeeks = normalized.courses[0]?.weeks ?? [];
-	const globalWeekMask =
-		normalized.courses.length > 0 &&
-		normalized.courses.every(
-			(course) =>
-				course.weeks.length === firstWeeks.length &&
-				course.weeks.every((week, index) => week === firstWeeks[index])
-		);
+	const firstWeeks = normalized.courses[0].weeks;
+	const globalWeekMask = normalized.courses.every(
+		(course) =>
+			course.weeks.length === firstWeeks.length &&
+			course.weeks.every((week, index) => week === firstWeeks[index])
+	);
 	const globalWeekMaskIdx = globalWeekMask ? weekMaskTable.intern(firstWeeks) : -1;
 
 	const encodedCourses: EncodedCourse[] = normalized.courses.map((course) => {
@@ -350,8 +342,8 @@ export function decodeBinaryToTimetable(bytes: Uint8Array, now = Date.now()): Ti
 	}
 	if (bytes[2] !== VERSION) throw new ShareBinaryDecodeError('unsupported version');
 
-	const flags = bytes[3]!;
-	const termDays = bytes[4]! | (bytes[5]! << 8);
+	const flags = bytes[3];
+	const termDays = bytes[4] | (bytes[5] << 8);
 	let offset = 6;
 	let endWeek = DEFAULT_END_WEEK;
 	if ((flags & FLAG_CUSTOM_END_WEEK) !== 0) {
@@ -415,13 +407,13 @@ export function decodeBinaryToTimetable(bytes: Uint8Array, now = Date.now()): Ti
 	const courses: Course[] = [];
 
 	for (let index = 0; index < courseCount; index += 1) {
-		const nameIdx = bytes[nameColOffset + index]!;
-		const dayPeriod = bytes[dayPeriodColOffset + index]!;
-		const endTeacher = bytes[endTeacherColOffset + index]!;
-		const buildingIdx = hasSingleBuilding ? singleBuildingIdx : bytes[buildingColOffset + index]!;
+		const nameIdx = bytes[nameColOffset + index];
+		const dayPeriod = bytes[dayPeriodColOffset + index];
+		const endTeacher = bytes[endTeacherColOffset + index];
+		const buildingIdx = hasSingleBuilding ? singleBuildingIdx : bytes[buildingColOffset + index];
 		const weekMaskIdx =
-			globalWeekMaskIdx >= 0 ? globalWeekMaskIdx : bytes[weekMaskColOffset + index]!;
-		const remarkIdx = hasRemarks ? (bytes[remarkColOffset + index] ?? 0) : 0;
+			globalWeekMaskIdx >= 0 ? globalWeekMaskIdx : bytes[weekMaskColOffset + index];
+		const remarkIdx = hasRemarks ? bytes[remarkColOffset + index] : 0;
 
 		const room = readRoomBytes(bytes, roomColumnOffset + index * ROOM_BYTE_LENGTH);
 		const { dayOfWeek, startPeriod } = unpackDayPeriod(dayPeriod);
@@ -447,8 +439,6 @@ export function decodeBinaryToTimetable(bytes: Uint8Array, now = Date.now()): Ti
 			remark: remarkIdx > 0 ? (strings[remarkIdx] ?? '') : ''
 		});
 	}
-
-	if (courses.length === 0) throw new ShareBinaryDecodeError('no valid courses decoded');
 
 	const sortedCourses = courses.sort(
 		(left, right) =>

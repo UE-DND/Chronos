@@ -70,7 +70,7 @@ export function createShareCodecPlugin(options: CreateShareCodecPluginOptions = 
 					}
 				},
 				async executeImport(inputs) {
-					const content = inputs.content as string | undefined;
+					const content = inputs.content;
 					if (!content?.trim()) {
 						throw new ImportSlotError('no-data', t('import.error.empty'));
 					}
@@ -118,7 +118,7 @@ export function createShareCodecPlugin(options: CreateShareCodecPluginOptions = 
 				},
 				estimateLength: (timetable) => estimateShareLinkLength(timetable, importUrl()),
 				async checkWarning(timetable: ReadonlyTimetable): Promise<string | null> {
-					if (!timetable.courses?.length) return null;
+					if (timetable.courses.length === 0) return null;
 					try {
 						const length = await estimateShareLinkLength(timetable, importUrl());
 						if (length > 2000) {

@@ -186,13 +186,14 @@ class HolidayRuntime {
 			await this.ctx.storage.updateJson<HolidayCalendars>(HOLIDAY_CALENDARS_KEY, (current) => {
 				const cache = validateHolidayCalendars(current);
 				signal.throwIfAborted();
-				if (cache[id]?.requestId !== requestId) return cache;
-				const merged = { ...cache[id]!.years };
+				const entry = cache[id];
+				if (entry?.requestId !== requestId) return cache;
+				const merged = { ...entry.years };
 				for (const year of years) {
-					const source = fetched.sourceByYear[year]!;
+					const source = fetched.sourceByYear[year];
 					if (source === 'unavailable' && merged[year]) continue;
 					merged[year] = {
-						holidays: fetched.byYear[year]!,
+						holidays: fetched.byYear[year],
 						source,
 						...(source === 'remote' ? { syncedAt: Date.now() } : {})
 					};
@@ -202,7 +203,7 @@ class HolidayRuntime {
 				ownsCommit = true;
 				return validateHolidayCalendars({
 					...cache,
-					[id]: { ...cache[id]!, years: merged, lastAttemptedAt: Date.now() }
+					[id]: { ...entry, years: merged, lastAttemptedAt: Date.now() }
 				});
 			});
 			signal.throwIfAborted();

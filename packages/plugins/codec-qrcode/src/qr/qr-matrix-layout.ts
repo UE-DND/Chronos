@@ -29,8 +29,8 @@ function layoutQrModules(
 ): void {
 	function setModule(r: number, c: number, val: boolean, fn = true) {
 		if (r >= 0 && r < size && c >= 0 && c < size) {
-			modules[r]![c] = val;
-			if (fn) isFunction[r]![c] = true;
+			modules[r][c] = val;
+			if (fn) isFunction[r][c] = true;
 		}
 	}
 
@@ -56,14 +56,14 @@ function layoutQrModules(
 	placeFinder(size - 7, 0);
 
 	for (let i = 8; i < size - 8; i++) {
-		if (modules[6]![i] === null) setModule(6, i, i % 2 === 0);
-		if (modules[i]![6] === null) setModule(i, 6, i % 2 === 0);
+		if (modules[6][i] === null) setModule(6, i, i % 2 === 0);
+		if (modules[i][6] === null) setModule(i, 6, i % 2 === 0);
 	}
 
 	const alignPos = ALIGNMENT_PATTERN_POSITIONS[version - 1] ?? [];
 	for (const r of alignPos) {
 		for (const c of alignPos) {
-			if (isFunction[r]![c]) continue;
+			if (isFunction[r][c]) continue;
 			for (let dr = -2; dr <= 2; dr++) {
 				for (let dc = -2; dc <= 2; dc++) {
 					const val = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
@@ -76,16 +76,16 @@ function layoutQrModules(
 	setModule(size - 8, 8, true);
 
 	for (let i = 0; i < 9; i++) {
-		if (modules[8]![i] === null) setModule(8, i, false, true);
-		if (modules[i]![8] === null) setModule(i, 8, false, true);
+		if (modules[8][i] === null) setModule(8, i, false, true);
+		if (modules[i][8] === null) setModule(i, 8, false, true);
 	}
 	for (let i = 0; i < 8; i++) {
-		if (modules[8]![size - 1 - i] === null) setModule(8, size - 1 - i, false, true);
-		if (modules[size - 1 - i]![8] === null) setModule(size - 1 - i, 8, false, true);
+		if (modules[8][size - 1 - i] === null) setModule(8, size - 1 - i, false, true);
+		if (modules[size - 1 - i][8] === null) setModule(size - 1 - i, 8, false, true);
 	}
 
 	if (version >= 7) {
-		const vBits = VERSION_INFO_BITS[version - 7]!;
+		const vBits = VERSION_INFO_BITS[version - 7];
 		for (let i = 0; i < 18; i++) {
 			const bit = ((vBits >> i) & 1) === 1;
 			const r = Math.floor(i / 3);
@@ -104,12 +104,12 @@ function layoutQrModules(
 		while (true) {
 			for (let c = 0; c < 2; c++) {
 				const currCol = col - c;
-				if (!isFunction[row]![currCol]) {
+				if (!isFunction[row][currCol]) {
 					const byteIdx = Math.floor(bitIndex / 8);
 					const bitOffset = 7 - (bitIndex % 8);
 					const bitVal =
-						byteIdx < codewords.length ? ((codewords[byteIdx]! >> bitOffset) & 1) === 1 : false;
-					modules[row]![currCol] = bitVal;
+						byteIdx < codewords.length ? ((codewords[byteIdx] >> bitOffset) & 1) === 1 : false;
+					modules[row][currCol] = bitVal;
 					bitIndex++;
 				}
 			}
@@ -124,10 +124,10 @@ function layoutQrModules(
 
 	for (let r = 0; r < size; r++) {
 		for (let c = 0; c < size; c++) {
-			if (!isFunction[r]![c]) {
+			if (!isFunction[r][c]) {
 				const maskCond = (r + c) % 2 === 0;
 				if (maskCond) {
-					modules[r]![c] = !modules[r]![c];
+					modules[r][c] = !modules[r][c];
 				}
 			}
 		}
@@ -136,12 +136,12 @@ function layoutQrModules(
 	const fmtVal = FORMAT_L_MASK0;
 	for (let i = 0; i < 15; i++) {
 		const bit = ((fmtVal >> i) & 1) === 1;
-		if (i < 6) modules[8]![i] = bit;
-		else if (i < 8) modules[8]![i + 1] = bit;
-		else modules[8]![size - 15 + i] = bit;
+		if (i < 6) modules[8][i] = bit;
+		else if (i < 8) modules[8][i + 1] = bit;
+		else modules[8][size - 15 + i] = bit;
 
-		if (i < 8) modules[size - 1 - i]![8] = bit;
-		else modules[14 - i]![8] = bit;
+		if (i < 8) modules[size - 1 - i][8] = bit;
+		else modules[14 - i][8] = bit;
 	}
 }
 

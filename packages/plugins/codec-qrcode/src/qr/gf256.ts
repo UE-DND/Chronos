@@ -16,7 +16,7 @@ const GF_LOG = new Uint8Array(256);
 
 function gfMul(x: number, y: number): number {
 	if (x === 0 || y === 0) return 0;
-	return GF_EXP[GF_LOG[x]! + GF_LOG[y]!]!;
+	return GF_EXP[GF_LOG[x] + GF_LOG[y]];
 }
 
 function rsGeneratorPoly(degree: number): Uint8Array {
@@ -24,8 +24,8 @@ function rsGeneratorPoly(degree: number): Uint8Array {
 	for (let i = 0; i < degree; i++) {
 		const next = new Uint8Array(poly.length + 1);
 		for (let j = 0; j < poly.length; j++) {
-			next[j] ^= gfMul(poly[j]!, GF_EXP[i]!);
-			next[j + 1] ^= poly[j]!;
+			next[j] ^= gfMul(poly[j], GF_EXP[i]);
+			next[j + 1] ^= poly[j];
 		}
 		poly = next;
 	}
@@ -36,11 +36,11 @@ export function rsComputeEcc(data: Uint8Array, eccLen: number): Uint8Array {
 	const gen = rsGeneratorPoly(eccLen);
 	const res = new Uint8Array(eccLen);
 	for (let i = 0; i < data.length; i++) {
-		const factor = data[i]! ^ res[0]!;
+		const factor = data[i] ^ res[0];
 		for (let j = 0; j < eccLen - 1; j++) {
-			res[j] = res[j + 1]! ^ gfMul(gen[j + 1]!, factor);
+			res[j] = res[j + 1] ^ gfMul(gen[j + 1], factor);
 		}
-		res[eccLen - 1] = gfMul(gen[eccLen]!, factor);
+		res[eccLen - 1] = gfMul(gen[eccLen], factor);
 	}
 	return res;
 }
