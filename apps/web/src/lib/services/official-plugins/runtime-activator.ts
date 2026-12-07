@@ -66,9 +66,13 @@ export class OfficialPluginRuntimeActivator {
 			)
 				throw new Error('Cached plugin integrity mismatch');
 		}
-		const wallpaper = record.colorsJson
-			? parseColorThemeJson(JSON.parse(record.colorsJson)).wallpaper
+		const parsedColorTheme = record.colorsJson
+			? parseColorThemeJson(JSON.parse(record.colorsJson))
 			: undefined;
+		const staticColorTheme = parsedColorTheme
+			? createThemeFromColorJson(parsedColorTheme)
+			: undefined;
+		const wallpaper = parsedColorTheme?.wallpaper;
 		let verifiedWallpaper: Blob | undefined;
 		if (record.wallpaperAssetId || wallpaper) {
 			const blob =
@@ -90,14 +94,14 @@ export class OfficialPluginRuntimeActivator {
 
 		const disposables: Disposable[] = [];
 		try {
-			disposables.push(...(await this.activateThemeAssets(record, verifiedWallpaper)));
+			disposables.push(
+				...(await this.activateThemeAssets(record, staticColorTheme, verifiedWallpaper))
+			);
 			const instance = await this.activateBundledPlugin(record);
 			disposables.push(instance);
 			this.pendingAcceptance.set(manifest.id, instance);
-			if (record.code && record.colorsJson) {
-				const snapshot = createThemeFromColorJson(
-					parseColorThemeJson(JSON.parse(record.colorsJson))
-				);
+			if (record.code && staticColorTheme) {
+				const snapshot = staticColorTheme;
 				const theme = this.engine.themes.getTheme(snapshot.id);
 				if (
 					!theme ||
@@ -157,27 +161,24 @@ export class OfficialPluginRuntimeActivator {
 
 	private async activateThemeAssets(
 		record: InstalledOfficialPluginRecord,
+		staticColorTheme: ReturnType<typeof createThemeFromColorJson> | undefined,
 		wallpaper?: Blob
 	): Promise<Disposable[]> {
 		const manifest = record.manifest;
-		if (!record.colorsJson && !record.iconThemeJson) return [];
+		if (!staticColorTheme && !record.iconThemeJson) return [];
 
 		// Parse all resources before registering either contribution, so invalid icons
 		// cannot leave the new color theme registered during an update rollback.
-		const colorTheme = record.colorsJson
-			? createThemeFromColorJson(parseColorThemeJson(JSON.parse(record.colorsJson)))
-			: undefined;
 		const iconTheme = record.iconThemeJson
 			? createIconThemeFromJson(parseIconThemeJson(JSON.parse(record.iconThemeJson)))
 			: undefined;
 		const disposables: Disposable[] = [];
-		if (colorTheme && !record.code) {
-			if (record.wallpaperAssetId && !wallpaper) throw new Error('Missing cached theme wallpaper');
+		if (staticColorTheme && !record.code) {
 			disposables.push(
 				this.engine.themes.registerTheme(
 					{
-						...colorTheme,
-						description: colorTheme.description ?? manifest.description,
+						...staticColorTheme,
+						description: staticColorTheme.description ?? manifest.description,
 						...(wallpaper ? { wallpaper } : {})
 					},
 					manifest.id

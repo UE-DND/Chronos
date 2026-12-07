@@ -1,5 +1,4 @@
 import type { ExportResult } from '@chronos/core';
-import { writeClipboardText } from '@chronos/ui-kit';
 import { getHostPlatform } from './host-platform';
 
 export type ExportDeliveryResult =
@@ -49,9 +48,7 @@ export async function downloadExportResult(
 	return { status: 'downloaded', filename };
 }
 
-export async function copyTextWithFallback(text: string): Promise<boolean> {
-	return writeClipboardText(text);
-}
+export { writeClipboardText as copyTextWithFallback } from '@chronos/ui-kit';
 
 export function withTimeout<T>(
 	promise: Promise<T>,

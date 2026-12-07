@@ -37,7 +37,7 @@ export function createStartupController(
 			(value) => {
 				if (session !== generation) throw new Error('Startup session disposed');
 				state = { ...state, [stage]: 'ready' };
-				performance.mark?.(`chronos-${stage}-ready`);
+				performance.mark(`chronos-${stage}-ready`);
 				return value;
 			},
 			(error: unknown) => {

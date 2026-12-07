@@ -79,8 +79,7 @@ export function createLongPressTracker(options: LongPressTrackerOptions): LongPr
 	}
 
 	function notePointerMove(event: PointerEvent) {
-		if (pointer.id !== null && !pointer.owns(event)) return;
-		if (pointer.id === null || hasMoved) return;
+		if (!pointer.owns(event) || hasMoved) return;
 
 		const dx = Math.abs(event.clientX - startX);
 		const dy = Math.abs(event.clientY - startY);

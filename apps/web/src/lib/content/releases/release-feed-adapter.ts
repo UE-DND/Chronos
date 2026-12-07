@@ -191,7 +191,7 @@ export function createReleaseFeedAdapter(
 			// Fallback to local catalog when offline or remote unavailable
 			const localResult = await localCatalog.listReleases();
 			if (localResult.ok && localResult.value.length > 0) {
-				return success(localResult.value[0]!);
+				return success(localResult.value[0]);
 			}
 
 			return remoteResult;

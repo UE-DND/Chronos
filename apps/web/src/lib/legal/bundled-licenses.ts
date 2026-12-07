@@ -19,7 +19,7 @@ export function collectBundledLicenses(
 					if (chunk.type !== 'chunk') continue;
 					for (const id of Object.keys(chunk.modules)) {
 						if (!id.includes('/node_modules/') || id.startsWith('\0')) continue;
-						const root = findPkgRoot(id.split('?')[0]!);
+						const root = findPkgRoot(id.split('?')[0]);
 						if (!root) throw new Error(`Cannot locate license metadata: ${id}`);
 						this.addWatchFile(`${root}/package.json`);
 						const pkg = JSON.parse(readFileSync(`${root}/package.json`, 'utf8'));

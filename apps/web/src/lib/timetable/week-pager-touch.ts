@@ -153,7 +153,7 @@ export function createWeekPagerTouch(
 				return;
 			}
 			if (event.touches.length !== 1) return;
-			const touch = event.touches[0]!;
+			const touch = event.touches[0];
 			if (direction === 'pending')
 				direction = axis.update(touch.clientX - startX, touch.clientY - startY);
 			if (direction === 'horizontal' && event.cancelable) event.preventDefault();

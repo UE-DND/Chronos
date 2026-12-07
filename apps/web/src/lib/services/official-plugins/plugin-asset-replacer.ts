@@ -45,9 +45,7 @@ export async function replacePluginAssets(
 	const record: InstalledOfficialPluginRecord = {
 		...candidate,
 		installedAt:
-			options?.preserveInstalledAt && existing
-				? existing.installedAt
-				: (candidate.installedAt ?? existing?.installedAt ?? Date.now()),
+			options?.preserveInstalledAt && existing ? existing.installedAt : candidate.installedAt,
 		manifestUrl: candidate.manifestUrl ?? existing?.manifestUrl
 	};
 
@@ -91,7 +89,7 @@ export async function replacePluginAssets(
 	};
 
 	try {
-		options?.signal?.throwIfAborted?.();
+		options?.signal?.throwIfAborted();
 
 		if (existing && hadActiveRuntime) {
 			await deps.runtimeActivator.deactivate(pluginId, {
@@ -100,12 +98,12 @@ export async function replacePluginAssets(
 			runtimeTouched = true;
 		}
 
-		options?.signal?.throwIfAborted?.();
+		options?.signal?.throwIfAborted();
 
 		runtimeTouched = true;
 		await deps.runtimeActivator.activate(record, { deferAcceptance: true });
 
-		options?.signal?.throwIfAborted?.();
+		options?.signal?.throwIfAborted();
 
 		if (deps.isDisposed()) throw new DOMException('Aborted', 'AbortError');
 		deps.validate?.();

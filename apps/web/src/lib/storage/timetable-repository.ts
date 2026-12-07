@@ -62,7 +62,7 @@ export class TimetableRepository {
 		let courseRows;
 		const ids = filter.timetableIds;
 		if (ids?.length === 1) {
-			courseRows = await this.database.courses.where('timetableId').equals(ids[0]!).toArray();
+			courseRows = await this.database.courses.where('timetableId').equals(ids[0]).toArray();
 		} else if (ids && ids.length > 1) {
 			courseRows = await this.database.courses.where('timetableId').anyOf(ids).toArray();
 		} else {

@@ -1,8 +1,9 @@
 import type { HostBuildIdentity } from '@chronos/core';
 import { resolveProfile } from '../../profile-codegen/profile-definitions.ts';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeIfChanged } from '../../build-utils/write-if-changed.ts';
 import {
 	assertReleaseContent,
 	compareReleaseVersions,
@@ -104,17 +105,6 @@ export function writeGeneratedVersionJson(
 			null,
 			'\t'
 		) + '\n';
-	try {
-		if (existsSync(defaultOutputPath)) {
-			const existing = readFileSync(defaultOutputPath, 'utf8');
-			if (existing === json) {
-				return defaultOutputPath;
-			}
-		}
-	} catch {
-		// File does not exist yet
-	}
-
-	writeFileSync(defaultOutputPath, json, 'utf8');
+	writeIfChanged(defaultOutputPath, json);
 	return defaultOutputPath;
 }

@@ -68,7 +68,7 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 
 		const touch = event.touches[0];
 		const node = findScrollSurface(event.target);
-		if (!touch || !node) {
+		if (!node) {
 			hide();
 			return;
 		}

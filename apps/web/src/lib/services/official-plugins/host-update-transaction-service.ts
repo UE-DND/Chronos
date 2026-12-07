@@ -47,12 +47,12 @@ export class HostUpdateTransactionService {
 				'native-recovery',
 				3000,
 				async () => {
-					await getHostPlatform().getUpdateAction?.()?.native?.getState();
+					await getHostPlatform().getUpdateAction?.().native?.getState();
 				},
 				signal
 			);
 			signal.throwIfAborted();
-			performance.mark?.('chronos-native-recovery-ready');
+			performance.mark('chronos-native-recovery-ready');
 			await this.deps.installedStore.load();
 		}
 		const generation = this.deps.installedStore.hostGeneration;
@@ -92,7 +92,6 @@ export class HostUpdateTransactionService {
 	): Promise<string> {
 		const lifecycleSignal = options.lifecycleSignal;
 		const progress = options.onProgress;
-		lifecycleSignal.throwIfAborted();
 		await this.start(lifecycleSignal);
 		await this.deps.waitForPluginChanges();
 		await this.deps.installedStore.load();

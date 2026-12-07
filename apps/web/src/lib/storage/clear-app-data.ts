@@ -38,7 +38,7 @@ export function estimateStorageBytes(
 export async function estimateAppDataBytes(engine?: ChronosEngine): Promise<number> {
 	const resolvedEngine = engine ?? getAppEngine();
 	let total = 0;
-	if (resolvedEngine?.storage?.estimateStorageBytes) {
+	if (resolvedEngine.storage.estimateStorageBytes) {
 		total += await resolvedEngine.storage.estimateStorageBytes();
 	}
 	if (typeof localStorage !== 'undefined') {

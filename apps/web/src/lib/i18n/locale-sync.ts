@@ -1,9 +1,5 @@
 import type { AppLocale, ChronosEngine } from '@chronos/core';
-import {
-	getTextDirection,
-	setLocale as setParaglideLocale,
-	type Locale
-} from '#lib/paraglide/runtime.js';
+import { getTextDirection, setLocale as setParaglideLocale } from '#lib/paraglide/runtime.js';
 
 export const APP_LOCALES: ReadonlyArray<{ id: AppLocale; label: string }> = [
 	{ id: 'zh-cn', label: '简体中文' },
@@ -47,17 +43,12 @@ export function detectSystemAppLocale(): AppLocale {
 	return 'zh-cn';
 }
 
-/** Startup locale resolution; currently always follows the system language. */
-function resolveAppLocale(): AppLocale {
-	return detectSystemAppLocale();
-}
-
 /** Sync Paraglide cookie + document lang/dir without reloading the page. */
 export function syncParaglideLocale(locale: AppLocale): void {
-	void setParaglideLocale(locale as Locale, { reload: false });
+	void setParaglideLocale(locale, { reload: false });
 	if (typeof document !== 'undefined') {
 		document.documentElement.lang = appLocaleToBcp47(locale);
-		document.documentElement.dir = getTextDirection(locale as Locale);
+		document.documentElement.dir = getTextDirection(locale);
 	}
 }
 
@@ -68,7 +59,7 @@ export function applySessionAppLocale(engine: ChronosEngine, locale: AppLocale):
 }
 
 export function syncAppLocaleOnStartup(engine: ChronosEngine): void {
-	const locale = resolveAppLocale();
+	const locale = detectSystemAppLocale();
 	if (engine.locale !== locale) {
 		engine.setLocale(locale);
 	}

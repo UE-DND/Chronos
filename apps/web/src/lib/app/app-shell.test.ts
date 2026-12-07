@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { DEFAULT_USER_PREFERENCES } from '@chronos/core';
 import { createAppShell } from './app-shell.svelte';
 
 const mocks = vi.hoisted(() => ({
@@ -8,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 		timetableLayoutMode: 'compact' as 'compact' | 'fixed',
 		wallpaperSource: 'custom' as 'custom' | 'none' | 'theme',
 		wallpaperColorEnabled: true
-	},
+	} as typeof DEFAULT_USER_PREFERENCES,
 	updatePreferences: vi.fn().mockResolvedValue(undefined),
 	setAnalyticsCollectionEnabled: vi.fn(),
 	applyAppearance: vi.fn().mockResolvedValue(undefined),
@@ -74,6 +75,13 @@ vi.mock('#lib/services/app-engine.ts', () => ({
 }));
 
 vi.mock('@chronos/ui-kit', () => ({ applyReduceMotionClass: vi.fn() }));
+
+mocks.preferences = {
+	...DEFAULT_USER_PREFERENCES,
+	timetableLayoutMode: 'compact',
+	wallpaperSource: 'custom',
+	wallpaperColorEnabled: true
+};
 
 describe('app shell timetable layout in compact landscape', () => {
 	let setLandscape: (matches: boolean) => void;

@@ -1555,4 +1555,57 @@ describe('profile preinstallation lifecycle', () => {
 		next.dispose();
 		engine.dispose();
 	});
+
+	it('rejects invalid static workbench colors before executing ESM theme bundle code', async () => {
+		const { env } = createMockEnv();
+		const engine = new ChronosEngine({ env });
+		await engine.init();
+		const invalidColors = JSON.stringify({
+			id: 'invalid-theme',
+			name: 'Invalid',
+			variants: {
+				light: { colors: { 'color.primary': 123 } },
+				dark: { colors: { 'color.primary': '#654321' } }
+			}
+		});
+		const esmCode = `export default {
+			id: 'invalid-theme-plugin',
+			name: () => 'Invalid',
+			version: '1.0.0',
+			apply() { globalThis.__CHRONOS_INVALID_STATIC_THEME_APPLIED = true; }
+		};`;
+		const manifest: PluginManifest = {
+			id: 'invalid-theme-plugin',
+			name: { en: 'Invalid Theme' },
+			description: {},
+			author: 'Test',
+			version: '0.4.1',
+			type: 'theme',
+			bundleFormat: 'esm',
+			themeId: 'invalid-theme',
+			bundleUrl: '/invalid-theme.js',
+			sha256: await env.runtime.sha256(esmCode),
+			colorsUrl: '/invalid-colors.json',
+			colorsSha256: await env.runtime.sha256(invalidColors)
+		};
+		const globalMarker = globalThis as { __CHRONOS_INVALID_STATIC_THEME_APPLIED?: boolean };
+		delete globalMarker.__CHRONOS_INVALID_STATIC_THEME_APPLIED;
+		const activator = new OfficialPluginRuntimeActivator(engine, () => undefined);
+		try {
+			await expect(
+				activator.activate({
+					manifest,
+					code: esmCode,
+					colorsJson: invalidColors,
+					installedAt: 1,
+					revision: 1,
+					origin: { kind: 'user' }
+				})
+			).rejects.toThrow('Invalid workbench colors');
+			expect(globalMarker.__CHRONOS_INVALID_STATIC_THEME_APPLIED).toBeUndefined();
+		} finally {
+			delete globalMarker.__CHRONOS_INVALID_STATIC_THEME_APPLIED;
+			engine.dispose();
+		}
+	});
 });

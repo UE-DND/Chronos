@@ -7,13 +7,13 @@ export function mergeAbortSignals(signals: AbortSignal[]): {
 	signal: AbortSignal;
 	dispose(): void;
 } {
-	const active = [...new Set(signals.filter(Boolean))];
+	const active = [...new Set(signals)];
 	if (active.length === 0) {
 		throw new Error('mergeAbortSignals requires at least one signal');
 	}
 	const aborted = active.find((signal) => signal.aborted);
 	if (aborted || active.length === 1) {
-		return { signal: aborted ?? active[0]!, dispose() {} };
+		return { signal: aborted ?? active[0], dispose() {} };
 	}
 
 	const controller = new AbortController();

@@ -19,10 +19,10 @@ export function createDefaultServiceWorkerAdapter(): ServiceWorkerAdapter {
 		isUpdatePending() {
 			return isSwUpdatePending();
 		},
-		async checkForUpdate() {
+		checkForUpdate() {
 			return probeSwUpdate();
 		},
-		async applyUpdateAndReload(options?: ApplyUpdateOptions) {
+		applyUpdateAndReload(options?: ApplyUpdateOptions) {
 			return applyPreparedWebUpdate(options);
 		}
 	};

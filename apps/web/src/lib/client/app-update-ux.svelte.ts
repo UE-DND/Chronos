@@ -18,11 +18,7 @@ function clearCheckTimer() {
 }
 
 function canCheckAutomatically(): boolean {
-	return (
-		document.visibilityState !== 'hidden' &&
-		navigator.onLine !== false &&
-		!appUpdateNotice.hasUpdate
-	);
+	return document.visibilityState !== 'hidden' && navigator.onLine && !appUpdateNotice.hasUpdate;
 }
 
 /** Shared by browser foreground/network events and the native resume callback. */
@@ -56,7 +52,7 @@ export async function checkAppUpdateOnResume(force = false): Promise<void> {
 	if (!canCheckAutomatically()) return;
 	const delay = success
 		? CHECK_INTERVAL_MS
-		: RETRY_DELAYS_MS[Math.min(failures - 1, RETRY_DELAYS_MS.length - 1)]!;
+		: RETRY_DELAYS_MS[Math.min(failures - 1, RETRY_DELAYS_MS.length - 1)];
 	timer = setTimeout(() => void checkAppUpdateOnResume(), delay);
 }
 let updateRequired = $state(false);

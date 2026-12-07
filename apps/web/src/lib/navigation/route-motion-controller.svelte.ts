@@ -6,7 +6,7 @@ export interface RouteMotionElements {
 export function isReducedMotionActive(): boolean {
 	if (typeof window === 'undefined') return true;
 	if (document.documentElement.classList.contains('reduce-motion')) return true;
-	return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export function createRouteMotionController(

@@ -159,12 +159,12 @@ export function normalizeAnalyticsProperties(
 
 function hasFirebaseWebConfig(): boolean {
 	return Boolean(
-		PUBLIC_FIREBASE_API_KEY?.trim() &&
-		PUBLIC_FIREBASE_APP_ID?.trim() &&
-		PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() &&
-		PUBLIC_FIREBASE_MEASUREMENT_ID?.trim() &&
-		PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() &&
-		PUBLIC_FIREBASE_PROJECT_ID?.trim()
+		PUBLIC_FIREBASE_API_KEY.trim() &&
+		PUBLIC_FIREBASE_APP_ID.trim() &&
+		PUBLIC_FIREBASE_AUTH_DOMAIN.trim() &&
+		PUBLIC_FIREBASE_MEASUREMENT_ID.trim() &&
+		PUBLIC_FIREBASE_MESSAGING_SENDER_ID.trim() &&
+		PUBLIC_FIREBASE_PROJECT_ID.trim()
 	);
 }
 
@@ -218,7 +218,6 @@ export function setAnalyticsCollectionEnabled(enabled: boolean): void {
 }
 
 function initAnalytics() {
-	if (!collectionEnabled || !canInitializeAnalytics() || client || initializing) return;
 	pending = [];
 	initializing = (async () => {
 		if (nativeAnalyticsPlatform()) {

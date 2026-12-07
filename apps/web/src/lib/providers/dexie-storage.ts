@@ -97,9 +97,9 @@ export class DexieStorageProvider implements IStorageService {
 					? e.key.slice(storageNamespace.prefix.length)
 					: null;
 				if (key === PREFERENCE_STORAGE_KEYS.currentTimetableId) {
-					this.notifyChange({ type: 'timetable', key: key! });
+					this.notifyChange({ type: 'timetable', key });
 				} else if (key?.startsWith('chronos_preferences:')) {
-					this.notifyChange({ type: 'preferences', key: key! });
+					this.notifyChange({ type: 'preferences', key });
 				}
 			};
 			window.addEventListener('storage', this.storageListener);

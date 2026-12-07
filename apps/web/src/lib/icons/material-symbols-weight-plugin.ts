@@ -25,7 +25,7 @@ export function materialSymbolsWeightPlugin(): Plugin {
 		name: 'chronos-material-symbols-weight',
 		enforce: 'pre',
 		transform(code, id) {
-			const modulePath = id.split('?')[0]!.replaceAll('\\', '/');
+			const modulePath = id.split('?')[0].replaceAll('\\', '/');
 			if (
 				!modulePath.includes('@material-symbols-svg/svelte/') ||
 				!/\/icons\/[^/]+\.js$/.test(modulePath)

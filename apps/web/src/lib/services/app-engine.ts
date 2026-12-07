@@ -44,7 +44,7 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 	bindAnalyticsPort(env.analytics);
 	const engine = new ChronosEngine({
 		env,
-		initialLocale: typeof navigator !== 'undefined' ? detectSystemAppLocale() : 'zh-cn',
+		initialLocale: detectSystemAppLocale(),
 		presetI18nCatalogs: [{ pluginId: HOST_UI_PLUGIN_ID, messages: HOST_MESSAGES }],
 		onNotification: (message) => {
 			if (typeof window !== 'undefined') {
@@ -59,7 +59,7 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 async function applyThemeFromPreferences(engine: ChronosEngine): Promise<void> {
 	const prefs = await engine.storage.getPreferences();
 	syncAppLocaleOnStartup(engine);
-	engine.setTheme(engine.resolveThemeId(prefs?.visualThemeId));
+	engine.setTheme(engine.resolveThemeId(prefs.visualThemeId));
 }
 
 class HostBootstrapSession {
@@ -190,7 +190,6 @@ class HostBootstrapSession {
 		this.plugins?.dispose();
 		this.controller?.dispose();
 		this.engine?.dispose();
-		this.disposed = true;
 	}
 }
 
@@ -202,11 +201,11 @@ export function getSharedCoursePaletteRef(): CoursePaletteRef {
 export function notifyCoursePaletteChanged(): void {
 	session.notifyPaletteChanged();
 }
-export async function ensureEngineReady(options?: WebProviderOptions): Promise<ChronosEngine> {
+export function ensureEngineReady(options?: WebProviderOptions): Promise<ChronosEngine> {
 	return session.ensureReady(options);
 }
 /** Waits for deferred builtins and official plugins (import/share codecs, official catalog tabs). */
-export async function ensureEngineFullyReady(options?: WebProviderOptions): Promise<ChronosEngine> {
+export function ensureEngineFullyReady(options?: WebProviderOptions): Promise<ChronosEngine> {
 	return session.ensureFullyReady(options);
 }
 export function getAppEngine(options?: WebProviderOptions): ChronosEngine {

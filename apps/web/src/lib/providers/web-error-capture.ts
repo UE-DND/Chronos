@@ -27,11 +27,7 @@ export interface InstallBrowserErrorCaptureOptions {
 }
 
 function resolveCaptureEnv(env?: Partial<ErrorCaptureEnv>): ErrorCaptureEnv | null {
-	const win =
-		env?.window ??
-		(typeof globalThis !== 'undefined' && 'addEventListener' in globalThis
-			? (globalThis as Window & typeof globalThis)
-			: undefined);
+	const win = env?.window ?? ('addEventListener' in globalThis ? globalThis : undefined);
 
 	if (env?.addEventListener && env.removeEventListener && env.console) {
 		return {
@@ -100,16 +96,6 @@ export function installBrowserErrorCapture(options: InstallBrowserErrorCaptureOp
 
 const ERROR_CAPTURE_REPLAY_BUFFER_MAX = 100;
 
-function appendReplayBuffer(
-	buffer: CapturedError[],
-	entry: CapturedError,
-	maxEntries: number
-): CapturedError[] {
-	const next = [...buffer, entry];
-	if (next.length <= maxEntries) return next;
-	return next.slice(next.length - maxEntries);
-}
-
 export class WebErrorCaptureProvider implements IErrorCaptureService {
 	private readonly listeners = new Set<(entry: CapturedError) => void>();
 	private readonly replayBuffer: CapturedError[] = [];
@@ -123,9 +109,10 @@ export class WebErrorCaptureProvider implements IErrorCaptureService {
 	}
 
 	private dispatch(entry: CapturedError): void {
-		const buffered = appendReplayBuffer(this.replayBuffer, entry, ERROR_CAPTURE_REPLAY_BUFFER_MAX);
-		this.replayBuffer.length = 0;
-		this.replayBuffer.push(...buffered);
+		this.replayBuffer.push(entry);
+		if (this.replayBuffer.length > ERROR_CAPTURE_REPLAY_BUFFER_MAX) {
+			this.replayBuffer.shift();
+		}
 
 		for (const listener of this.listeners) {
 			listener(entry);

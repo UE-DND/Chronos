@@ -1,5 +1,4 @@
 import {
-	committedWeekFromScroll,
 	pagerPreviewWeekFromScroll,
 	scrollOffsetFromWeek,
 	WEEK_PAGER_NEIGHBOR_RADIUS
@@ -97,14 +96,9 @@ export function createWeekPagerController(options: {
 		);
 		if (preview === null) return;
 		options.setPreview(preview);
-		paintWeek = Math.round(preview);
-		const week = committedWeekFromScroll(
-			node.scrollLeft,
-			width,
-			context.startWeek,
-			context.endWeek
-		);
-		if (week !== null && week !== context.displayedWeek) {
+		const week = Math.round(preview);
+		paintWeek = week;
+		if (week !== context.displayedWeek) {
 			context = { ...context, displayedWeek: week };
 			options.setDisplayedWeek(week);
 		}

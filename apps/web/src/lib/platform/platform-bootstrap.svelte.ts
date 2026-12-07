@@ -23,7 +23,6 @@ import type { TimetableScreenController } from '#lib/timetable/timetable-screen.
 import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 import { createTodayWidgetSyncService, type TodayWidgetSyncService } from './today-widget-sync';
 import { registerHyperellipse } from 'hyperellipse';
-import { DEFAULT_USER_PREFERENCES } from '@chronos/core';
 import { resolveTodayTab } from '#lib/shell/resolve-navigation-tab.ts';
 
 export type PlatformBootstrapDeps = {
@@ -51,10 +50,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 			onboardingController.maybeShow(Boolean(deps.timetableScreen.state.currentTimetable));
 			if (analyticsStartupResolved || onboardingController.state.open) return;
 			analyticsStartupResolved = true;
-			setAnalyticsCollectionEnabled(
-				deps.shell.controller.userPreferences?.analyticsEnabled ??
-					DEFAULT_USER_PREFERENCES.analyticsEnabled
-			);
+			setAnalyticsCollectionEnabled(deps.shell.controller.userPreferences.analyticsEnabled);
 		}
 		function own(cleanup: (() => void) | void | null) {
 			if (cleanup) cleanups.push(cleanup);
@@ -135,7 +131,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 								void deps.shell.classNotifications.sync(true);
 								void todayWidgetSync?.sync();
 								if (!platform.isNative) void getOfficialPluginService().retryPendingUpdates();
-								else void platform.getUpdateAction?.()?.native?.getState().catch(console.error);
+								else void platform.getUpdateAction?.().native?.getState().catch(console.error);
 							})
 							.catch(console.error);
 					}
@@ -150,7 +146,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 				if (navigator.onLine && !platform.isNative)
 					void getOfficialPluginService().retryPendingUpdates();
 				if (platform.isNative)
-					void platform.getUpdateAction?.()?.native?.getState().catch(console.error);
+					void platform.getUpdateAction?.().native?.getState().catch(console.error);
 				void import('#lib/client/web-host-update.ts')
 					.then((module) => {
 						if (session.alive) return module.recoverInterruptedWebUpdate();

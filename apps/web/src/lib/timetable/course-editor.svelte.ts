@@ -120,14 +120,7 @@ export function createCourseEditor(
 	}
 
 	async function save() {
-		if (
-			!timetable ||
-			!draft ||
-			!candidate ||
-			!canSave ||
-			shell.controller.currentTimetable?.id !== syncedTimetableId
-		)
-			return;
+		if (!timetable || !draft || !candidate || !canSave) return;
 		const course = candidate;
 		const courseIndex = timetable.courses.findIndex((entry) => entry.id === course.id);
 
@@ -153,7 +146,7 @@ export function createCourseEditor(
 			return;
 		isDeleting = true;
 		try {
-			await controller.deleteCourse(draft.id, syncedTimetableId ?? undefined);
+			await controller.deleteCourse(draft.id, syncedTimetableId);
 			trackEvent('course_delete');
 			await onDone();
 		} catch {

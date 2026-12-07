@@ -84,9 +84,6 @@ export function getDeployTargetDefinition(
 	basePath = process.env.CHRONOS_BASE_PATH
 ): DeployTargetDefinition {
 	const def = DEPLOY_TARGET_DEFINITIONS[target];
-	if (!def) {
-		throw new Error(`Unknown deploy target: "${target}"`);
-	}
 	if (basePath === undefined) return def;
 	if (def.isMobile && basePath !== '') throw new Error('Mobile deployment base must remain empty');
 	if (def.target === 'cloudflare' && basePath !== '') {

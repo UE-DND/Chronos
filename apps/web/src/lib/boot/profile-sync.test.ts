@@ -46,4 +46,24 @@ describe('profile and deployment boundaries', () => {
 		expect(resolveProfileId({})).toBe('chronos-default');
 		expect(resolveProfileId({ CHRONOS_DEPLOY_TARGET: 'pages' })).toBe('chronos-default');
 	});
+
+	it('ignores process deploy target and base path when CHRONOS_DEPLOYMENT is explicitly provided', () => {
+		const prevTarget = process.env.CHRONOS_DEPLOY_TARGET;
+		const prevBase = process.env.CHRONOS_BASE_PATH;
+		process.env.CHRONOS_DEPLOY_TARGET = 'mobile';
+		process.env.CHRONOS_BASE_PATH = '/docs';
+		try {
+			expect(resolveDeployment({ CHRONOS_DEPLOYMENT: 'chronos-cqut' })).toEqual({
+				serverPlugins: ['source-cqut']
+			});
+			expect(resolveDeployment({ CHRONOS_DEPLOYMENT: 'pages' })).toEqual({
+				serverPlugins: []
+			});
+		} finally {
+			if (prevTarget === undefined) delete process.env.CHRONOS_DEPLOY_TARGET;
+			else process.env.CHRONOS_DEPLOY_TARGET = prevTarget;
+			if (prevBase === undefined) delete process.env.CHRONOS_BASE_PATH;
+			else process.env.CHRONOS_BASE_PATH = prevBase;
+		}
+	});
 });

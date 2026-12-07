@@ -9,11 +9,8 @@ function isChronosPlugin(value: unknown): value is import('@chronos/core').Chron
 function resolvePluginExport(
 	mod: Record<string, unknown>
 ): import('@chronos/core').ChronosPlugin | null {
-	const candidate =
-		(mod.default as import('@chronos/core').ChronosPlugin) ??
-		(isChronosPlugin(mod) ? (mod as unknown as import('@chronos/core').ChronosPlugin) : null);
-	if (isChronosPlugin(candidate)) return candidate;
-	return null;
+	const candidate = mod.default ?? mod;
+	return isChronosPlugin(candidate) ? candidate : null;
 }
 
 /** Load an ESM bundle from verified source code via blob/data dynamic import. */

@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import {
-	hasSeenOnboarding,
-	ONBOARDING_STEPS,
-	OnboardingController,
-	type OnboardingStepId
-} from './onboarding.svelte';
+import { hasSeenOnboarding, ONBOARDING_STEPS, OnboardingController } from './onboarding.svelte';
 
 describe('OnboardingController', () => {
 	let storage = new Map<string, string>();
@@ -145,13 +140,6 @@ describe('OnboardingController', () => {
 			});
 			controller.next();
 			expect(controller.state.currentStepId).toBe('done');
-		});
-
-		it('ignores an invalid runtime step ID without changing state', () => {
-			controller.openAt('highlights');
-			const before = controller.state;
-			controller.openAt('unknown' as OnboardingStepId);
-			expect(controller.state).toEqual(before);
 		});
 	});
 

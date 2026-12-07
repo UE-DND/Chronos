@@ -40,7 +40,7 @@ function pluginRevision(state: PluginInstallationState, id: string): number {
 	const record = state.records.find((record) => record.manifest.id === id);
 	if (record) return record.revision ?? 0;
 	return state.removalRevisions && Object.hasOwn(state.removalRevisions, id)
-		? state.removalRevisions[id]!
+		? state.removalRevisions[id]
 		: -1;
 }
 

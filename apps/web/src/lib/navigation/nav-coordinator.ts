@@ -203,7 +203,7 @@ export async function navigateForward(
 	}
 }
 export function navigateBack(
-	fallback = state.fallbackRegistration?.fallback ?? ({ kind: 'shell' } as BackFallback)
+	fallback: BackFallback = state.fallbackRegistration?.fallback ?? { kind: 'shell' }
 ): void {
 	if (!deps || state.backPending) return;
 	const activeState = state;
@@ -244,7 +244,7 @@ export function canSystemBack(): boolean {
 	if (state.backPending || state.intent) return true;
 
 	const snapshot = getNavigationSnapshot();
-	const fallback = state.fallbackRegistration?.fallback ?? ({ kind: 'shell' } as BackFallback);
+	const fallback: BackFallback = state.fallbackRegistration?.fallback ?? { kind: 'shell' };
 	const { logicalFrame, plan } = resolveLogicalBack(snapshot, fallback, state.failedOverlayPopId);
 	if (!logicalFrame) return false;
 
@@ -399,7 +399,7 @@ export function syncNavigationPage(completed = false): void {
 		state.intent = undefined;
 	} else if (actual?.id === current.id) {
 		// Refreshing state on the physical source entry does not acknowledge a traversal.
-		if (!completed && state.pendingHistoryGo?.sourceId === actual?.id) return;
+		if (!completed && state.pendingHistoryGo?.sourceId === actual.id) return;
 		// Includes returning to the original valid position after a forward tombstone.
 		clearPendingHistoryGo(state);
 		state.correctingFrom = undefined;

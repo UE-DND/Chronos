@@ -750,7 +750,7 @@ export class OfficialPluginService implements Disposable {
 				onProgress: options?.onProgress
 			});
 
-			signal?.throwIfAborted?.();
+			signal.throwIfAborted();
 			await this.installedStore.load();
 			if (this.installedStore.isFrozen || this.installedStore.hostChanged)
 				throw new Error('Application update in progress; reload before changing plugins');
@@ -778,7 +778,7 @@ export class OfficialPluginService implements Disposable {
 				installedAt: existingSnapshot?.installedAt ?? Date.now()
 			};
 
-			signal?.throwIfAborted?.();
+			signal.throwIfAborted();
 			options?.onProgress?.({ stage: 'installing', percent: 96 });
 
 			await this.replacePluginAssets(record, {
@@ -796,7 +796,7 @@ export class OfficialPluginService implements Disposable {
 			}
 			return true;
 		} catch (err: unknown) {
-			if (signal?.aborted || isAbortError(err)) {
+			if (signal.aborted || isAbortError(err)) {
 				throw new DOMException('Aborted', 'AbortError');
 			}
 			throw err;

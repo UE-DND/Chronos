@@ -20,9 +20,8 @@ export function resolveDeployment(
 		CHRONOS_PROFILE?: string;
 	} = process.env
 ) {
-	const target = resolveDeployTarget(env);
-	const targetDef = getDeployTargetDefinition(target);
-	const id = env.CHRONOS_DEPLOYMENT ?? targetDef.defaultDeployment;
+	const id =
+		env.CHRONOS_DEPLOYMENT ?? getDeployTargetDefinition(resolveDeployTarget(env)).defaultDeployment;
 	const deployment = DEPLOYMENTS[id];
 	if (!deployment) throw new Error(`Unknown deployment: ${id}`);
 	return deployment;

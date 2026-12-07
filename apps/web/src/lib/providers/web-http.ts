@@ -42,7 +42,7 @@ function parseIpv6(value: string): number[] | undefined {
 				if (index !== segments.length - 1) return undefined;
 				const ipv4 = parseIpv4(segment);
 				if (!ipv4) return undefined;
-				words.push((ipv4[0]! << 8) | ipv4[1]!, (ipv4[2]! << 8) | ipv4[3]!);
+				words.push((ipv4[0] << 8) | ipv4[1], (ipv4[2] << 8) | ipv4[3]);
 				continue;
 			}
 			if (!/^[0-9a-f]{1,4}$/.test(segment)) return undefined;

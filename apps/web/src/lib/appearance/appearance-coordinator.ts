@@ -53,12 +53,7 @@ export function coordinateAppearance(options: {
 				activeThemeId,
 				userPreferences.wallpaperSource
 			);
-			if (
-				theme &&
-				engine.defaultThemeId &&
-				userPreferences.wallpaperColorEnabled &&
-				colorsAvailable === false
-			) {
+			if (theme && userPreferences.wallpaperColorEnabled && colorsAvailable === false) {
 				void options
 					.updatePreferences({ wallpaperColorEnabled: false })
 					.catch((error) => options.onPreferenceError(error));

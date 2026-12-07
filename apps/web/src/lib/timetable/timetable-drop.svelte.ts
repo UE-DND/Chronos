@@ -51,7 +51,7 @@ export function createTimetableDropController(options: {
 			targetDayOfWeek: session.targetDayOfWeek,
 			targetStartPeriod: session.targetStartPeriod,
 			currentWeek: session.week,
-			totalWeeks: { startWeek: config.startWeek ?? 1, endWeek: config.endWeek ?? 20 },
+			totalWeeks: { startWeek: config.startWeek, endWeek: config.endWeek },
 			displayedPeriodCount
 		});
 		if (!result) return;
@@ -71,7 +71,7 @@ export function createTimetableDropController(options: {
 				currentWeek: session.week,
 				displayedPeriodCount
 			});
-			if (task === generation && preview && moved) {
+			if (task === generation && moved) {
 				preview = { ...preview, course: moved, targetStartPeriod: moved.startPeriod };
 			}
 			options.onSaved();

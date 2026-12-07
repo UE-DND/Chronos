@@ -81,7 +81,7 @@ export function scrollingDotTrackNeedsStructureUpdate(
 	next: ScrollingDotTrack
 ): boolean {
 	if (prev.dots.length !== next.dots.length) return true;
-	return prev.dots.some((dot, index) => dot.week !== next.dots[index]?.week);
+	return prev.dots.some((dot, index) => dot.week !== next.dots[index].week);
 }
 
 export function applyScrollingDotTrackVisual(

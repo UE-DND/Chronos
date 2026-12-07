@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin, ViteDevServer } from 'vite';
 import { resolveProfile, resolveProfileId } from './profile-definitions.ts';
-import { DEPLOYMENTS, resolveDeployment } from './deployment-definitions.ts';
+import { resolveDeployment } from './deployment-definitions.ts';
 import { OFFICIAL_PLUGINS } from '../../../../../scripts/official-plugins.config.ts';
 import {
 	resolveDeploymentServerPlugins,
@@ -167,9 +167,9 @@ export async function emitProfileArtifacts(
 			throw new Error(`Unknown preinstall plugin: ${entry.id}`);
 	}
 	const deploymentId = options?.deploymentId;
-	const deploymentDef = deploymentId
-		? (DEPLOYMENTS[deploymentId] ?? resolveDeployment({ CHRONOS_DEPLOYMENT: deploymentId }))
-		: resolveDeployment();
+	const deploymentDef = resolveDeployment(
+		deploymentId ? { CHRONOS_DEPLOYMENT: deploymentId } : undefined
+	);
 	const repoRoot = options?.repositoryRoot ?? path.resolve(webRoot, '../..');
 	const activeServerPlugins = await resolveDeploymentServerPlugins(
 		deploymentDef.serverPlugins,

@@ -33,8 +33,8 @@ export class TimetableDetailsEditor {
 	get canSave() {
 		return (
 			!this.isSaving &&
-			Boolean(this.draft) &&
-			validatePeriodTimes(this.draft?.academicConfig.periodTimes ?? []).length === 0
+			this.draft !== null &&
+			validatePeriodTimes(this.draft.academicConfig.periodTimes).length === 0
 		);
 	}
 
@@ -47,7 +47,7 @@ export class TimetableDetailsEditor {
 			await controller.updateTimetableDetails(timetable.id, {
 				name: this.draft.name,
 				academicConfig: this.draft.academicConfig,
-				importMetadata: this.draft.importMetadata?.source
+				importMetadata: this.draft.importMetadata.source
 					? {
 							source: this.draft.importMetadata.source,
 							campusId: this.draft.importMetadata.campusId
@@ -68,7 +68,7 @@ export class TimetableDetailsEditor {
 		this.draft.academicConfig = {
 			...this.draft.academicConfig,
 			termStartDate: currentWeekMonday(today),
-			periodTimes: defaultPeriodTimes().map((period) => ({ ...period }))
+			periodTimes: defaultPeriodTimes()
 		};
 	}
 

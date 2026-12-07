@@ -2,11 +2,11 @@ import { AppError, failure, success } from '@chronos/core';
 import type { ReleaseCatalog } from './catalog';
 import { compareReleaseVersions, parseFrontmatter, type Release } from './release';
 
-const RELEASE_FILES = import.meta.glob('./entries/*.md', {
+const RELEASE_FILES = import.meta.glob<string>('./entries/*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true
-}) as Record<string, string>;
+});
 
 export function createLocalReleaseCatalog(): ReleaseCatalog {
 	const releases = buildReleaseIndex();

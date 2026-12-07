@@ -131,7 +131,7 @@ export function createWebClassNotifications(): ClassNotificationAdapter {
 		if (active && plan.length)
 			timer = setTimeout(
 				() => void check(),
-				Math.max(0, Math.min(30_000, plan[0]!.notifyAt - Date.now()))
+				Math.max(0, Math.min(30_000, plan[0].notifyAt - Date.now()))
 			);
 	}
 	const resume = () => {

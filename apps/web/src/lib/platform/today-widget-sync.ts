@@ -123,14 +123,8 @@ export function createTodayWidgetSyncService(
 	}
 
 	const onVisibilityChange = () => {
-		const visibility =
-			options.visibilityTarget?.visibilityState ??
-			(typeof document === 'undefined' ? 'visible' : document.visibilityState);
-		if (visibility === 'hidden') updateVisibility();
+		if (options.visibilityTarget?.visibilityState === 'hidden') void sync();
 	};
-	function updateVisibility(): void {
-		void sync();
-	}
 
 	function start(): void {
 		if (started || disposed || !platform.updateTodayWidgetSnapshot) return;

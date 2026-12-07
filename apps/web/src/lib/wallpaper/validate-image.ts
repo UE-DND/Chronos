@@ -10,10 +10,6 @@ export async function validateImage(blob: Blob, signal?: AbortSignal): Promise<v
 		await new Promise<void>((resolve, reject) => {
 			onAbort = () => reject(signal?.reason);
 			signal?.addEventListener('abort', onAbort, { once: true });
-			if (signal?.aborted) {
-				onAbort();
-				return;
-			}
 			timeout = setTimeout(
 				() => reject(new DOMException('Image decoding timed out', 'TimeoutError')),
 				20_000

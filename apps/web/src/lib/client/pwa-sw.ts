@@ -98,13 +98,6 @@ function markUpdatePending(): boolean {
 	return true;
 }
 
-function reportProgress(
-	onProgress: ApplyUpdateOptions['onProgress'],
-	progress: SwUpdateProgress
-): void {
-	onProgress?.(progress);
-}
-
 export async function waitForWaitingWorker(
 	registration: ServiceWorkerRegistration,
 	options?: { onProgress?: (progress: SwUpdateProgress) => void; timeoutMs?: number }
@@ -113,12 +106,12 @@ export async function waitForWaitingWorker(
 	const timeoutMs = options?.timeoutMs ?? SW_DOWNLOAD_TIMEOUT_MS;
 
 	if (registration.waiting) {
-		reportProgress(onProgress, { phase: 'installing', percent: null });
+		onProgress?.({ phase: 'installing', percent: null });
 		markUpdatePending();
 		return 'ready';
 	}
 
-	reportProgress(onProgress, { phase: 'downloading', percent: null });
+	onProgress?.({ phase: 'downloading', percent: null });
 
 	try {
 		await registration.update();
@@ -127,7 +120,7 @@ export async function waitForWaitingWorker(
 	}
 
 	if (registration.waiting) {
-		reportProgress(onProgress, { phase: 'installing', percent: null });
+		onProgress?.({ phase: 'installing', percent: null });
 		markUpdatePending();
 		return 'ready';
 	}
@@ -166,7 +159,7 @@ export async function waitForWaitingWorker(
 
 		const tryFinishReady = (): boolean => {
 			if (!registration.waiting) return false;
-			reportProgress(onProgress, { phase: 'installing', percent: null });
+			onProgress?.({ phase: 'installing', percent: null });
 			markUpdatePending();
 			finish('ready');
 			return true;
@@ -178,7 +171,7 @@ export async function waitForWaitingWorker(
 			}
 			sawInstalling = true;
 			attachedWorker = worker;
-			reportProgress(onProgress, { phase: 'downloading', percent: null });
+			onProgress?.({ phase: 'downloading', percent: null });
 
 			stateChangeListener = () => {
 				if (worker.state === 'installed') {
@@ -346,8 +339,7 @@ export async function applyUpdateAndReload(options?: ApplyUpdateOptions): Promis
 	if (!registration.waiting) {
 		const result = await waitForWaitingWorker(registration, { onProgress });
 		if (result === 'idle' && !options?.targetBuildId) {
-			reportProgress(onProgress, { phase: 'restarting', percent: null });
-			reportProgress(onProgress, { phase: 'restarting', percent: null });
+			onProgress?.({ phase: 'restarting', percent: null });
 			reloadPage();
 			return;
 		}
@@ -355,7 +347,7 @@ export async function applyUpdateAndReload(options?: ApplyUpdateOptions): Promis
 			throw mapWaitingWorkerResultToError(result);
 		}
 	} else {
-		reportProgress(onProgress, { phase: 'installing', percent: null });
+		onProgress?.({ phase: 'installing', percent: null });
 		markUpdatePending();
 	}
 
@@ -368,12 +360,12 @@ export async function applyUpdateAndReload(options?: ApplyUpdateOptions): Promis
 		(await readWorkerIdentity(registration.waiting)).buildId !== options.targetBuildId
 	)
 		throw new SwUpdateError('download_failed');
-	reportProgress(onProgress, { phase: 'restarting', percent: null });
+	onProgress?.({ phase: 'restarting', percent: null });
 
 	await waitForSwActivationAndReload(
 		() => Promise.resolve(registration),
 		async () => {
-			reportProgress(onProgress, { phase: 'restarting', percent: null });
+			onProgress?.({ phase: 'restarting', percent: null });
 			reloadPage();
 		}
 	);

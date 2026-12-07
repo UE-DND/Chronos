@@ -87,7 +87,6 @@ export class OnboardingController {
 
 	/** Reopens the flow at a specific step, e.g. from the empty state's import guide link. */
 	openAt(stepId: OnboardingStepId) {
-		if (!(ONBOARDING_STEPS as readonly string[]).includes(stepId)) return;
 		this.currentStepId = stepId;
 		this.isOpen = true;
 	}

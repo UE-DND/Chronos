@@ -125,7 +125,7 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 	function applyNativeState(snapshot: NativeUpdateState) {
 		nativeState = snapshot;
 		if (snapshot.phase === 'idle') return;
-		const active = !['idle', 'succeeded', 'failed', 'canceled'].includes(snapshot.phase);
+		const active = !['succeeded', 'failed', 'canceled'].includes(snapshot.phase);
 		updating = active;
 		installPhase = active ? (snapshot.phase as HostUpdatePhase) : null;
 		installPercent = snapshot.percent;

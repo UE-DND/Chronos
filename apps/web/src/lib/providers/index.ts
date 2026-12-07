@@ -89,7 +89,7 @@ export function createWebChronosEnv(options?: WebProviderOptions) {
 		hostLinks: {
 			getImportUrl: () => {
 				if (options?.platform === 'ios' || options?.platform === 'android') {
-					return PUBLIC_CHRONOS_SHARE_IMPORT_URL?.trim() || null;
+					return PUBLIC_CHRONOS_SHARE_IMPORT_URL.trim() || null;
 				}
 				return typeof window === 'undefined'
 					? null

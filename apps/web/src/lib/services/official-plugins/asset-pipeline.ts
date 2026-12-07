@@ -78,8 +78,8 @@ export class OfficialPluginAssetPipeline {
 
 		const total = tasks.length || 1;
 		for (let i = 0; i < tasks.length; i++) {
-			options?.signal?.throwIfAborted?.();
-			const task = tasks[i]!;
+			options?.signal?.throwIfAborted();
+			const task = tasks[i];
 			const text = await this.downloadTextAsset(
 				task.url,
 				task.sha256,
@@ -97,7 +97,7 @@ export class OfficialPluginAssetPipeline {
 			task.assign(text);
 		}
 
-		options?.signal?.throwIfAborted?.();
+		options?.signal?.throwIfAborted();
 		const wallpaper = await this.downloadThemeWallpaper(
 			colorsJson,
 			resolvedManifest.colorsUrl,
@@ -205,7 +205,7 @@ export class OfficialPluginAssetPipeline {
 		onProgress?: AssetDownloadOptions['onProgress'],
 		cache?: 'reload'
 	): Promise<string> {
-		signal?.throwIfAborted?.();
+		signal?.throwIfAborted();
 		onProgress?.({ stage: 'downloading', percent: 0, label });
 		const response = await this.engine.http.request(requestUrl, {
 			method: 'GET',
@@ -217,11 +217,11 @@ export class OfficialPluginAssetPipeline {
 			throw new Error(`Failed to download plugin ${label} from ${url}`);
 		}
 		const text = await response.text();
-		signal?.throwIfAborted?.();
+		signal?.throwIfAborted();
 		if (expectedSha256) {
 			onProgress?.({ stage: 'verifying', percent: 85, label });
 			const hash = await this.engine.runtime.sha256(text);
-			signal?.throwIfAborted?.();
+			signal?.throwIfAborted();
 			if (hash.toLowerCase() !== expectedSha256.toLowerCase()) {
 				throw new Error(
 					`Plugin ${label} integrity check failed. Expected ${expectedSha256}, got ${hash}`

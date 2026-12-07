@@ -166,7 +166,6 @@ export class PWAInstallController {
 	canPrompt = $derived(this.deferredPrompt !== null);
 
 	private installLifecycleCleanup: (() => void) | null = null;
-	private displayModeListenerAttached = false;
 	private installPromptGate: (() => boolean) | null = null;
 	private dialogScheduled = false;
 	private dialogTimer: ReturnType<typeof setTimeout> | null = null;
@@ -206,9 +205,6 @@ export class PWAInstallController {
 	}
 
 	private attachDisplayModeListener() {
-		if (this.displayModeListenerAttached || typeof window === 'undefined') return;
-		this.displayModeListenerAttached = true;
-
 		for (const mode of PWA_DISPLAY_MODE_MEDIA_QUERIES) {
 			const mq = window.matchMedia(`(display-mode: ${mode})`);
 			const onChange = () => this.checkEnvironment();
@@ -220,14 +216,9 @@ export class PWAInstallController {
 	/** Detaches display-mode listeners and timers (teardown / tests). */
 	dispose() {
 		for (const cleanup of this.displayModeCleanups) {
-			try {
-				cleanup();
-			} catch {
-				// ignore
-			}
+			cleanup();
 		}
 		this.displayModeCleanups = [];
-		this.displayModeListenerAttached = false;
 		this.installLifecycleCleanup?.();
 		this.installLifecycleCleanup = null;
 		this.cancelScheduledDialog();
@@ -236,8 +227,6 @@ export class PWAInstallController {
 	}
 
 	private attachInstallListener() {
-		if (this.installLifecycleCleanup || typeof window === 'undefined') return;
-
 		this.installLifecycleCleanup = attachInstallPromptLifecycle(window, {
 			onBeforeInstall: (prompt) => {
 				storeInstallPrompt(window, prompt);
@@ -285,16 +274,13 @@ export class PWAInstallController {
 		this.environmentRecheckCleanup = scheduleEnvironmentRecheck(() => this.checkEnvironment());
 	}
 
-	private async detectInstalledLocally() {
-		if (this.isStandalone) return;
-
+	private detectInstalledLocally() {
 		if (safeGetItem(INSTALLED_KEY) === '1') {
 			this.isInstalledLocally = true;
 		}
 	}
 
 	private readSnoozedUntil(): number | null {
-		if (typeof localStorage === 'undefined') return null;
 		return parseSnoozedUntil(safeGetItem(SNOOZE_KEY));
 	}
 
@@ -308,7 +294,7 @@ export class PWAInstallController {
 		return this.canPrompt || this.isIOS || this.isMacSafari || this.isInstalledLocally;
 	}
 
-	private scheduleDialog() {
+	tryScheduleInstallDialog() {
 		if (this.dialogScheduled || this.isStandalone || this.isSnoozed()) return;
 		if (!this.canShowInstallEntry()) return;
 		this.dialogScheduled = true;
@@ -331,10 +317,6 @@ export class PWAInstallController {
 			}
 			trackEvent('pwa_install_prompt_show');
 		}, 3000);
-	}
-
-	tryScheduleInstallDialog() {
-		this.scheduleDialog();
 	}
 
 	/** Cancels a pending auto-popup, e.g. because onboarding already covered install guidance. */
@@ -360,14 +342,7 @@ export class PWAInstallController {
 		this.checkEnvironment();
 		if (this.isStandalone) return;
 
-		await this.detectInstalledLocally();
-		if (!isActive()) return;
-
-		if (this.isInstalledLocally) {
-			this.scheduleDialog();
-			return;
-		}
-
+		this.detectInstalledLocally();
 		this.tryScheduleInstallDialog();
 	}
 

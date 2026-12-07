@@ -94,9 +94,7 @@ export function createTransferState(engine?: ChronosEngine) {
 
 	function setConfirmInputs(inputs: Record<string, unknown>) {
 		const next = { ...confirmInputs, ...inputs };
-		const changed = (Object.keys(inputs) as Array<keyof typeof inputs>).some(
-			(key) => confirmInputs[key as string] !== next[key as string]
-		);
+		const changed = Object.keys(inputs).some((key) => confirmInputs[key] !== next[key]);
 		if (!changed) return;
 		confirmInputs = next;
 	}

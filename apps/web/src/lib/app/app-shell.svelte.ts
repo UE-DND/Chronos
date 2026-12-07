@@ -18,7 +18,6 @@ import {
 	resetAppToInitialState
 } from '#lib/services/app-engine.ts';
 import {
-	DEFAULT_USER_PREFERENCES,
 	type CapsuleCornerStyle,
 	type ThemeMode,
 	type TimetableLayoutMode,
@@ -37,6 +36,7 @@ function resolveDark(themeMode: ThemeMode, systemPrefersDark: boolean): boolean 
 }
 
 export function createAppShell() {
+	let initialized = $state(false);
 	let systemPrefersDark = $state(false);
 	let fontSizePreview = $state<FontSizeScale | null>(null);
 	let compactLandscape = $state(false);
@@ -61,19 +61,12 @@ export function createAppShell() {
 		)
 	);
 
-	const themeMode = $derived(controller.userPreferences?.themeMode ?? 'auto');
+	const themeMode = $derived(controller.userPreferences.themeMode);
 	const isDark = $derived(resolveDark(themeMode, systemPrefersDark));
 	const effectiveTimetableLayoutMode = $derived<TimetableLayoutMode>(
-		compactLandscape ? 'fixed' : (controller.userPreferences?.timetableLayoutMode ?? 'compact')
+		compactLandscape ? 'fixed' : controller.userPreferences.timetableLayoutMode
 	);
 
-	const initialized = $derived(
-		Boolean(
-			controller.userPreferences !== null ||
-			controller.currentTimetable !== null ||
-			controller.timetables.length > 0
-		)
-	);
 	const hasWallpaper = $derived(Boolean(wallpaperUri));
 
 	const wallpaperColorsAvailable = $derived.by(() => {
@@ -82,12 +75,13 @@ export function createAppShell() {
 			canUseWallpaperColors(
 				engine,
 				controller.activeThemeId,
-				controller.userPreferences?.wallpaperSource
+				controller.userPreferences.wallpaperSource
 			) === true
 		);
 	});
 
 	function init() {
+		initialized = true;
 		if (notificationsDisposed) {
 			classNotifications = createClassNotificationsController(
 				engine,
@@ -152,19 +146,17 @@ export function createAppShell() {
 			});
 
 			$effect(() => {
-				const scale = fontSizePreview ?? controller.userPreferences?.fontSizeScale;
-				// Leave the boot script's restored value intact until preferences are loaded.
-				if (scale !== undefined) applyFontSizeScale(scale);
+				applyFontSizeScale(fontSizePreview ?? controller.userPreferences.fontSizeScale);
 			});
 			$effect(() => {
-				const reduceMotionEnabled = controller.userPreferences?.reduceMotionEnabled ?? false;
-				applyReduceMotionClass(reduceMotionEnabled);
+				applyReduceMotionClass(controller.userPreferences.reduceMotionEnabled);
 			});
 			return () => coordinator.dispose();
 		});
 	}
 
 	function destroy() {
+		initialized = false;
 		if (!notificationsDisposed) {
 			notificationsDisposed = true;
 			classNotifications.dispose();
@@ -181,9 +173,8 @@ export function createAppShell() {
 
 	async function updatePreferences(patch: Partial<UserPreferences>) {
 		const themeId = patch.visualThemeId ?? controller.activeThemeId;
-		const source = patch.wallpaperSource ?? controller.userPreferences?.wallpaperSource;
-		const enabled =
-			patch.wallpaperColorEnabled ?? controller.userPreferences?.wallpaperColorEnabled;
+		const source = patch.wallpaperSource ?? controller.userPreferences.wallpaperSource;
+		const enabled = patch.wallpaperColorEnabled ?? controller.userPreferences.wallpaperColorEnabled;
 		await controller.updatePreferences(
 			enabled && canUseWallpaperColors(engine, themeId, source) === false
 				? { ...patch, wallpaperColorEnabled: false }
@@ -267,9 +258,7 @@ export function createAppShell() {
 				effectiveTimetableLayoutMode,
 				hasWallpaper,
 				wallpaperColorsAvailable,
-				wallpaperMaskEnabled:
-					controller.userPreferences?.wallpaperMaskEnabled ??
-					DEFAULT_USER_PREFERENCES.wallpaperMaskEnabled,
+				wallpaperMaskEnabled: controller.userPreferences.wallpaperMaskEnabled,
 				wallpaperUri
 			};
 		},

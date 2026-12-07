@@ -32,7 +32,7 @@ export class PluginDispatcher {
 	}
 
 	private async getManifest(pluginId: string): Promise<PluginServerManifest | null> {
-		if (!this.activePluginIds.includes(pluginId as (typeof ACTIVE_SERVER_PLUGIN_IDS)[number])) {
+		if (!this.activePluginIds.includes(pluginId)) {
 			return null;
 		}
 		if (!this.manifestCache.has(pluginId)) {
