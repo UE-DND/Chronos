@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.json.*;
 import org.junit.*;
@@ -27,6 +28,13 @@ public class ChronosUpdateManagerTest {
     @Before public void setup() throws Exception {
         context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         manager = ChronosUpdateManager.get(context);
+    }
+    private void shell(String command) throws Exception {
+        try (ParcelFileDescriptor result = InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command);
+             FileInputStream input = new FileInputStream(result.getFileDescriptor())) {
+            byte[] buffer = new byte[1024];
+            while (input.read(buffer) != -1) { /* Drain command output. */ }
+        }
     }
     private JSONObject descriptor() throws Exception {
         JSONObject host;
@@ -119,13 +127,21 @@ public class ChronosUpdateManagerTest {
         try {
             try (OutputStream output = new FileOutputStream(apk)) { output.write(1); }
             persist(record(descriptor(), "installing", taskId).put("sessionId", id).put("committed", true));
-            manager.snapshot();
-            long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
-            while (!manager.snapshot().getString("phase").equals("failed") && android.os.SystemClock.elapsedRealtime() < deadline) android.os.SystemClock.sleep(50);
+            JSONObject recovered = manager.snapshot();
+            assertNull(installer.getSessionInfo(id));
+            if (recovered.getString("phase").equals("verifying")) {
+                shell("cmd jobscheduler run -f " + context.getPackageName() + " " + ChronosUpdateManager.JOB_ID);
+            }
+            long deadline = android.os.SystemClock.elapsedRealtime() + 15000;
+            while (!manager.snapshot().getString("phase").equals("failed") && android.os.SystemClock.elapsedRealtime() < deadline) android.os.SystemClock.sleep(100);
             assertEquals("failed", manager.snapshot().getString("phase"));
             assertEquals("integrity_mismatch", manager.snapshot().getString("errorCode"));
             assertNull(installer.getSessionInfo(id));
-        } finally { apk.delete(); try { installer.abandonSession(id); } catch (RuntimeException ignored) {} }
+        } finally {
+            context.getSystemService(JobScheduler.class).cancel(ChronosUpdateManager.JOB_ID);
+            apk.delete();
+            try { installer.abandonSession(id); } catch (RuntimeException ignored) {}
+        }
     }
     @Test public void e_webViewStorageSurvivesReplacement() throws Exception {
         String mode = InstrumentationRegistry.getArguments().getString("dataFixture");

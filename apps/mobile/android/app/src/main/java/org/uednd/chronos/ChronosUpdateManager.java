@@ -29,7 +29,7 @@ import java.util.zip.ZipFile;
 
 /** Owns the one authorized update, independently of the WebView and activity. */
 final class ChronosUpdateManager {
-    private static final int JOB_ID = 0x434852;
+    static final int JOB_ID = 0x434852;
     private static final String HOST_PATH = "assets/public/version.json";
     private static ChronosUpdateManager instance;
     private final Context context;
@@ -226,10 +226,13 @@ final class ChronosUpdateManager {
         put("downloadId", recovered); save();
     }
     private void schedule() {
-        if (processing.get() || jobs.getPendingJob(JOB_ID) != null) return;
-        PersistableBundle extras = new PersistableBundle(); extras.putString("taskId", record.optString("taskId"));
+        if (processing.get()) return;
+        String taskId = record.optString("taskId");
+        JobInfo pending = jobs.getPendingJob(JOB_ID);
+        if (pending != null && taskId.equals(pending.getExtras().getString("taskId"))) return;
+        PersistableBundle extras = new PersistableBundle(); extras.putString("taskId", taskId);
         JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, ChronosUpdateJob.class))
-            .setPersisted(true).setMinimumLatency(0).setExtras(extras).build();
+            .setPersisted(true).setMinimumLatency(0).setOverrideDeadline(0).setExtras(extras).build();
         if (jobs.schedule(job) != JobScheduler.RESULT_SUCCESS) transition("failed", "install_failed");
     }
     synchronized void downloadCompleted(long downloadId) {
@@ -317,6 +320,7 @@ final class ChronosUpdateManager {
     }
     private void abandon() {
         int session = record.optInt("sessionId", -1);
+        if (session < 0 && !record.optBoolean("committed") && confirmation == null) return;
         if (session >= 0) try { installer.abandonSession(session); } catch (RuntimeException ignored) { }
         put("sessionId", -1); put("committed", false); confirmation = null; save();
     }
