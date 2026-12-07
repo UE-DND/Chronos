@@ -20,11 +20,11 @@ export class IconThemeRegistry implements Disposable {
 	}
 
 	getIconTheme(id: string): IconThemeContribution | undefined {
-		return this.slots.getSlotItem('theme.icon.definition', id) as IconThemeContribution | undefined;
+		return this.slots.getSlotItem('theme.icon.definition', id);
 	}
 
 	getIconThemes(): ReadonlyArray<IconThemeContribution> {
-		return this.slots.get('theme.icon.definition') as ReadonlyArray<IconThemeContribution>;
+		return this.slots.get('theme.icon.definition');
 	}
 
 	dispose(): void {

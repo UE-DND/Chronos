@@ -20,13 +20,11 @@ export class ThemeRegistry implements Disposable {
 	}
 
 	getTheme(id: string | null): ThemeContribution | undefined {
-		return (id ? this.slots.getSlotItem('theme.definition', id) : undefined) as
-			| ThemeContribution
-			| undefined;
+		return id ? this.slots.getSlotItem('theme.definition', id) : undefined;
 	}
 
 	getThemes(): ReadonlyArray<ThemeContribution> {
-		return this.slots.get('theme.definition') as ReadonlyArray<ThemeContribution>;
+		return this.slots.get('theme.definition');
 	}
 
 	isSelectable(id: string | null): boolean {

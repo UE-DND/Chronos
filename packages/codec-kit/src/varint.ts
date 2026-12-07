@@ -20,7 +20,7 @@ export class VarintReader {
 		let result = 0;
 		let shift = 0;
 		while (this.offset < this.bytes.length) {
-			const byte = this.bytes[this.offset++]!;
+			const byte = this.bytes[this.offset++];
 			result |= (byte & 0x7f) << shift;
 			if ((byte & 0x80) === 0) return result;
 			shift += 7;

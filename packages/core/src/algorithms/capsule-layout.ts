@@ -167,7 +167,7 @@ export function placeCapsules(input: PlaceCapsulesInput): PlacedItem[] {
 		const columnLeft = columnIndex * columnFraction;
 
 		if (count === 1) {
-			const displayModel = group.courses[0]!;
+			const displayModel = group.courses[0];
 			items.push(
 				placeCourseCapsule({
 					displayModel,
@@ -224,7 +224,7 @@ export function placeCapsules(input: PlaceCapsulesInput): PlacedItem[] {
 
 	if (input.displayedPeriodCount !== undefined) {
 		for (let i = items.length - 1; i >= 0; i -= 1) {
-			const geometry = items[i]!.geometry;
+			const geometry = items[i].geometry;
 			geometry.startPeriod = Math.max(1, geometry.startPeriod);
 			geometry.endPeriod = Math.min(input.displayedPeriodCount, geometry.endPeriod);
 			if (geometry.startPeriod > geometry.endPeriod) items.splice(i, 1);
@@ -335,13 +335,13 @@ export function applyCapsuleCornerRounding<T extends CorneredItem>(items: T[]): 
 	const len = items.length;
 	if (len <= 1) {
 		if (len === 1) {
-			items[0]!.corners = ALL_CORNERS_ROUNDED;
+			items[0].corners = ALL_CORNERS_ROUNDED;
 		}
 		return;
 	}
 
 	for (let i = 0; i < len; i += 1) {
-		const item = items[i]!;
+		const item = items[i];
 		const { leftPercent: left, widthPercent: width, startPeriod, endPeriod } = item.geometry;
 		const right = left + width;
 		let topExposed = true;
@@ -351,7 +351,7 @@ export function applyCapsuleCornerRounding<T extends CorneredItem>(items: T[]): 
 
 		for (let j = 0; j < len; j += 1) {
 			if (i === j) continue;
-			const other = items[j]!;
+			const other = items[j];
 			const {
 				leftPercent: otherLeft,
 				widthPercent: otherWidth,
@@ -502,8 +502,8 @@ export function parseLocationParts(location: string): LocationParts {
 
 	return {
 		campus,
-		building: match[1] ?? '',
-		room: match[2] ?? ''
+		building: match[1],
+		room: match[2]
 	};
 }
 
@@ -520,7 +520,7 @@ export function locationDisplayLines(
 
 function parseColor(hex: string): string {
 	const normalized = hex.trim();
-	return /^#[0-9A-Fa-f]{6}$/.test(normalized) ? normalized : COURSE_PALETTE_ENTRIES[0]!.background;
+	return /^#[0-9A-Fa-f]{6}$/.test(normalized) ? normalized : COURSE_PALETTE_ENTRIES[0].background;
 }
 
 function courseColors(
@@ -537,10 +537,8 @@ function courseColors(
 	};
 }
 
-function buildDaySlotGroups(sortedCourses: TimetableCourseDisplayModel[]): CourseSlotGroup[] {
-	if (sortedCourses.length === 0) return [];
-
-	const sorted = [...sortedCourses].sort(
+function buildDaySlotGroups(dayCourses: TimetableCourseDisplayModel[]): CourseSlotGroup[] {
+	dayCourses.sort(
 		(left, right) =>
 			left.course.startPeriod - right.course.startPeriod ||
 			left.course.endPeriod - right.course.endPeriod ||
@@ -551,7 +549,7 @@ function buildDaySlotGroups(sortedCourses: TimetableCourseDisplayModel[]): Cours
 	let current: TimetableCourseDisplayModel[] = [];
 	let currentEndPeriod = 0;
 
-	for (const displayModel of sorted) {
+	for (const displayModel of dayCourses) {
 		const course = displayModel.course;
 		if (current.length === 0 || course.startPeriod <= currentEndPeriod) {
 			current.push(displayModel);
@@ -563,10 +561,7 @@ function buildDaySlotGroups(sortedCourses: TimetableCourseDisplayModel[]): Cours
 		}
 	}
 
-	if (current.length > 0) {
-		groups.push(toCourseSlotGroup(current, currentEndPeriod));
-	}
-
+	groups.push(toCourseSlotGroup(current, currentEndPeriod));
 	return groups;
 }
 
@@ -574,7 +569,7 @@ function toCourseSlotGroup(
 	courses: TimetableCourseDisplayModel[],
 	endPeriod: number
 ): CourseSlotGroup {
-	const first = courses[0]!;
+	const first = courses[0];
 	return {
 		dayOfWeek: first.course.dayOfWeek,
 		startPeriod: first.course.startPeriod,
@@ -587,14 +582,14 @@ function lerpAnchors(
 	effectivePx: number,
 	anchors: ReadonlyArray<readonly [number, number]>
 ): number {
-	const first = anchors[0]!;
-	const last = anchors[anchors.length - 1]!;
+	const first = anchors[0];
+	const last = anchors[anchors.length - 1];
 	if (effectivePx <= first[0]) return first[1];
 	if (effectivePx >= last[0]) return last[1];
 
 	for (let index = 1; index < anchors.length; index += 1) {
-		const [x0, y0] = anchors[index - 1]!;
-		const [x1, y1] = anchors[index]!;
+		const [x0, y0] = anchors[index - 1];
+		const [x1, y1] = anchors[index];
 		if (effectivePx <= x1) {
 			const t = (effectivePx - x0) / (x1 - x0);
 			return y0 + t * (y1 - y0);

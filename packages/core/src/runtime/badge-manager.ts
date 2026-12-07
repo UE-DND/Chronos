@@ -14,7 +14,6 @@ function evaluateBadgeForCourse(
 	course: DeepReadonly<Course>,
 	ctx?: ChronosContext
 ): readonly DeepReadonly<CourseBadge>[] {
-	if (!badge.getBadge) return [];
 	try {
 		const result = badge.getBadge(course, ctx as ChronosContext);
 		if (!result) return [];
@@ -71,7 +70,7 @@ export class BadgeManager implements Disposable {
 
 		for (const { badge, ctx } of this.contributions.values()) {
 			for (const course of this.courses) {
-				nextBadges[course.id]?.push(...evaluateBadgeForCourse(badge, course, ctx));
+				nextBadges[course.id].push(...evaluateBadgeForCourse(badge, course, ctx));
 			}
 		}
 

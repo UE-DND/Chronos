@@ -261,7 +261,7 @@ export function compareIosVersions(left: string, right: string): number {
 	const b = parse(right);
 	if (!a || !b) return Number.NaN;
 	for (let index = 0; index < 3; index += 1) {
-		if (a[index] !== b[index]) return a[index]! - b[index]!;
+		if (a[index] !== b[index]) return a[index] - b[index];
 	}
 	return 0;
 }

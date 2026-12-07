@@ -14,7 +14,7 @@ export interface RearrangeCourseOptions {
 }
 
 function resolveCourseWeeks(
-	course: Course,
+	course: DeepReadonly<Course>,
 	totalWeeks?: { startWeek: number; endWeek: number }
 ): number[] {
 	if (course.weeks.length > 0) {
@@ -46,24 +46,31 @@ export function rearrangeCourseSchedule(
 		totalWeeks,
 		displayedPeriodCount
 	} = options;
-	const currentCourses = inputCourses.map((course) =>
-		cloneDomainValue({ ...course, weeks: [...course.weeks] })
-	);
-
-	const draggedIndex = currentCourses.findIndex((c) => c.id === draggedCourseId);
+	const draggedIndex = inputCourses.findIndex((c) => c.id === draggedCourseId);
 	if (draggedIndex === -1) return null;
 
-	const dragged = currentCourses[draggedIndex];
-	const span = Math.max(1, dragged.endPeriod - dragged.startPeriod + 1);
+	const rawDragged = inputCourses[draggedIndex];
+	const span = Math.max(1, rawDragged.endPeriod - rawDragged.startPeriod + 1);
 
 	// Clamp start period to valid range [1 .. displayedPeriodCount - span + 1]
 	const clampedStart = Math.max(1, Math.min(targetStartPeriod, displayedPeriodCount - span + 1));
 	const clampedEnd = clampedStart + span - 1;
 
 	// If position hasn't changed, do nothing
-	if (dragged.dayOfWeek === targetDayOfWeek && dragged.startPeriod === clampedStart) {
+	if (rawDragged.dayOfWeek === targetDayOfWeek && rawDragged.startPeriod === clampedStart) {
 		return null;
 	}
+
+	let draggedWeeks: number[] | null = null;
+	if (currentWeek != null) {
+		draggedWeeks = resolveCourseWeeks(rawDragged, totalWeeks);
+		if (!draggedWeeks.includes(currentWeek)) {
+			return null;
+		}
+	}
+
+	const currentCourses = inputCourses.map((course) => cloneDomainValue<Course>(course));
+	const dragged = currentCourses[draggedIndex];
 
 	function finish(candidates: Course[], movedId: string) {
 		const { courses, canonicalIds } = mergeOfferingsWithIdentity(candidates, totalWeeks);
@@ -72,7 +79,7 @@ export function rearrangeCourseSchedule(
 	}
 
 	// If currentWeek is not specified, fall back to simple in-place mutation
-	if (currentWeek == null) {
+	if (currentWeek == null || !draggedWeeks) {
 		return finish(
 			currentCourses.map((course) => {
 				if (course.id === draggedCourseId) {
@@ -90,10 +97,6 @@ export function rearrangeCourseSchedule(
 	}
 
 	// === Week-isolated rescheduling for currentWeek ===
-	const draggedWeeks = resolveCourseWeeks(dragged, totalWeeks);
-	if (!draggedWeeks.includes(currentWeek)) {
-		return null;
-	}
 
 	// Moving dragged course to an open slot or overlapping slot in currentWeek
 	const result: Course[] = [];

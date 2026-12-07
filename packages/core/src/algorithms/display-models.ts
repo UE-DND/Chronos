@@ -16,13 +16,6 @@ interface FutureCourseCandidate {
 	originalIndex: number;
 }
 
-function copyCourse(course: DeepReadonly<Course>): Course {
-	return cloneDomainValue({
-		...course,
-		weeks: [...course.weeks]
-	});
-}
-
 /**
  * Whether a course overlaps the configured period rows.
  * Courses are only hidden, never deleted — re-adding periods restores them.
@@ -55,7 +48,7 @@ export function buildTimetableCourseDisplayModels(
 	const configuredPeriodCount = timetable.academicConfig.periodTimes.length;
 
 	for (let i = 0; i < timetable.courses.length; i += 1) {
-		const course = timetable.courses[i]!;
+		const course = timetable.courses[i];
 		if (!visibleDayOfWeeks.has(course.dayOfWeek)) continue;
 		// Hide courses attached to removed periods (restored automatically when
 		// periods are re-added).
@@ -65,7 +58,7 @@ export function buildTimetableCourseDisplayModels(
 
 		if (course.weeks.length === 0 || course.weeks.includes(displayedWeek)) {
 			currentEntries.push({
-				course: copyCourse(course),
+				course: cloneDomainValue<Course>(course),
 				isInDisplayedWeek: true,
 				...(holidayMutedDayOfWeeks.has(course.dayOfWeek) ? { isHolidayMuted: true } : {})
 			});
@@ -108,7 +101,7 @@ export function buildTimetableCourseDisplayModels(
 	const futureEntries = [...futureCandidatesBySlot.values()]
 		.sort((left, right) => left.originalIndex - right.originalIndex)
 		.map((candidate) => ({
-			course: copyCourse(candidate.course),
+			course: cloneDomainValue<Course>(candidate.course),
 			isInDisplayedWeek: false,
 			...(holidayMutedDayOfWeeks.has(candidate.course.dayOfWeek) ? { isHolidayMuted: true } : {})
 		}));

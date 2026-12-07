@@ -119,7 +119,7 @@ export class StorageSyncHandler {
 			}
 			this.host.setCurrentTimetable(null);
 			this.host.setTimetables([]);
-			this.host.setUserPreferences({ ...DEFAULT_USER_PREFERENCES });
+			this.host.setUserPreferences(DEFAULT_USER_PREFERENCES);
 			this.host.emit('timetables:updated', { timetables: [] });
 			this.host.emit('timetable:updated', { timetable: null });
 			this.host.emit('preferences:updated', { preferences: this.host.getUserPreferences() });

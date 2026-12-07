@@ -76,7 +76,7 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 	private _activeThemeId: string | null = null;
 	private readonly replacingPlugins = new Set<string>();
 	private defaultTheme: { pluginId: string; themeId: string } | null = null;
-	private _userPreferences: UserPreferences = immutableSnapshot({ ...DEFAULT_USER_PREFERENCES });
+	private _userPreferences: UserPreferences = immutableSnapshot(DEFAULT_USER_PREFERENCES);
 
 	private readonly actionHost: EngineActionHost;
 	private readonly timeKeeper: EngineTimeKeeper;
@@ -88,9 +88,6 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 	private storageSubscription?: Disposable;
 
 	constructor(options: ChronosEngineOptions) {
-		if (!options.env) {
-			throw new Error('[ChronosEngine] env is required at construction');
-		}
 		this._locale = options.initialLocale ?? 'zh-cn';
 		this._onNotification = options.onNotification;
 		this.i18nCatalog = new I18nCatalog();
@@ -266,7 +263,7 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 		const holidays = new Map<string, CalendarHoliday>();
 		for (const provider of this.slots.get('calendar.holidays')) {
 			for (const holiday of provider.getHolidays(timetable)) {
-				if (!holidays.has(holiday.date)) holidays.set(holiday.date, { ...holiday });
+				if (!holidays.has(holiday.date)) holidays.set(holiday.date, holiday);
 			}
 		}
 		return immutableSnapshot([...holidays.values()].sort((a, b) => a.date.localeCompare(b.date)));

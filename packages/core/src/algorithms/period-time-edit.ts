@@ -12,7 +12,7 @@ export function parseTimeMinutesStrict(value: unknown): number | undefined {
 	if (!match) return undefined;
 	const hour = Number(match[1]);
 	const minute = Number(match[2]);
-	if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return undefined;
+	if (hour > 23 || minute > 59) return undefined;
 	return hour * 60 + minute;
 }
 
@@ -62,7 +62,6 @@ export function validatePeriodTimes(periods: PeriodTime[]): PeriodProblem[] {
 	for (let i = 1; i < ordered.length; i++) {
 		const prev = ordered[i - 1];
 		const curr = ordered[i];
-		if (!prev || !curr) continue;
 		const prevEnd = parseTimeMinutesStrict(prev.endTime);
 		if (prevEnd !== undefined && prevEnd > maxEnd) {
 			maxEnd = prevEnd;
@@ -82,7 +81,7 @@ export function suggestNextPeriodTime(
 	breakMinutes = 10,
 	fallbackDurationMinutes = 45
 ): { startTime: string; endTime: string } {
-	const last = periods[periods.length - 1];
+	const last = periods.at(-1);
 	const lastEnd = last ? parseTimeMinutesStrict(last.endTime) : undefined;
 	const lastDuration = last
 		? (periodDurationMinutes(last) ?? fallbackDurationMinutes)
@@ -104,11 +103,9 @@ export function hasRoomForNextPeriod(
 	breakMinutes = 10,
 	fallbackDurationMinutes = 45
 ): boolean {
-	const last = periods[periods.length - 1];
+	const last = periods.at(-1);
 	const lastEnd = last ? parseTimeMinutesStrict(last.endTime) : undefined;
-	if (lastEnd === undefined) return true;
-	const lastDuration = last
-		? (periodDurationMinutes(last) ?? fallbackDurationMinutes)
-		: fallbackDurationMinutes;
+	if (lastEnd === undefined || !last) return true;
+	const lastDuration = periodDurationMinutes(last) ?? fallbackDurationMinutes;
 	return lastEnd + breakMinutes + lastDuration <= 24 * 60 - 1;
 }

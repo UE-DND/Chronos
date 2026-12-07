@@ -50,14 +50,14 @@ export function inferYearsFromAcademicConfig(
 	const { startDate, endDate } = resolveTermDateRange(academicConfig, referenceDate);
 	const startYear = Number.parseInt(startDate.slice(0, 4), 10);
 	const endYear = Number.parseInt(endDate.slice(0, 4), 10);
-	const years = new Set<number>();
+	const years: number[] = [];
 	for (let year = startYear; year <= endYear; year += 1) {
-		years.add(year);
+		years.push(year);
 	}
-	if (years.size === 0) {
-		years.add(Number.parseInt(referenceDate.slice(0, 4), 10));
+	if (years.length === 0) {
+		years.push(Number.parseInt(referenceDate.slice(0, 4), 10));
 	}
-	return [...years].sort((left, right) => left - right);
+	return years;
 }
 
 export function truncateHolidayLabel(label: string, maxLength = 4): string {

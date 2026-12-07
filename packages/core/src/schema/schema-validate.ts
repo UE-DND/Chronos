@@ -98,12 +98,8 @@ export function validateConfig<T extends object>(
 				}
 				break;
 			case 'file':
-				if (typeof val !== 'string' && !(val instanceof Uint8Array)) {
-					errors[key] = 'Value must be a string or binary file';
-				}
-				break;
 			case 'wallpaper-preview':
-				if (val !== null && val !== '' && typeof val !== 'string' && !(val instanceof Uint8Array)) {
+				if (typeof val !== 'string' && !(val instanceof Uint8Array)) {
 					errors[key] = 'Value must be a string or binary file';
 				}
 				break;
@@ -112,7 +108,7 @@ export function validateConfig<T extends object>(
 		}
 
 		if (!errors[key] && field.validate) {
-			const errorMsg = field.validate(values[key] as never);
+			const errorMsg = field.validate(values[key]);
 			if (errorMsg) errors[key] = errorMsg;
 		}
 	}

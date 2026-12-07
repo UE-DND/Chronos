@@ -11,8 +11,7 @@ export interface PluginBinaryWireFormat {
 }
 
 export function isPluginBinaryValue(value: unknown): value is PluginBinaryValue {
-	if (value instanceof Uint8Array) return true;
-	return typeof Blob !== 'undefined' && value instanceof Blob;
+	return value instanceof Uint8Array || value instanceof Blob;
 }
 
 export function isPluginBinaryWireFormat(value: unknown): value is PluginBinaryWireFormat {
@@ -32,7 +31,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
-function base64ToBytes(base64: string): Uint8Array {
+function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
 	const binary = atob(base64);
 	const bytes = new Uint8Array(binary.length);
 	for (let i = 0; i < binary.length; i++) {
@@ -54,7 +53,7 @@ export async function serializePluginDataForNative(value: unknown): Promise<unkn
 
 export function deserializePluginDataFromNative(value: unknown): unknown {
 	if (!isPluginBinaryWireFormat(value)) return value;
-	return new Blob([new Uint8Array(base64ToBytes(value.base64))], {
+	return new Blob([base64ToBytes(value.base64)], {
 		type: value.mimeType || 'application/octet-stream'
 	});
 }

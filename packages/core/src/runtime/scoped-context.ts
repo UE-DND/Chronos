@@ -171,7 +171,7 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 			if (this.signal.aborted) return;
 			this.host.events.emit('config:changed', {
 				pluginId: this.pluginId,
-				config: next as Record<string, unknown>
+				config: next
 			});
 		});
 		const settled = result.then(

@@ -13,7 +13,7 @@ const CRC32_TABLE = (() => {
 export function crc32(bytes: Uint8Array): number {
 	let checksum = 0xffff_ffff;
 	for (const byte of bytes) {
-		checksum = (CRC32_TABLE[(checksum ^ byte) & 0xff]! ^ (checksum >>> 8)) >>> 0;
+		checksum = (CRC32_TABLE[(checksum ^ byte) & 0xff] ^ (checksum >>> 8)) >>> 0;
 	}
 	return (checksum ^ 0xffff_ffff) >>> 0;
 }
@@ -34,10 +34,10 @@ export function verifyAndStripCrc32(bytes: Uint8Array): Uint8Array | null {
 
 	const payload = bytes.subarray(0, -4);
 	const expected =
-		bytes[bytes.length - 4]! |
-		(bytes[bytes.length - 3]! << 8) |
-		(bytes[bytes.length - 2]! << 16) |
-		(bytes[bytes.length - 1]! << 24);
+		bytes[bytes.length - 4] |
+		(bytes[bytes.length - 3] << 8) |
+		(bytes[bytes.length - 2] << 16) |
+		(bytes[bytes.length - 1] << 24);
 
 	if (crc32(payload) !== expected >>> 0) return null;
 

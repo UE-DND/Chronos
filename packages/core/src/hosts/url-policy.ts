@@ -55,7 +55,7 @@ function normalizeAllowedDomain(input: string, allowWildcard: boolean): string |
 		)
 	)
 		return null;
-	if (ALL_DIGITS_PATTERN.test(labels[labels.length - 1]!)) return null;
+	if (ALL_DIGITS_PATTERN.test(labels[labels.length - 1])) return null;
 	if (SHARED_SUFFIXES.includes(normalized) || isPublicSuffix(normalized)) return null;
 	return normalized;
 }

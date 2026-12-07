@@ -56,7 +56,7 @@ function periodTime(periods: readonly PeriodTime[], index: number): PeriodTime |
 }
 
 function sortCourseHits(hits: CourseQueryHit[], locale: string): CourseQueryHit[] {
-	return [...hits].sort((left, right) => {
+	return hits.sort((left, right) => {
 		const startDiff = left.course.startPeriod - right.course.startPeriod;
 		if (startDiff !== 0) return startDiff;
 		const endDiff = left.course.endPeriod - right.course.endPeriod;

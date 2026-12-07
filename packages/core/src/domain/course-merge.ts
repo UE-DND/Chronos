@@ -58,7 +58,7 @@ export function mergeOfferingsWithIdentity(
 			continue;
 		}
 
-		const existing = result[existingIndex]!;
+		const existing = result[existingIndex];
 		canonicalIds.set(course.id, existing.id);
 		result[existingIndex] = cloneOffering(existing, unionWeeks(existing.weeks, course.weeks));
 	}

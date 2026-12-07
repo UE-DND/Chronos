@@ -21,13 +21,13 @@ export function createCourse(
 	partial: Omit<Course, 'weeks' | 'teacher' | 'location'> &
 		Partial<Pick<Course, 'weeks' | 'teacher' | 'location'>>
 ): Course {
-	const name = partial.name ? normalizedCourseName(partial.name) : '';
+	const name = normalizedCourseName(partial.name);
 	return {
-		teacher: '',
-		location: '',
-		weeks: [],
 		remark: '',
 		...partial,
+		teacher: partial.teacher ?? '',
+		location: partial.location ?? '',
+		weeks: partial.weeks ?? [],
 		name: name || partial.name
 	};
 }

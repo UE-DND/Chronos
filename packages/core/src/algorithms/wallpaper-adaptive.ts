@@ -30,10 +30,10 @@ function pixelLuminance(
 	index: number,
 	base: number
 ): number {
-	const alpha = (pixels[index + 3] ?? 255) / 255;
-	const red = linearChannel(((pixels[index] ?? 0) * alpha + base * (1 - alpha)) / 255);
-	const green = linearChannel(((pixels[index + 1] ?? 0) * alpha + base * (1 - alpha)) / 255);
-	const blue = linearChannel(((pixels[index + 2] ?? 0) * alpha + base * (1 - alpha)) / 255);
+	const alpha = pixels[index + 3] / 255;
+	const red = linearChannel((pixels[index] * alpha + base * (1 - alpha)) / 255);
+	const green = linearChannel((pixels[index + 1] * alpha + base * (1 - alpha)) / 255);
+	const blue = linearChannel((pixels[index + 2] * alpha + base * (1 - alpha)) / 255);
 	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
@@ -49,8 +49,8 @@ export function createAdaptiveTextToneSelector(
 	viewportHeight: number
 ) => AdaptiveTextTone {
 	if (imageWidth <= 0 || imageHeight <= 0 || pixels.length < imageWidth * imageHeight * 4) {
-		return (rect, width, height) =>
-			selectAdaptiveTextTone(pixels, imageWidth, imageHeight, rect, width, height, isDark);
+		const fallback: AdaptiveTextTone = isDark ? 'light-outline' : 'dark-outline';
+		return () => fallback;
 	}
 	const luminances = new Float64Array(imageWidth * imageHeight);
 	const base = isDark ? 0 : 255;

@@ -39,7 +39,7 @@ function paletteSlotForHash(hash: number): number {
 }
 
 export function coursePalette(name: string): [string, string] {
-	return COURSE_PALETTE[paletteSlotForHash(kotlinStringHashCode(name))] ?? COURSE_PALETTE[0]!;
+	return COURSE_PALETTE[paletteSlotForHash(kotlinStringHashCode(name))];
 }
 
 export function resolveCoursePaint(
@@ -48,10 +48,10 @@ export function resolveCoursePaint(
 ): { background: string; foreground: string } {
 	const name = stored.name ? normalizedCourseName(stored.name) : '';
 	if (!name || displayPalette.length === 0) {
-		return COURSE_PALETTE_ENTRIES[0]!;
+		return COURSE_PALETTE_ENTRIES[0];
 	}
 	const slot = paletteSlotForHash(kotlinStringHashCode(name));
-	return displayPalette[slot % displayPalette.length]!;
+	return displayPalette[slot % displayPalette.length];
 }
 
 interface CourseSlotPreference {
@@ -90,7 +90,7 @@ export function assignCourseDisplayColors(
 			continue;
 		}
 		occupied.add(targetSlot);
-		assigned.set(name, palette[targetSlot]!);
+		assigned.set(name, palette[targetSlot]);
 	}
 
 	let next = 0;
@@ -100,7 +100,7 @@ export function assignCourseDisplayColors(
 		}
 		const slot = next % palette.length;
 		occupied.add(slot);
-		assigned.set(name, palette[slot]!);
+		assigned.set(name, palette[slot]);
 		next += 1;
 	}
 

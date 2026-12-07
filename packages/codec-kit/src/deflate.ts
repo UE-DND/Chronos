@@ -1,9 +1,4 @@
 export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
-	if (typeof CompressionStream === 'undefined') {
-		const specifier = ['node', 'zlib'].join(':');
-		const zlib = (await import(/* @vite-ignore */ specifier)) as typeof import('node:zlib');
-		return new Uint8Array(zlib.deflateRawSync(Buffer.from(bytes)));
-	}
 	const input = new ReadableStream<Uint8Array>({
 		start(controller) {
 			controller.enqueue(bytes);
@@ -17,11 +12,6 @@ export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 export async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
-	if (typeof DecompressionStream === 'undefined') {
-		const specifier = ['node', 'zlib'].join(':');
-		const zlib = (await import(/* @vite-ignore */ specifier)) as typeof import('node:zlib');
-		return new Uint8Array(zlib.inflateRawSync(Buffer.from(bytes)));
-	}
 	const input = new ReadableStream<Uint8Array>({
 		start(controller) {
 			controller.enqueue(bytes);
@@ -38,11 +28,6 @@ export async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
-	if (typeof CompressionStream === 'undefined') {
-		const specifier = ['node', 'zlib'].join(':');
-		const zlib = (await import(/* @vite-ignore */ specifier)) as typeof import('node:zlib');
-		return new Uint8Array(zlib.deflateSync(Buffer.from(bytes)));
-	}
 	const input = new ReadableStream<Uint8Array>({
 		start(controller) {
 			controller.enqueue(bytes);
@@ -56,11 +41,6 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 export async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
-	if (typeof DecompressionStream === 'undefined') {
-		const specifier = ['node', 'zlib'].join(':');
-		const zlib = (await import(/* @vite-ignore */ specifier)) as typeof import('node:zlib');
-		return new Uint8Array(zlib.inflateSync(Buffer.from(bytes)));
-	}
 	const input = new ReadableStream<Uint8Array>({
 		start(controller) {
 			controller.enqueue(bytes);

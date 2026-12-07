@@ -6,9 +6,6 @@ export async function callPluginServer(
 	action: string,
 	payload: unknown
 ): Promise<HttpResponse> {
-	if (!http.proxy) {
-		throw new Error('HTTP proxy is not supported in this environment');
-	}
 	return http.proxy(action, payload);
 }
 

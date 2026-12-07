@@ -47,7 +47,7 @@ export function buildClassNotificationPlan(options: {
 			continue;
 		const [year, month, day] = dateIso.split('-').map(Number);
 		const [hour, minute] = startTime.split(':').map(Number);
-		const startAt = new Date(year!, month! - 1, day!, hour!, minute!).getTime();
+		const startAt = new Date(year, month - 1, day, hour, minute).getTime();
 		const notifyAt = startAt - prepareReminderMinutes * 60_000;
 		if (notifyAt < now.getTime() - graceMs || startAt <= now.getTime()) continue;
 		let group = groups.get(startAt);
