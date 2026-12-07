@@ -53,7 +53,7 @@ export function computeScrollThumbMetrics(
 	const thumbHeight = Math.max((clientHeight / scrollHeight) * clientHeight, minThumbPx);
 	const maxOffset = clientHeight - thumbHeight;
 	const scrollable = scrollHeight - clientHeight;
-	const offset = scrollable > 0 ? (scrollTop / scrollable) * maxOffset : 0;
+	const offset = (scrollTop / scrollable) * maxOffset;
 
 	return { visible: true, height: thumbHeight, offset };
 }

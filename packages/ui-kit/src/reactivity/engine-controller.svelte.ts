@@ -241,7 +241,7 @@ export class ReactiveChronosController implements ChronosUiController {
 
 	private syncAllState(): void {
 		this._currentTimetable = this.engine.state.currentTimetable;
-		this._timetables = this.engine.state.timetables ?? [];
+		this._timetables = this.engine.state.timetables;
 		this.activeWeek = this.engine.state.activeWeek;
 		this.currentPeriodIndex = this.engine.state.currentPeriodIndex;
 		this.activeThemeId = this.engine.state.activeThemeId;

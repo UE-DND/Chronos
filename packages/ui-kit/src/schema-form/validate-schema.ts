@@ -29,7 +29,7 @@ export function findInvalidSchemaFields(
 	schema: ConfigSchema<Record<string, unknown>>,
 	value: Record<string, unknown>
 ): string[] {
-	return (Object.entries(schema) as Array<[string, SchemaField<unknown>]>)
+	return Object.entries<SchemaField<unknown>>(schema)
 		.filter(([, field]) => field.required && !field.hidden)
 		.filter(([key, field]) => !isFilled(field.type, value[key]) || field.validate?.(value[key]))
 		.map(([key]) => key);

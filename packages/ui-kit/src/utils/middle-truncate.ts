@@ -33,7 +33,7 @@ export function cutBoundaryIndices(text: string, graphemes: string[]): number[] 
 		const charToGrapheme = new Uint32Array(text.length + 1);
 		let charOffset = 0;
 		for (let gIndex = 0; gIndex < length; gIndex += 1) {
-			const gLen = graphemes[gIndex]!.length;
+			const gLen = graphemes[gIndex].length;
 			for (let c = 0; c < gLen; c += 1) {
 				charToGrapheme[charOffset + c] = gIndex;
 			}
@@ -42,15 +42,15 @@ export function cutBoundaryIndices(text: string, graphemes: string[]): number[] 
 		charToGrapheme[charOffset] = length;
 		for (const part of segmenter.segment(text)) {
 			if (!part.isWordLike) continue;
-			const start = charToGrapheme[part.index] ?? length;
-			const end = charToGrapheme[part.index + part.segment.length] ?? length;
+			const start = charToGrapheme[part.index];
+			const end = charToGrapheme[part.index + part.segment.length];
 			boundaries.add(start);
 			boundaries.add(end);
 		}
 	}
 	for (let index = 1; index < length; index += 1) {
-		const left = graphemes[index - 1] ?? '';
-		const right = graphemes[index] ?? '';
+		const left = graphemes[index - 1];
+		const right = graphemes[index];
 		if (PUNCT_CUT.test(left) || PUNCT_CUT.test(right)) {
 			boundaries.add(index);
 		}
@@ -72,7 +72,7 @@ export function snapMiddleLengths(
 	const cuts = boundaries ?? cutBoundaryIndices(graphemes.join(''), graphemes);
 	let prefixLength = rawPrefix;
 	const prefixCut = largestAtMost(cuts, rawPrefix);
-	if (prefixCut != null && !(prefixCut === 0 && rawPrefix > 0)) {
+	if (prefixCut != null && prefixCut !== 0) {
 		prefixLength = prefixCut;
 	}
 	let suffixLength = rawSuffix;
@@ -176,9 +176,6 @@ export function fitsWrappedBlock(text: string, options: FitsWrappedBlockOptions)
 let sharedCanvas: HTMLCanvasElement | null = null;
 
 export function createCanvasMeasurer(font: string): MeasureFn {
-	if (typeof document === 'undefined') {
-		return () => Number.POSITIVE_INFINITY;
-	}
 	sharedCanvas ??= document.createElement('canvas');
 	const context = sharedCanvas.getContext('2d');
 	if (!context) return () => Number.POSITIVE_INFINITY;
@@ -194,18 +191,16 @@ export function fitFontSizePx(
 ): number {
 	if (maxWidth <= 0) return minPx;
 	const hi = Math.max(minPx, maxPx);
-	const lo = Math.min(minPx, hi);
+	const lo = minPx;
 	const measuredHi = measureAt(hi);
 	if (measuredHi <= maxWidth) return hi;
 	const ideal = (maxWidth / measuredHi) * hi;
 	let fitted = Math.max(lo, Math.min(hi, Math.floor(ideal * 10) / 10));
 	if (fitted <= lo) return lo;
-	if (measureAt(fitted) > maxWidth) {
-		const measuredFitted = measureAt(fitted);
-		if (measuredFitted > maxWidth) {
-			const refined = (maxWidth / measuredFitted) * fitted;
-			fitted = Math.max(lo, Math.min(hi, Math.floor(refined * 10) / 10));
-		}
+	const measuredFitted = measureAt(fitted);
+	if (measuredFitted > maxWidth) {
+		const refined = (maxWidth / measuredFitted) * fitted;
+		fitted = Math.max(lo, Math.min(hi, Math.floor(refined * 10) / 10));
 	}
 	return fitted;
 }

@@ -16,4 +16,31 @@ describe('pluginText', () => {
 			'你好 Chronos'
 		);
 	});
+
+	it('falls back to English and raw key when zh-cn entry is missing', () => {
+		const partialCatalog = {
+			'zh-cn': {},
+			en: {
+				'hello.name': 'Hello {name}'
+			}
+		};
+		expect(
+			pluginText(
+				undefined,
+				'demo',
+				partialCatalog as unknown as typeof SAMPLE_MESSAGES,
+				'hello.name',
+				{ name: 'Chronos' }
+			)
+		).toBe('Hello Chronos');
+		expect(
+			pluginText(
+				undefined,
+				'demo',
+				{ 'zh-cn': {}, en: {} } as unknown as typeof SAMPLE_MESSAGES,
+				'hello.name',
+				{ name: 'Chronos' }
+			)
+		).toBe('hello.name');
+	});
 });

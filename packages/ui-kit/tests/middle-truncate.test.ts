@@ -67,4 +67,29 @@ describe('middle-truncate', () => {
 		expect(result).toBe('ABCDE…IJKL');
 		expect(wrappedLineCount(result, 50, unitMeasure)).toBe(2);
 	});
+
+	it('falls back cleanly when Intl.Segmenter is unavailable', () => {
+		const originalSegmenter = Intl.Segmenter;
+		Object.defineProperty(Intl, 'Segmenter', {
+			value: undefined,
+			configurable: true,
+			writable: true
+		});
+		try {
+			const text = '毛泽东思想：概论课程名称很长';
+			const graphemes = toGraphemes(text);
+			expect(graphemes.join('')).toBe(text);
+			const boundaries = cutBoundaryIndices(text, graphemes);
+			expect(boundaries[0]).toBe(0);
+			expect(boundaries.at(-1)).toBe(graphemes.length);
+			const truncated = truncateMiddleByFit(text, (candidate) => unitMeasure(candidate) <= 70);
+			expect(truncated).toContain('…');
+		} finally {
+			Object.defineProperty(Intl, 'Segmenter', {
+				value: originalSegmenter,
+				configurable: true,
+				writable: true
+			});
+		}
+	});
 });

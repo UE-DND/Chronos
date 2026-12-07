@@ -57,7 +57,6 @@ export function createFitWidthFontAttachment(
 						(Number.parseFloat(parentStyle.paddingLeft) || 0) +
 						(Number.parseFloat(parentStyle.paddingRight) || 0);
 				}
-				available = Math.max(0, available);
 			}
 			if (available <= 0 || contents.length === 0) return;
 

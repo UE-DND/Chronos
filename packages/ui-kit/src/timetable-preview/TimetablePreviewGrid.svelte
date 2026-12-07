@@ -155,12 +155,11 @@
 	};
 
 	const bodyViewportAttach: Attachment = (node) => {
-		const element = node as HTMLDivElement;
-		bodyViewportHeight = element.clientHeight;
+		bodyViewportHeight = node.clientHeight;
 		const observer = new ResizeObserver(() => {
-			bodyViewportHeight = element.clientHeight;
+			bodyViewportHeight = node.clientHeight;
 		});
-		observer.observe(element);
+		observer.observe(node);
 		return () => {
 			observer.disconnect();
 		};
@@ -299,8 +298,7 @@
 												: 'opacity-45'}"
 										style="{capsuleCornerAttrs(item.corners).style}; --capsule: {item.colors
 											.background}; --capsule-fg: {item.colors.text}"
-										onpointerdown={(event) =>
-											setCapsulePressed(event.currentTarget as HTMLButtonElement, true)}
+										onpointerdown={(event) => setCapsulePressed(event.currentTarget, true)}
 										onpointerup={clearCapsulePressed}
 										onpointerleave={clearCapsulePressed}
 										onpointercancel={clearCapsulePressed}

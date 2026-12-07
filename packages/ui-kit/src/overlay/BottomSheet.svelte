@@ -116,8 +116,7 @@
 		`opacity: ${overlayOpacityFromDrag(motion.state.offset, sheetHeight)}`
 	);
 	function onHandlePointerDown(event: PointerEvent) {
-		if (motion.state.phase !== 'open' || !showHandle || !pointer.start(event, dragHandleRef))
-			return;
+		if (motion.state.phase !== 'open' || !pointer.start(event, dragHandleRef)) return;
 		motion.start(event.clientY);
 	}
 	function onWindowPointerMove(event: PointerEvent) {

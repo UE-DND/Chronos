@@ -36,13 +36,13 @@
 	const displayedWeek = $derived(resolveDisplayedWeek(presentation, academicWeek, activeWeek));
 	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? activeWeek ?? 1));
 	const periodHighlightEnabled = $derived(
-		ui?.current.userPreferences?.currentPeriodHighlightEnabled ?? false
+		ui?.current.userPreferences.currentPeriodHighlightEnabled ?? false
 	);
 	const currentPeriodIndex = $derived(ui?.current.currentPeriodIndex ?? null);
 	const coursePalette = $derived(resolveCoursePalette(presentation));
 	const paletteCourses = $derived(timetable?.courses ?? []);
-	const layoutMode = $derived(ui?.current.userPreferences?.timetableLayoutMode ?? 'compact');
-	const capsuleCornerStyle = $derived(ui?.current.userPreferences?.capsuleCornerStyle ?? 'sharp');
+	const layoutMode = $derived(ui?.current.userPreferences.timetableLayoutMode ?? 'compact');
+	const capsuleCornerStyle = $derived(ui?.current.userPreferences.capsuleCornerStyle ?? 'sharp');
 	const courseBadges = $derived(ui?.current.courseBadges ?? {});
 	const hostTranslate = $derived(
 		controller

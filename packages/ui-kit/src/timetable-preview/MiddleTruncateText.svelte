@@ -21,12 +21,9 @@
 	let lastInputKey = '';
 
 	function boxSize(el: HTMLElement, entry?: ResizeObserverEntry) {
-		const box = entry?.contentBoxSize?.[0];
-		if (box) {
-			return { width: box.inlineSize, height: box.blockSize };
-		}
 		if (entry) {
-			return { width: entry.contentRect.width, height: entry.contentRect.height };
+			const [box] = entry.contentBoxSize;
+			return { width: box.inlineSize, height: box.blockSize };
 		}
 		const rect = el.getBoundingClientRect();
 		return { width: rect.width, height: rect.height };

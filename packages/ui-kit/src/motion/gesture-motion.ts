@@ -12,19 +12,17 @@ export function createGestureVelocity() {
 				samples = [last];
 			if (last?.time === time) last.position = position;
 			else samples.push({ position, time });
-			while (samples.length > 1 && samples[0]!.time < time - 80) samples.shift();
+			while (samples.length > 1 && samples[0].time < time - 80) samples.shift();
 		},
 		velocity(time = performance.now()): number {
 			const last = samples.at(-1);
-			const first = samples[0];
-			if (!first || !last || time - last.time > 80 || last.time <= first.time) return 0;
-			return (last.position - first.position) / (last.time - first.time);
+			if (!last || time - last.time > 80 || last.time <= samples[0].time) return 0;
+			return (last.position - samples[0].position) / (last.time - samples[0].time);
 		},
 		isReversing(direction: number, time = performance.now()): boolean {
-			const first = samples[0];
 			const last = samples.at(-1);
-			if (!first || !last) return false;
-			const distance = last.position - first.position;
+			if (!last) return false;
+			const distance = last.position - samples[0].position;
 			// Lift-off jitter must not veto an otherwise deliberate horizontal drag.
 			return (
 				Math.abs(distance) >= 8 &&

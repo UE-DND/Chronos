@@ -9,7 +9,6 @@ export const REDUCE_MOTION_CLASS = 'reduce-motion';
 export function isReduceMotionEnabled(): boolean {
 	if (typeof window === 'undefined') return false;
 	try {
-		if (typeof localStorage === 'undefined') return false;
 		const raw = localStorage.getItem(
 			createStorageNamespace(
 				typeof document !== 'undefined'

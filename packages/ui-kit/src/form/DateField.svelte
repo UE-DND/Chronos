@@ -78,10 +78,9 @@
 	let draftIso = $state('');
 	let placeholder = $state<DateValue | undefined>(undefined);
 
-	const safeValue = $derived(typeof value === 'string' ? value : '');
-	const displayValue = $derived(formatDateDisplay(safeValue));
+	const displayValue = $derived(formatDateDisplay(value));
 	const triggerAriaLabel = $derived(
-		buildDateFieldTriggerLabel(label, open ? draftIso : safeValue, labels)
+		buildDateFieldTriggerLabel(label, open ? draftIso : value, labels)
 	);
 	const draftPickerValue = $derived(isoToCalendarDate(draftIso));
 	const minValue = $derived(min ? isoToCalendarDate(min) : undefined);
@@ -93,7 +92,7 @@
 	function handleOpenChange(nextOpen: boolean) {
 		if (nextOpen) {
 			const currentTodayIso = today(getLocalTimeZone()).toString();
-			draftIso = resolvePickerDraftIso(safeValue, currentTodayIso, min, max);
+			draftIso = resolvePickerDraftIso(value, currentTodayIso, min, max);
 			placeholder = isoToCalendarDate(resolvePickerMonthIso(draftIso, currentTodayIso));
 		}
 	}
@@ -115,7 +114,7 @@
 	function confirmSelection() {
 		if (required && !draftIso) return;
 		haptic.light();
-		if (draftIso !== safeValue) {
+		if (draftIso !== value) {
 			value = draftIso;
 			onValueChange?.(draftIso);
 		}

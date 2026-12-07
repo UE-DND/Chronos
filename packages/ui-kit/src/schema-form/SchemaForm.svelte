@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ConfigSchema, SchemaField } from '@chronos/core';
+	import type { ConfigSchema } from '@chronos/core';
 	import { resolveLocalizedText } from '@chronos/core';
 	import type { ChronosUiView } from '../reactivity/chronos-ui-controller';
 	import TextField from './inputs/TextField.svelte';
@@ -34,7 +34,7 @@
 		dateFieldLocale
 	}: Props = $props();
 
-	const entries = $derived(Object.entries(schema) as Array<[string, SchemaField<unknown>]>);
+	const entries = $derived(Object.entries(schema));
 	const resolvedValue = $derived(value ?? {});
 	const ui = $derived(controller ? fromStore(controller.snapshot) : null);
 	const resolvedDateFieldLocale = $derived(dateFieldLocale ?? appLocaleToBcp47(ui?.current.locale));

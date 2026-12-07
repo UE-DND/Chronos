@@ -56,13 +56,13 @@
 	const displayedWeek = $derived(resolveDisplayedWeek(presentation, academicWeek, activeWeek));
 	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? activeWeek ?? 1));
 	const periodHighlightEnabled = $derived(
-		ui?.current.userPreferences?.currentPeriodHighlightEnabled ?? false
+		ui?.current.userPreferences.currentPeriodHighlightEnabled ?? false
 	);
 	const currentPeriodIndex = $derived(ui?.current.currentPeriodIndex ?? null);
 	const coursePalette = $derived(resolveCoursePalette(presentation));
 	const paletteCourses = $derived(timetable?.courses ?? []);
-	const layoutMode = $derived(ui?.current.userPreferences?.timetableLayoutMode ?? 'compact');
-	const capsuleCornerStyle = $derived(ui?.current.userPreferences?.capsuleCornerStyle ?? 'sharp');
+	const layoutMode = $derived(ui?.current.userPreferences.timetableLayoutMode ?? 'compact');
+	const capsuleCornerStyle = $derived(ui?.current.userPreferences.capsuleCornerStyle ?? 'sharp');
 	const courseBadges = $derived(ui?.current.courseBadges ?? {});
 	const hostTranslate = $derived(
 		controller
@@ -117,15 +117,6 @@
 	let objectUrl = $state<string | null>(null);
 	let prevObjectUrl: string | null = null;
 
-	function dataUrlFromBytes(bytes: Uint8Array): string | null {
-		try {
-			const blob = new Blob([bytes as BlobPart]);
-			return URL.createObjectURL(blob);
-		} catch {
-			return null;
-		}
-	}
-
 	$effect(() => {
 		const v = value;
 		// cleanup previous
@@ -134,7 +125,7 @@
 			prevObjectUrl = null;
 		}
 		if (v instanceof Uint8Array && v.length > 0) {
-			const url = dataUrlFromBytes(v);
+			const url = URL.createObjectURL(new Blob([v as BlobPart]));
 			objectUrl = url;
 			prevObjectUrl = url;
 		} else if (typeof v === 'string' && v.startsWith('data:')) {

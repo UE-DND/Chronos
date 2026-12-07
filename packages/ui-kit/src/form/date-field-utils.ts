@@ -43,8 +43,8 @@ export function calendarDateToIso(value: DateValue | undefined): string {
 }
 
 export function formatDateDisplay(iso: unknown): string {
-	if (!isValidIsoDateString(iso)) return '';
-	return formatFullDate((iso as string).trim());
+	const parsed = isoToCalendarDate(iso);
+	return parsed ? formatFullDate(parsed.toString()) : '';
 }
 
 export function appLocaleToBcp47(locale: string | undefined | null): string {
@@ -53,7 +53,7 @@ export function appLocaleToBcp47(locale: string | undefined | null): string {
 
 /** Picker visible month: draft when valid, otherwise the given today ISO. */
 export function resolvePickerMonthIso(draftIso: unknown, todayIso: string): string {
-	return isValidIsoDateString(draftIso) ? (draftIso as string).trim() : todayIso;
+	return isoToCalendarDate(draftIso)?.toString() ?? todayIso;
 }
 
 /** Picker draft: keep a valid value, otherwise select today when it is available. */
@@ -63,8 +63,8 @@ export function resolvePickerDraftIso(
 	min?: string,
 	max?: string
 ): string {
-	if (isValidIsoDateString(value)) return (value as string).trim();
-	if (!isValidIsoDateString(todayIso)) return '';
+	const parsed = isoToCalendarDate(value);
+	if (parsed) return parsed.toString();
 	if ((min && todayIso < min) || (max && todayIso > max)) return '';
 	return todayIso;
 }

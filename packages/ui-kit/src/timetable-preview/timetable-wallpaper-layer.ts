@@ -30,6 +30,6 @@ export function timetableWallpaperPreblurredClass(blurred: boolean): string {
 export function attachWallpaperImageDecode(uri: string): Attachment<HTMLImageElement> {
 	return (img) => {
 		if (img.getAttribute('src') !== uri) img.src = uri;
-		void img.decode?.().catch(() => {});
+		void img.decode().catch(() => {});
 	};
 }

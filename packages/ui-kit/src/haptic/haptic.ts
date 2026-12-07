@@ -19,11 +19,7 @@ function hasNavigatorVibrate(): boolean {
 
 function canNavigatorVibrate(): boolean {
 	if (!hasNavigatorVibrate()) return false;
-	if (
-		typeof navigator !== 'undefined' &&
-		'userActivation' in navigator &&
-		navigator.userActivation != null
-	) {
+	if ('userActivation' in navigator) {
 		return navigator.userActivation.hasBeenActive;
 	}
 	return true;
@@ -43,7 +39,6 @@ export function isVibrationSupported(): boolean {
 export function isHapticFeedbackEnabled(): boolean {
 	if (typeof window === 'undefined') return false;
 	try {
-		if (typeof localStorage === 'undefined') return true;
 		const raw = localStorage.getItem(
 			createStorageNamespace(
 				typeof document !== 'undefined'

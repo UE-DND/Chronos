@@ -30,7 +30,7 @@
 	const visibleCourses = $derived(
 		canCollapse && !expanded ? distinctCourses.slice(0, initialVisibleCount) : distinctCourses
 	);
-	const remainingCount = $derived(Math.max(0, distinctCourses.length - visibleCourses.length));
+	const remainingCount = $derived(distinctCourses.length - visibleCourses.length);
 </script>
 
 {#if distinctCourses.length > 0}

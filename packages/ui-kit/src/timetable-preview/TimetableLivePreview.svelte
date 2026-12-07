@@ -41,19 +41,17 @@
 	const academicWeek = $derived(
 		timetable ? calendarService.calculateAcademicWeek(today, timetable.academicConfig) : null
 	);
-	const displayedWeek = $derived(propDisplayedWeek ?? ui.current.activeWeek ?? academicWeek ?? 1);
-	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? ui.current.activeWeek ?? 1));
-	const periodHighlightEnabled = $derived(
-		ui.current.userPreferences?.currentPeriodHighlightEnabled ?? false
-	);
+	const displayedWeek = $derived(propDisplayedWeek ?? ui.current.activeWeek);
+	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? ui.current.activeWeek));
+	const periodHighlightEnabled = $derived(ui.current.userPreferences.currentPeriodHighlightEnabled);
 	const currentPeriodIndex = $derived(ui.current.currentPeriodIndex);
-	const layoutMode = $derived(ui.current.userPreferences?.timetableLayoutMode ?? 'compact');
-	const capsuleCornerStyle = $derived(ui.current.userPreferences?.capsuleCornerStyle ?? 'sharp');
+	const layoutMode = $derived(ui.current.userPreferences.timetableLayoutMode);
+	const capsuleCornerStyle = $derived(ui.current.userPreferences.capsuleCornerStyle);
 	const resolvedPalette = $derived(
 		propCoursePalette && propCoursePalette.length > 0 ? propCoursePalette : COURSE_PALETTE_ENTRIES
 	);
 	const paletteCourses = $derived(timetable?.courses ?? []);
-	const courseBadges = $derived(ui.current.courseBadges ?? {});
+	const courseBadges = $derived(ui.current.courseBadges);
 
 	const holidays = $derived.by(() => {
 		void ui.current.calendarRevision;

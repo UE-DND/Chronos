@@ -24,12 +24,12 @@ export function setMiddleTruncateResult(key: string, result: string): void {
 }
 
 export function subscribeMiddleTruncateFontChanges(listener: () => void): () => void {
-	if (fontListeners.size === 0) document.fonts?.addEventListener('loadingdone', onFontsLoaded);
+	if (fontListeners.size === 0) document.fonts.addEventListener('loadingdone', onFontsLoaded);
 	fontListeners.add(listener);
 	return () => {
 		fontListeners.delete(listener);
 		if (fontListeners.size === 0) {
-			document.fonts?.removeEventListener('loadingdone', onFontsLoaded);
+			document.fonts.removeEventListener('loadingdone', onFontsLoaded);
 			results.clear();
 		}
 	};

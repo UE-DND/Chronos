@@ -1,9 +1,9 @@
 import { createSubscriber } from 'svelte/reactivity';
-import { isFontSizeScale, type FontSizeScale } from '@chronos/core';
+import type { FontSizeScale } from '@chronos/core';
 
 export function applyFontSizeScale(scale: FontSizeScale) {
 	if (typeof document === 'undefined') return;
-	const value = String(isFontSizeScale(scale) ? scale : 1);
+	const value = String(scale);
 	if (document.documentElement.style.getPropertyValue('--font-size-scale') !== value) {
 		document.documentElement.style.setProperty('--font-size-scale', value);
 	}
