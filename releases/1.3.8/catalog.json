@@ -1,0 +1,16 @@
+{
+	"version": 1,
+	"updatedAt": 1796827054,
+	"manifests": [
+		"./manifests/0da0a7458fc51c0d024aa016/codec-share.manifest.json",
+		"./manifests/033d4811d1d2b9f9f8c04cd3/source-cqut.manifest.json",
+		"./manifests/acc7d0d43be99c95ffb77527/theme-m3.manifest.json",
+		"./manifests/f22a40054b12bc48a0b9db42/theme-arknights.manifest.json",
+		"./manifests/a4bb85590b6c80f67395c8bd/theme-yumemita.manifest.json",
+		"./manifests/48604945610045963acbf9a1/tool-qrcode.manifest.json",
+		"./manifests/81e049bd73a3b9e5796abc5c/tool-calendar-holidays.manifest.json",
+		"./manifests/2958e7960d5b3d1f87c572ce/tool-today.manifest.json",
+		"./manifests/a8c6b1b8c6f63aaafd8e2456/tool-error-log.manifest.json",
+		"./manifests/b84c798f86dde2cb8e9f7f39/tool-clock.manifest.json"
+	]
+}

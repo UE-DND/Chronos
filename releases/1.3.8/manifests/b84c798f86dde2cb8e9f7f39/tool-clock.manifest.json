@@ -1,0 +1,21 @@
+{
+	"id": "tool-clock",
+	"name": {
+		"zh-CN": "自定义时间",
+		"en": "Custom Date & Time"
+	},
+	"version": "1.3.8",
+	"description": {},
+	"author": "Chronos",
+	"type": "tool",
+	"bundleFormat": "esm",
+	"toolGroup": "dev",
+	"capabilities": [
+		"clock"
+	],
+	"downloadSizeBytes": 395120,
+	"bundleUrl": "../../bundles/tool-clock/b84c798f86dde2cb8e9f7f39/bundle.js",
+	"sha256": "df94f74fb673d62af81a696abde636d4bcfaf1e4286c6e0b965015038266ea4e",
+	"cssUrl": "../../bundles/tool-clock/b84c798f86dde2cb8e9f7f39/bundle.css",
+	"cssSha256": "16bdd7bcddd4a58740b0201c0044b461f83677e18b1df201ef10078bd89497fc"
+}

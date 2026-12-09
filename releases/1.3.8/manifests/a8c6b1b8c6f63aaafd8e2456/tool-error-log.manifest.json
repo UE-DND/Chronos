@@ -1,0 +1,18 @@
+{
+	"id": "tool-error-log",
+	"name": {
+		"zh-CN": "错误日志",
+		"en": "Error Log"
+	},
+	"version": "1.3.8",
+	"description": {},
+	"author": "Chronos",
+	"type": "tool",
+	"bundleFormat": "esm",
+	"toolGroup": "dev",
+	"downloadSizeBytes": 81161,
+	"bundleUrl": "../../bundles/tool-error-log/a8c6b1b8c6f63aaafd8e2456/bundle.js",
+	"sha256": "35c4d28b4b237f43428d66715c137fff4a653591a698afd30ad7a2d2dbb225d2",
+	"cssUrl": "../../bundles/tool-error-log/a8c6b1b8c6f63aaafd8e2456/bundle.css",
+	"cssSha256": "11f6753be963436e3ef7463edb0e18bec554bea57cb93a84cb132ef6b7987852"
+}

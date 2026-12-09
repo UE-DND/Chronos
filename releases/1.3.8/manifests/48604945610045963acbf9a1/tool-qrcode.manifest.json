@@ -1,0 +1,21 @@
+{
+	"id": "tool-qrcode",
+	"name": {
+		"zh-CN": "二维码",
+		"en": "QR Code"
+	},
+	"version": "1.3.8",
+	"description": {
+		"zh-CN": "通过二维码导入/导出课表",
+		"en": "Import and export timetables via QR codes"
+	},
+	"author": "Chronos",
+	"type": "tool",
+	"bundleFormat": "esm",
+	"toolGroup": "utility",
+	"downloadSizeBytes": 96575,
+	"bundleUrl": "../../bundles/tool-qrcode/48604945610045963acbf9a1/bundle.js",
+	"sha256": "82cb7f5f71bfaaf6e86076dd6bcc2f967b901573699643304aea405a51f36876",
+	"cssUrl": "../../bundles/tool-qrcode/48604945610045963acbf9a1/bundle.css",
+	"cssSha256": "83f5f30968487f3a8211b816a480cc5069e7595ef596064efff99d82f2b299da"
+}
