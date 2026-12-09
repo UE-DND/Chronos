@@ -38,7 +38,7 @@ export const SHARE_CODEC_MESSAGES = {
 		'share.error.parseFailed': '分享链接解析失败',
 		'share.clipboard.unnamed': '未命名课表',
 		'share.clipboard.template':
-			'我分享了一张课表：「{name}」\n复制这段文本后，打开 Chronos，选择从【分享口令】方式导入\n{link}'
+			'我分享了一张课表：“{name}”\n复制这段文本后，打开 Chronos，选择从“分享口令”方式导入\n{link}'
 	},
 	en: {
 		'plugin.name': 'Share token',
@@ -63,6 +63,6 @@ export const SHARE_CODEC_MESSAGES = {
 		'share.error.parseFailed': 'Failed to parse share link',
 		'share.clipboard.unnamed': 'Untitled timetable',
 		'share.clipboard.template':
-			'I shared a timetable: "{name}"\nCopy this text, open Chronos, and import via Share token\n{link}'
+			'I shared a timetable: “{name}”\nCopy this text, open Chronos, and import via Share token\n{link}'
 	}
 } as const;

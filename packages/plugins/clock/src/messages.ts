@@ -5,7 +5,7 @@ export const CLOCK_MESSAGES = {
 		'plugin.name': '自定义时间',
 		'mine.title': '自定义时间',
 		'screen.title': '自定义时间',
-		'screen.status.subtitle.system': '课表按引擎时间运行',
+		'screen.status.subtitle.system': '课表按系统时间运行',
 		'screen.status.subtitle.frozen': '课表按自定义时间运行',
 		'screen.field.date': '日期',
 		'screen.field.time': '时间',
@@ -21,16 +21,16 @@ export const CLOCK_MESSAGES = {
 		'screen.field.time.sheetDragDismiss': '向下拖动关闭',
 		'screen.field.time.columnAria': '{label}{column}',
 		'screen.action.apply': '应用',
-		'screen.action.reset': '使用引擎时间',
+		'screen.action.reset': '恢复系统时间',
 		'screen.notify.applied': '已冻结当前时间',
-		'screen.notify.reset': '已使用引擎时间',
+		'screen.notify.reset': '已恢复系统时间',
 		'screen.notify.invalid': '请选择有效的日期和时间'
 	},
 	en: {
 		'plugin.name': 'Custom Date & Time',
 		'mine.title': 'Custom date & time',
 		'screen.title': 'Custom Date & Time',
-		'screen.status.subtitle.system': 'Timetable follows engine time',
+		'screen.status.subtitle.system': 'Timetable follows system time',
 		'screen.status.subtitle.frozen': 'Timetable follows custom time',
 		'screen.field.date': 'Date',
 		'screen.field.time': 'Time',
@@ -46,9 +46,9 @@ export const CLOCK_MESSAGES = {
 		'screen.field.time.sheetDragDismiss': 'Drag down to close',
 		'screen.field.time.columnAria': '{label} {column}',
 		'screen.action.apply': 'Apply',
-		'screen.action.reset': 'Use engine time',
+		'screen.action.reset': 'Use system time',
 		'screen.notify.applied': 'Clock frozen',
-		'screen.notify.reset': 'Using engine time',
+		'screen.notify.reset': 'Using system time',
 		'screen.notify.invalid': 'Choose a valid date and time'
 	}
 } satisfies PluginMessageCatalog;

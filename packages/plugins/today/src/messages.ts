@@ -15,7 +15,7 @@ export const TODAY_MESSAGES = {
 		'screen.empty.noCourses': '今天没有课',
 		'screen.loading': '正在加载课程…',
 		'screen.queryFailed': '课程加载失败，请重试',
-		'screen.stale': '下方保留上次成功加载的课程，可能与当前日期或范围不同',
+		'screen.stale': '下方显示上次加载的课程，可能不是最新结果。',
 		'screen.retry': '重试',
 		'screen.scope.saveFailed': '范围未能保存，本次选择仍可使用',
 		'screen.status.current': '上课中',
@@ -56,7 +56,7 @@ export const TODAY_MESSAGES = {
 		'screen.course.teacher': 'Teacher {teacher}',
 		'screen.course.timetable': '{name}',
 		'screen.course.periodSingle': 'Period {n}',
-		'screen.course.periodRange': 'Periods {start}-{end}',
+		'screen.course.periodRange': 'Periods {start}–{end}',
 		'config.scope.title': 'Scope'
 	}
 } satisfies PluginMessageCatalog;
