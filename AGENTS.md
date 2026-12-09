@@ -16,6 +16,13 @@ Chronos is a microkernel, plugin-driven timetable PWA and mobile app built with 
 - Write Svelte 5 Runes (`runes: true`). For behavior, framework or architecture changes, follow `.agents/skills/tobelazy/SKILL.md` (and `.agents/docs/adr/README.md` / `CONTRIBUTING.md` for deeper guidance), and validate Svelte logic changes with `svelte-autofixer` (Svelte MCP or `vpx @sveltejs/mcp`).
 - Keep `zh-cn` and `en` in sync. Route host UI copy through `hostT` and `apps/web/src/lib/i18n/host-messages/{zh-cn,en}.ts` (`HOST_MESSAGES`), and plugin copy through `t` / `pluginText` in each plugin's `I18nCatalog`; do not edit generated `apps/web/src/lib/paraglide` files.
 
+## Code discipline and testing
+
+- **Minimal design**: Reuse `packages/core`, `packages/codec-kit` and `packages/ui-kit`; avoid speculative abstractions, single-impl interfaces/factories, pass-through wrappers/re-exports and redundant clones of read-only snapshots. Delete dead exports, props and state when refactoring.
+- **Boundary-only defense**: Trust `strict: true` and validated entry boundaries—skip repeated internal `typeof`/empty-string/normalization checks. Isolate genuine Web/PWA/Capacitor differences behind `$chronos-platform-adapter` instead of scattering `typeof window`/`document` or legacy-browser guards.
+- **Fail fast**: Narrow `try/catch` to expected cases (missing records, explicit offline/abort) and propagate unexpected errors as `Error` subclasses with `cause` instead of returning fabricated defaults.
+- **High-value tests**: Test domain algorithms, codecs, plugin isolation/security, storage namespaces, state transitions and real regressions. Skip mirror tests, weak assertions (`toBeDefined`/`not.toBeNull`), language/lookup/wrapper tests and call-count/logger spies. Never add `__*TestUtils` or test-only exports; name tests for expected behavior, not old bugs.
+
 ## Validation
 
 Run commands from the repository root with Vite+ (`vp` / `vpx`, Node `26.13.0`); never invoke `pnpm`, `npm`, `yarn` or `npx` directly. Run `vp install` after cloning, switching branches or pulling dependency changes, and copy `.env.example` to `apps/web/.env.local` for local env overrides. Always use `vp run <task>` rather than bare `vp dev` / `vp build` so plugin and profile artifacts stay prepared.
