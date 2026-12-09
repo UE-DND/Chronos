@@ -206,7 +206,7 @@ test('clears real IndexedDB offline without reinstalling preinstalls and reloads
 	const before = (await snapshot(page)).state!;
 	const other = await context.newPage();
 	await other.goto('/Chronos/about');
-	await expect(other.getByText('存储占用情况', { exact: true })).toBeVisible();
+	await expect(other.getByText('存储空间', { exact: true })).toBeVisible();
 	await expect
 		.poll(async () => (await snapshot(other)).state?.records.length)
 		.toBe(before.records.length);

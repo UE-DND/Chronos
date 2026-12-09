@@ -32,28 +32,28 @@ test('theme and display settings write once for row, radio and keyboard activati
 		};
 	});
 	await page.goto('/Chronos/wallpaper');
-	await expect(page.getByText('主题外观', { exact: true })).toBeVisible();
-	await expect(page.getByText('暗色主题', { exact: true })).toBeVisible();
+	await expect(page.getByText('外观', { exact: true })).toBeVisible();
+	await expect(page.getByText('深色', { exact: true })).toBeVisible();
 	const writes = () =>
 		page.evaluate(() => (window as unknown as { preferenceWrites: string[] }).preferenceWrites);
-	await page.getByText('暗色主题', { exact: true }).click();
-	await expect(page.getByRole('radio', { name: '暗色主题' })).toBeChecked();
+	await page.getByText('深色', { exact: true }).click();
+	await expect(page.getByRole('radio', { name: '深色' })).toBeChecked();
 	expect(await writes()).toEqual(['dark']);
-	await page.getByText('暗色主题', { exact: true }).click();
+	await page.getByText('深色', { exact: true }).click();
 	expect(await writes()).toEqual(['dark']);
 	await page
 		.locator('label')
-		.filter({ hasText: '亮色主题' })
+		.filter({ hasText: '浅色' })
 		.locator('input + [aria-hidden=true]')
 		.click();
-	await expect(page.getByRole('radio', { name: '亮色主题' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: '浅色' })).toBeChecked();
 	expect(await writes()).toEqual(['dark', 'light']);
 	await page.getByRole('radio', { name: '跟随系统' }).focus();
 	await page.getByRole('radio', { name: '跟随系统' }).press('Space');
 	await expect(page.getByRole('radio', { name: '跟随系统' })).toBeChecked();
 	expect(await writes()).toEqual(['dark', 'light', 'auto']);
 	await page.goto('/Chronos/display-settings');
-	await expect(page.getByText('主题外观', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('外观', { exact: true })).toHaveCount(0);
 	await expect(page.locator('input[name="theme-mode"]')).toHaveCount(0);
 	await page.getByText('一屏显示', { exact: true }).click();
 	await page.getByText('一屏显示', { exact: true }).click();
@@ -73,7 +73,7 @@ test('theme and display settings write once for row, radio and keyboard activati
 
 for (const activation of ['row', 'keyboard'] as const) {
 	for (const setting of [
-		{ key: 'theme_mode', before: 'auto', after: 'dark', initial: '跟随系统', target: '暗色主题' },
+		{ key: 'theme_mode', before: 'auto', after: 'dark', initial: '跟随系统', target: '深色' },
 		{
 			key: 'timetable_layout_mode',
 			before: 'fixed',

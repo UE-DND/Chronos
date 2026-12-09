@@ -6,9 +6,7 @@ async function openLayout(page: Page, request: APIRequestContext) {
 	await expect(page.getByRole('heading', { name: '欢迎使用 Chronos', exact: true })).toBeVisible();
 	for (const heading of ['阅读相关条款', '功能亮点', '安装到主屏幕', '选择课表页样式']) {
 		if (heading === '功能亮点') {
-			await expect(
-				page.getByRole('button', { name: '我已阅读并继续', exact: true })
-			).toBeDisabled();
+			await expect(page.getByRole('button', { name: '同意并继续', exact: true })).toBeDisabled();
 			await page
 				.getByRole('checkbox', {
 					name: '我已仔细阅读并同意《Chronos 服务协议》与《Chronos 隐私政策》',
@@ -16,7 +14,7 @@ async function openLayout(page: Page, request: APIRequestContext) {
 				})
 				.check();
 		}
-		await page.getByRole('button', { name: /^(下一步|我已阅读并继续)$/ }).click();
+		await page.getByRole('button', { name: /^(下一步|同意并继续)$/ }).click();
 		// Wait for the keyed incoming page, rather than guessing its transition duration.
 		await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 	}

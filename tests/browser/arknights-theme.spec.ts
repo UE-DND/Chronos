@@ -65,7 +65,7 @@ for (const viewport of [
 		);
 		await expect(page.getByText('当前主题未提供壁纸', { exact: true })).toHaveCount(0);
 
-		for (const mode of ['亮色主题', '暗色主题']) {
+		for (const mode of ['浅色', '深色']) {
 			await page.goto('/Chronos/wallpaper');
 			await page
 				.locator('label')
@@ -74,7 +74,7 @@ for (const viewport of [
 			await expect(page.getByRole('radio', { name: mode, exact: true })).toBeChecked();
 			await expect(page.getByRole('radio', { name: '跟随系统', exact: true })).not.toBeChecked();
 			await expect(page.locator('html')).toHaveClass(
-				mode === '暗色主题' ? /dark/ : /chronos-theme-arknights/
+				mode === '深色' ? /dark/ : /chronos-theme-arknights/
 			);
 			await expect(page.locator('.ui-page-surface').last()).toHaveCSS(
 				'background-image',

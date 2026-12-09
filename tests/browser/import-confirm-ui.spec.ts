@@ -98,7 +98,7 @@ test('shows overwrite caution notice and danger CTA when switching to overwrite 
 	await expect(page.getByRole('radio', { name: '覆盖当前课程表', exact: true })).toBeChecked();
 	await expect(
 		page.getByRole('note').filter({
-			hasText: '将替换「现有课表 A」的全部课程与设置，此操作不可撤销。'
+			hasText: '将替换“现有课表 A”的全部课程与设置，此操作不可撤销。'
 		})
 	).toBeVisible();
 	const overwriteButton = page.getByRole('button', { name: '覆盖当前课程表', exact: true });

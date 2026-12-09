@@ -251,7 +251,7 @@ test('detects a deployment on focus and keeps installation under user control', 
 }) => {
 	await importScenario(page);
 	await page.getByRole('tab', { name: '我的', exact: true }).click();
-	await expect(page.getByText('有新版本！', { exact: true })).toBeHidden();
+	await expect(page.getByText('有可用更新', { exact: true })).toBeHidden();
 	await request.post('/__e2e/deploy?build=new');
 	const kitVersion = page.waitForResponse(
 		(response) => new URL(response.url()).pathname === '/Chronos/_app/version.json'
@@ -262,7 +262,7 @@ test('detects a deployment on focus and keeps installation under user control', 
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 	expect((await (await kitVersion).json()).version).toBe(newFeed.host.buildId);
 	expect((await (await hostVersion).json()).host.buildId).toBe(newFeed.host.buildId);
-	await expect(page.getByText('有新版本！', { exact: true })).toBeVisible();
+	await expect(page.getByText('有可用更新', { exact: true })).toBeVisible();
 	expect(await workerBuild(page)).toBe(oldFeed.host.buildId);
 	expect((await stored(page)).courses).toHaveLength(timetable.courses.length);
 });

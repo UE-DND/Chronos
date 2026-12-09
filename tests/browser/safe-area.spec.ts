@@ -72,7 +72,7 @@ for (const mode of ['light', 'dark']) {
 			).toBe(true);
 		}
 		await page.goto('/Chronos/wallpaper');
-		await page.getByText(mode === 'light' ? '暗色主题' : '亮色主题', { exact: true }).click();
+		await page.getByText(mode === 'light' ? '深色' : '浅色', { exact: true }).click();
 		await expect(background).not.toHaveCSS('background-color', color);
 		await expect(page.locator('body')).toHaveCSS(
 			'background-color',
@@ -317,7 +317,7 @@ test('clock summary below the host toolbar does not add the native top inset aga
 	await page.goto('/Chronos/plugins/tool-clock');
 	const toolbar = page.locator('.secondary-page > .ui-shell-top-bar');
 	const summary = page.locator('.secondary-page header:not(.ui-shell-top-bar)');
-	await expect(summary).toContainText('课表按引擎时间运行');
+	await expect(summary).toContainText('课表按系统时间运行');
 	const summaryPadding = await page.evaluate(
 		() => `${parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5}px`
 	);

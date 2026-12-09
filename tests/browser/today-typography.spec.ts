@@ -85,7 +85,7 @@ for (const locale of ['zh-CN', 'en-US']) {
 					const labels =
 						locale === 'zh-CN'
 							? ['第 9-10 节', '第 11 节', '第 14-15 节']
-							: ['Periods 9-10', 'Period 11', 'Periods 14-15'];
+							: ['Periods 9–10', 'Period 11', 'Periods 14–15'];
 					const expectedNumbers = [['9', '10'], ['11'], ['14', '15']];
 					for (const [index, label] of labels.entries()) {
 						const period = page.getByRole('img', { name: label, exact: true });
