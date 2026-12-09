@@ -63,8 +63,9 @@ public class ClassReminderSchedulerTest {
  }
  @Test public void deliversInBackgroundOfflineAndClearsEverything() throws Exception {
   shell("svc wifi disable"); shell("svc data disable");
-  ChronosClassReminderScheduler.replacePlan(context, plan(1));
-  long deadline = System.currentTimeMillis() + 75_000;
+  int fireInMinutes = Calendar.getInstance().get(Calendar.SECOND) >= 45 ? 2 : 1;
+  ChronosClassReminderScheduler.replacePlan(context, plan(fireInMinutes));
+  long deadline = System.currentTimeMillis() + 100_000;
   while (!visible() && System.currentTimeMillis() < deadline) Thread.sleep(250);
   assertTrue("Native alarm must deliver without WebView or network", visible());
   ChronosClassReminderScheduler.clear(context);
