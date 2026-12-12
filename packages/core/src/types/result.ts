@@ -1,42 +1,33 @@
-export type AppError =
-	| { kind: 'Validation'; message: string; cause?: unknown }
-	| { kind: 'Auth'; message: string; cause?: unknown }
-	| { kind: 'Network'; message: string; cause?: unknown }
-	| { kind: 'DataFormat'; message: string; cause?: unknown }
-	| { kind: 'Security'; message: string; cause?: unknown }
-	| { kind: 'NotFound'; message: string; cause?: unknown }
-	| { kind: 'Unknown'; message: string; cause?: unknown };
+export type AppErrorKind =
+	| 'Validation'
+	| 'Auth'
+	| 'Network'
+	| 'DataFormat'
+	| 'Security'
+	| 'NotFound'
+	| 'Unknown';
+
+export type AppError = { kind: AppErrorKind; message: string; cause?: unknown };
+
+const makeError =
+	(kind: AppErrorKind) =>
+	(message: string, cause?: unknown): AppError => ({
+		kind,
+		message,
+		...(cause === undefined ? {} : { cause })
+	});
 
 export const AppError = {
-	validation(message: string, cause?: unknown): AppError {
-		return { kind: 'Validation', message, ...(cause === undefined ? {} : { cause }) };
-	},
-	auth(message: string, cause?: unknown): AppError {
-		return { kind: 'Auth', message, ...(cause === undefined ? {} : { cause }) };
-	},
-	network(message: string, cause?: unknown): AppError {
-		return { kind: 'Network', message, ...(cause === undefined ? {} : { cause }) };
-	},
-	dataFormat(message: string, cause?: unknown): AppError {
-		return { kind: 'DataFormat', message, ...(cause === undefined ? {} : { cause }) };
-	},
-	security(message: string, cause?: unknown): AppError {
-		return { kind: 'Security', message, ...(cause === undefined ? {} : { cause }) };
-	},
-	notFound(message: string, cause?: unknown): AppError {
-		return { kind: 'NotFound', message, ...(cause === undefined ? {} : { cause }) };
-	},
-	unknown(message: string, cause?: unknown): AppError {
-		return { kind: 'Unknown', message, cause };
-	}
+	validation: makeError('Validation'),
+	auth: makeError('Auth'),
+	network: makeError('Network'),
+	dataFormat: makeError('DataFormat'),
+	security: makeError('Security'),
+	notFound: makeError('NotFound'),
+	unknown: (message: string, cause?: unknown): AppError => ({ kind: 'Unknown', message, cause })
 };
 
 export type AppResult<T> = { ok: true; value: T } | { ok: false; error: AppError };
 
-export function success<T>(value: T): AppResult<T> {
-	return { ok: true, value };
-}
-
-export function failure(error: AppError): AppResult<never> {
-	return { ok: false, error };
-}
+export const success = <T>(value: T): AppResult<T> => ({ ok: true, value });
+export const failure = (error: AppError): AppResult<never> => ({ ok: false, error });

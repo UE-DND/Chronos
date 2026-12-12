@@ -25,12 +25,15 @@ export interface WebHostUpdate {
 	pluginCatalogUrl: string;
 }
 
-export interface AndroidProfileUpdate {
+interface MobileProfileUpdateBase {
 	host: HostBuildIdentity;
-	apkUrl: string;
 	sha256: string;
 	sizeBytes: number;
 	pluginCatalogUrl: string;
+}
+
+export interface AndroidProfileUpdate extends MobileProfileUpdateBase {
+	apkUrl: string;
 }
 
 export interface AndroidStableUpdate {
@@ -51,12 +54,8 @@ export interface SelectedAndroidUpdate extends AndroidProfileUpdate {
 
 export const OFFICIAL_IOS_BUNDLE_ID = 'org.uednd.chronos';
 
-export interface IosProfileUpdate {
-	host: HostBuildIdentity;
+export interface IosProfileUpdate extends MobileProfileUpdateBase {
 	ipaUrl: string;
-	sha256: string;
-	sizeBytes: number;
-	pluginCatalogUrl: string;
 	minimumOsVersion: string;
 }
 
@@ -89,6 +88,7 @@ const HOST_TARGETS = new Set<HostBuildIdentity['target']>([
 	'mobile'
 ]);
 const HOST_VERSION = /^\d+\.\d+\.\d+$/;
+const DOTTED_PART = /^(0|[1-9]\d*)$/;
 
 export function androidVersionCode(version: string): number {
 	const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
@@ -100,114 +100,75 @@ export function androidVersionCode(version: string): number {
 	return code;
 }
 
-function isHostIdentity(host: HostBuildIdentity | null | undefined): host is HostBuildIdentity {
-	if (!host) return false;
-	return (
-		HOST_VERSION.test(host.version) &&
-		isSha256Hex(host.buildId) &&
-		isGitCommitHash(host.sourceCommit) &&
-		Boolean(host.profileId) &&
-		Boolean(host.deploymentId) &&
-		HOST_TARGETS.has(host.target)
-	);
-}
-
-function assertHost(host: HostBuildIdentity): void {
-	if (!isHostIdentity(host)) throw new Error('Invalid host build identity');
-}
-
-function isReleaseIdentity(release: HostRelease | null | undefined, version: string): boolean {
-	if (!release) return false;
-	return (
-		release.tagName === `v${version}` &&
-		typeof release.name === 'string' &&
-		typeof release.body === 'string' &&
-		typeof release.publishedAt === 'string'
-	);
-}
-
-function assertRelease(release: HostRelease, version: string): void {
-	if (!isReleaseIdentity(release, version)) throw new Error('Conflicting release identity');
-}
-
-function assertCatalog(url: string, version: string): void {
-	const parsed = new URL(url);
-	const pinned = parsed.pathname.endsWith(`/plugins/releases/${version}/catalog.json`);
-	if (!isBareHttpsUrl(parsed) || !pinned)
+function assertHostReleaseAndCatalog(
+	host: HostBuildIdentity | null | undefined,
+	release: HostRelease | null | undefined,
+	pluginCatalogUrl: string
+): void {
+	if (
+		!host ||
+		!HOST_VERSION.test(host.version) ||
+		!isSha256Hex(host.buildId) ||
+		!isGitCommitHash(host.sourceCommit) ||
+		!host.profileId ||
+		!host.deploymentId ||
+		!HOST_TARGETS.has(host.target)
+	)
+		throw new Error('Invalid host build identity');
+	if (
+		!release ||
+		release.tagName !== `v${host.version}` ||
+		typeof release.name !== 'string' ||
+		typeof release.body !== 'string' ||
+		typeof release.publishedAt !== 'string'
+	)
+		throw new Error('Conflicting release identity');
+	const parsed = new URL(pluginCatalogUrl);
+	if (
+		!isBareHttpsUrl(parsed) ||
+		!parsed.pathname.endsWith(`/plugins/releases/${host.version}/catalog.json`)
+	)
 		throw new Error('Plugin catalog must be pinned to the release');
 }
 
-function hasUniqueStrings(ids: unknown): ids is string[] {
-	if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) return false;
-	return new Set(ids).size === ids.length;
+function pinnedGithubReleasePath(
+	profileId: string,
+	version: string,
+	tagName: string,
+	ext: 'apk' | 'ipa'
+): string {
+	const flavor = profileId.replace(/^chronos-/, '');
+	return `/UE-DND/Chronos/releases/download/${tagName}/Chronos-${flavor}-${version}.${ext}`;
 }
 
-function matchesWebInstallation(update: WebHostUpdate, current: HostBuildIdentity): boolean {
-	const host = update.host;
+function isValidMobileArtifactBase(entry: MobileProfileUpdateBase, profileId: string): boolean {
 	return (
-		host.target !== 'mobile' &&
-		host.target === current.target &&
-		host.profileId === current.profileId &&
-		host.deploymentId === current.deploymentId &&
-		hasUniqueStrings(update.requiredPluginIds)
+		entry.host.target === 'mobile' &&
+		entry.host.profileId === profileId &&
+		isSha256Hex(entry.sha256) &&
+		Number.isSafeInteger(entry.sizeBytes) &&
+		entry.sizeBytes >= 1
 	);
 }
 
 export function validateWebUpdate(value: unknown, current: HostBuildIdentity): WebHostUpdate {
 	const update = value as WebHostUpdate;
 	if (update?.formatVersion !== 1) throw new Error('Invalid Web update descriptor');
-	assertHost(update.host);
-	assertRelease(update.release, update.host.version);
-	assertCatalog(update.pluginCatalogUrl, update.host.version);
-	if (!matchesWebInstallation(update, current))
+	assertHostReleaseAndCatalog(update.host, update.release, update.pluginCatalogUrl);
+	const { host, requiredPluginIds } = update;
+	const uniqueIds =
+		Array.isArray(requiredPluginIds) &&
+		requiredPluginIds.every((id) => typeof id === 'string') &&
+		new Set(requiredPluginIds).size === requiredPluginIds.length;
+	if (
+		host.target === 'mobile' ||
+		host.target !== current.target ||
+		host.profileId !== current.profileId ||
+		host.deploymentId !== current.deploymentId ||
+		!uniqueIds
+	)
 		throw new Error('Web update does not match this installation');
 	return update;
-}
-
-function isPinnedAndroidApk(
-	apk: URL,
-	profileId: string,
-	version: string,
-	tagName: string
-): boolean {
-	const profileFlavor = profileId.replace(/^chronos-/, '');
-	const expectedPath = `/UE-DND/Chronos/releases/download/${tagName}/Chronos-${profileFlavor}-${version}.apk`;
-	return (
-		isBareHttpsUrl(apk) &&
-		apk.hostname === 'github.com' &&
-		!apk.port &&
-		apk.pathname === expectedPath
-	);
-}
-
-function matchesAndroidPackage(
-	update: AndroidStableUpdate | null | undefined,
-	packageId: string,
-	certificate: string
-): update is AndroidStableUpdate {
-	return Boolean(
-		update?.formatVersion === 1 &&
-		update.packageId === packageId &&
-		isSha256Hex(certificate) &&
-		update.signingCertificateSha256 === certificate
-	);
-}
-
-function isPinnedAndroidArtifact(
-	entry: AndroidProfileUpdate,
-	update: AndroidStableUpdate,
-	profileId: string,
-	apk: URL
-): boolean {
-	if (entry.host.target !== 'mobile' || entry.host.profileId !== profileId) return false;
-	if (update.versionCode !== androidVersionCode(entry.host.version)) return false;
-	const size = entry.sizeBytes;
-	return (
-		isSha256Hex(entry.sha256) &&
-		Number.isSafeInteger(size) &&
-		size >= 1 &&
-		isPinnedAndroidApk(apk, profileId, entry.host.version, update.release.tagName)
-	);
 }
 
 export function selectAndroidUpdate(
@@ -217,15 +178,31 @@ export function selectAndroidUpdate(
 	certificate: string
 ): SelectedAndroidUpdate {
 	const update = value as AndroidStableUpdate;
-	if (!matchesAndroidPackage(update, packageId, certificate))
+	if (
+		update?.formatVersion !== 1 ||
+		update.packageId !== packageId ||
+		!isSha256Hex(certificate) ||
+		update.signingCertificateSha256 !== certificate
+	)
 		throw new Error('Android package or signing identity mismatch');
 	const entry = update.profiles?.[profileId];
 	if (!entry) throw new Error('Android profile update unavailable');
-	assertHost(entry.host);
-	assertRelease(update.release, entry.host.version);
-	assertCatalog(entry.pluginCatalogUrl, entry.host.version);
+	assertHostReleaseAndCatalog(entry.host, update.release, entry.pluginCatalogUrl);
 	const apk = new URL(entry.apkUrl);
-	if (!isPinnedAndroidArtifact(entry, update, profileId, apk))
+	const expectedPath = pinnedGithubReleasePath(
+		profileId,
+		entry.host.version,
+		update.release.tagName,
+		'apk'
+	);
+	if (
+		!isValidMobileArtifactBase(entry, profileId) ||
+		update.versionCode !== androidVersionCode(entry.host.version) ||
+		!isBareHttpsUrl(apk) ||
+		apk.hostname !== 'github.com' ||
+		Boolean(apk.port) ||
+		apk.pathname !== expectedPath
+	)
 		throw new Error('Invalid pinned Android artifact');
 	return {
 		...entry,
@@ -237,50 +214,27 @@ export function selectAndroidUpdate(
 }
 
 export function pinnedIosIpaUrl(profileId: string, version: string, tagName: string): string {
-	const flavor = profileId.replace(/^chronos-/, '');
-	return `https://github.com/UE-DND/Chronos/releases/download/${tagName}/Chronos-${flavor}-${version}.ipa`;
-}
-
-function acceptsIosMinimumOs(value: string): boolean {
-	const parts = value.split('.');
-	if (parts.length < 2 || parts.length > 3 || parts.some((part) => !/^(0|[1-9]\d*)$/.test(part)))
-		return false;
-	const [major, minor] = parts.map(Number);
-	return major > 17 || (major === 17 && minor >= 4);
+	return `https://github.com${pinnedGithubReleasePath(profileId, version, tagName, 'ipa')}`;
 }
 
 /** Compares dotted iOS versions; missing patch components count as zero. */
 export function compareIosVersions(left: string, right: string): number {
 	const parse = (value: string): number[] | undefined => {
 		const parts = value.split('.');
-		if (parts.length < 2 || parts.length > 3) return undefined;
-		if (parts.some((part) => !/^(0|[1-9]\d*)$/.test(part))) return undefined;
+		if (parts.length < 2 || parts.length > 3 || parts.some((p) => !DOTTED_PART.test(p)))
+			return undefined;
 		return [...parts.map(Number), 0, 0].slice(0, 3);
 	};
 	const a = parse(left);
 	const b = parse(right);
 	if (!a || !b) return Number.NaN;
-	for (let index = 0; index < 3; index += 1) {
-		if (a[index] !== b[index]) return a[index] - b[index];
-	}
+	for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] - b[i];
 	return 0;
 }
 
 export function iosVersionAtLeast(installed: string, minimum: string): boolean {
 	const comparison = compareIosVersions(installed, minimum);
 	return Number.isFinite(comparison) && comparison >= 0;
-}
-
-function isPinnedIosArtifact(entry: IosProfileUpdate, profileId: string, tagName: string): boolean {
-	if (entry.host.target !== 'mobile' || entry.host.profileId !== profileId) return false;
-	const size = entry.sizeBytes;
-	return (
-		isSha256Hex(entry.sha256) &&
-		Number.isSafeInteger(size) &&
-		size >= 1 &&
-		acceptsIosMinimumOs(entry.minimumOsVersion) &&
-		entry.ipaUrl === pinnedIosIpaUrl(profileId, entry.host.version, tagName)
-	);
 }
 
 export function selectIosUpdate(
@@ -296,13 +250,15 @@ export function selectIosUpdate(
 	const entry = update.profiles?.[profileId];
 	if (!entry) throw new IosUpdateRejected('profile_unavailable');
 	try {
-		assertHost(entry.host);
-		assertRelease(update.release, entry.host.version);
-		assertCatalog(entry.pluginCatalogUrl, entry.host.version);
+		assertHostReleaseAndCatalog(entry.host, update.release, entry.pluginCatalogUrl);
 	} catch {
 		throw new IosUpdateRejected('invalid_artifact');
 	}
-	if (!isPinnedIosArtifact(entry, profileId, update.release.tagName))
+	if (
+		!isValidMobileArtifactBase(entry, profileId) ||
+		!iosVersionAtLeast(entry.minimumOsVersion, '17.4') ||
+		entry.ipaUrl !== pinnedIosIpaUrl(profileId, entry.host.version, update.release.tagName)
+	)
 		throw new IosUpdateRejected('invalid_artifact');
 	if (
 		installedOsVersion !== undefined &&

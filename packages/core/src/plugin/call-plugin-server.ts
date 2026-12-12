@@ -1,20 +1,12 @@
 import type { IPluginHttpService, HttpResponse } from '../types/services';
 import { parsePluginServerResponse, type PluginServerResponse } from '../types/plugin-server';
 
-export async function callPluginServer(
-	http: IPluginHttpService,
-	action: string,
-	payload: unknown
-): Promise<HttpResponse> {
-	return http.proxy(action, payload);
-}
-
 export async function callPluginServerJson<T>(
 	http: IPluginHttpService,
 	action: string,
 	payload: unknown
 ): Promise<{ response: HttpResponse; body: PluginServerResponse<T> }> {
-	const response = await callPluginServer(http, action, payload);
+	const response = await http.proxy(action, payload);
 	const jsonBody = await response.json();
 	const body: PluginServerResponse<T> = response.ok
 		? { ok: true, payload: jsonBody as T }
