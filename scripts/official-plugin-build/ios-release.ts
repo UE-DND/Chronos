@@ -2,11 +2,8 @@ import {
 	assertReleaseContent,
 	compareReleaseVersions
 } from '../../apps/web/src/lib/content/releases/release.ts';
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-	cpSync,
-	existsSync,
 	mkdirSync,
 	mkdtempDisposableSync,
 	readFileSync,
@@ -28,9 +25,16 @@ import {
 } from '../../packages/core/src/types/host-update.ts';
 import { iosBuildNumber } from '../versioning.ts';
 import { MOBILE_PROFILES, mobileArtifactBaseName } from './mobile-profiles.ts';
-import { previousReleaseTag, renderGitHubReleaseNotes } from '../release-notes.ts';
-
-const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+import { renderGitHubReleaseNotes } from '../release-notes.ts';
+import {
+	createGhClient,
+	fileSha256,
+	resolvePreviousPublishedTag,
+	retrySmoke,
+	stagePlatformRelease,
+	uploadReleaseAssets,
+	viewGhRelease
+} from './mobile-release.ts';
 
 /** Android already publishes `Chronos-<flavor>-<version>.json` on the same release. */
 export function iosMetadataFileName(ipaOrBaseName: string): string {
@@ -55,9 +59,7 @@ export function extractIpaInfo(ipa: string): IpaInfo {
 	const plistPath = resolve(temporary.path, 'Info.plist');
 	writeFileSync(plistPath, plist);
 	const parsed = JSON.parse(
-		execFileSync('plutil', ['-convert', 'json', '-o', '-', plistPath], {
-			encoding: 'utf8'
-		})
+		execFileSync('plutil', ['-convert', 'json', '-o', '-', plistPath], { encoding: 'utf8' })
 	) as Record<string, unknown>;
 	const read = (key: string) => (typeof parsed[key] === 'string' ? parsed[key] : '');
 	return {
@@ -100,7 +102,7 @@ export function inspectIosArtifact(
 	return {
 		host: descriptor.host,
 		ipaUrl: pinnedIosIpaUrl(descriptor.host.profileId, version, descriptor.release.tagName),
-		sha256: digest(ipa),
+		sha256: fileSha256(ipa),
 		sizeBytes: statSync(ipa).size,
 		pluginCatalogUrl: descriptor.pluginCatalogUrl,
 		minimumOsVersion: info.minimumOsVersion
@@ -136,7 +138,10 @@ export function collectIosRelease(directory: string): IosStableUpdate {
 		};
 		assertReleaseContent(metadata.release);
 		const ipa = resolve(directory, files[0].replace(/\.ipa\.json$/, '.ipa'));
-		if (digest(ipa) !== metadata.entry.sha256 || statSync(ipa).size !== metadata.entry.sizeBytes)
+		if (
+			fileSha256(ipa) !== metadata.entry.sha256 ||
+			statSync(ipa).size !== metadata.entry.sizeBytes
+		)
 			throw new Error('IPA integrity mismatch');
 		return metadata;
 	});
@@ -154,32 +159,15 @@ export function collectIosRelease(directory: string): IosStableUpdate {
 }
 
 export function stageIosRelease(history: string, site: string, release: IosStableUpdate): void {
-	validateIosRelease(release);
-	const directory = resolve(history, 'ios/releases');
-	mkdirSync(directory, { recursive: true });
-	const record = resolve(directory, `${release.release.tagName}.json`);
-	const json = JSON.stringify(release, null, '\t') + '\n';
-	if (existsSync(record) && readFileSync(record, 'utf8') !== json)
-		throw new Error('Immutable iOS release conflict');
-	writeFileSync(record, json);
-	const releases = readdirSync(directory).map((file) => {
-		return JSON.parse(readFileSync(resolve(directory, file), 'utf8')) as IosStableUpdate;
+	stagePlatformRelease({
+		history,
+		site,
+		platformDir: 'ios',
+		label: 'iOS',
+		release,
+		validate: validateIosRelease,
+		compareDesc: (a, b) => compareReleaseVersions(b.release.tagName, a.release.tagName)
 	});
-	releases.sort((a, b) => compareReleaseVersions(b.release.tagName, a.release.tagName));
-	validateIosRelease(releases[0]);
-	writeFileSync(
-		resolve(history, 'ios/stable.json'),
-		JSON.stringify(releases[0], null, '\t') + '\n'
-	);
-	cpSync(resolve(history, 'ios'), resolve(site, 'ios'), { recursive: true });
-}
-
-function github(repository: string) {
-	return (args: string[]) =>
-		execFileSync('gh', [...args, '--repo', repository], {
-			encoding: 'utf8',
-			stdio: ['ignore', 'pipe', 'pipe']
-		});
 }
 
 /**
@@ -194,14 +182,9 @@ export function reuseIosArtifact(
 	commit: string,
 	expectedBuildId: string
 ): boolean {
-	const gh = github(repository);
-	let release: { assets: { name: string }[] };
-	try {
-		release = JSON.parse(gh(['release', 'view', tag, '--json', 'assets']));
-	} catch (error) {
-		if (String((error as { stderr?: unknown }).stderr).includes('release not found')) return false;
-		throw error;
-	}
+	const gh = createGhClient(repository);
+	const release = viewGhRelease<{ assets: { name: string }[] }>(gh, tag, 'assets');
+	if (!release) return false;
 	const baseName = mobileArtifactBaseName(profileId, tag.slice(1));
 	const ipaName = `${baseName}.ipa`;
 	const metadataName = iosMetadataFileName(baseName);
@@ -225,7 +208,7 @@ export function reuseIosArtifact(
 		entry.host.profileId !== profileId ||
 		metadata.release.tagName !== tag ||
 		entry.ipaUrl !== pinnedIosIpaUrl(profileId, tag.slice(1), tag) ||
-		digest(ipa) !== entry.sha256 ||
+		fileSha256(ipa) !== entry.sha256 ||
 		statSync(ipa).size !== entry.sizeBytes
 	)
 		throw new Error('Existing iOS artifact identity mismatch');
@@ -240,23 +223,12 @@ export function reuseIosArtifact(
 export function publishIosRelease(directory: string, repository: string): IosStableUpdate {
 	const release = collectIosRelease(directory);
 	const tag = release.release.tagName;
-	const gh = github(repository);
-	let existing: { isDraft: boolean; assets: { name: string }[] } | undefined;
-	try {
-		existing = JSON.parse(gh(['release', 'view', tag, '--json', 'isDraft,assets']));
-	} catch (error) {
-		if (!String((error as { stderr?: unknown }).stderr).includes('release not found')) throw error;
-	}
+	const gh = createGhClient(repository);
+	let existing = viewGhRelease(gh, tag, 'isDraft,assets');
 	using temporary = mkdtempDisposableSync(resolve(tmpdir(), 'chronos-ios-release-'));
 	if (!existing) {
 		const notesPath = resolve(temporary.path, 'notes.md');
-		const releases = JSON.parse(
-			gh(['release', 'list', '--limit', '100', '--json', 'tagName,isDraft,isPrerelease'])
-		) as { tagName: string; isDraft: boolean; isPrerelease: boolean }[];
-		const previous = previousReleaseTag(
-			releases.filter((r) => !r.isDraft && !r.isPrerelease).map((r) => r.tagName),
-			tag
-		);
+		const previous = resolvePreviousPublishedTag(gh, tag);
 		writeFileSync(notesPath, renderGitHubReleaseNotes(release, repository, previous));
 		gh([
 			'release',
@@ -277,57 +249,42 @@ export function publishIosRelease(directory: string, repository: string): IosSta
 	if (ipaFiles.length !== MOBILE_PROFILES.length)
 		throw new Error('Expected one IPA for every profile');
 	const metadataFiles = ipaFiles.map((file) => iosMetadataFileName(file));
-	const recordPath = resolve(directory, 'ios-release.json');
-	writeFileSync(recordPath, JSON.stringify(release, null, '\t') + '\n');
+	writeFileSync(resolve(directory, 'ios-release.json'), JSON.stringify(release, null, '\t') + '\n');
 	const checksumEntries = [...ipaFiles, ...metadataFiles]
-		.map((file) => `${digest(resolve(directory, file))}  ${file}\n`)
+		.map((file) => `${fileSha256(resolve(directory, file))}  ${file}\n`)
 		.sort();
-	const checksumPath = resolve(directory, 'SHA256SUMS.ios');
-	writeFileSync(checksumPath, checksumEntries.join(''));
-	const uploadFiles = [...ipaFiles, ...metadataFiles, 'ios-release.json', 'SHA256SUMS.ios'];
-	for (const file of uploadFiles) {
-		if (existing.assets.some((asset) => asset.name === file)) {
-			gh(['release', 'download', tag, '--pattern', file, '--dir', temporary.path]);
-			if (digest(resolve(temporary.path, file)) !== digest(resolve(directory, file)))
-				throw new Error(`Published iOS artifact conflict: ${file}`);
-		} else {
-			gh(['release', 'upload', tag, resolve(directory, file)]);
-		}
-	}
-	const complete = JSON.parse(gh(['release', 'view', tag, '--json', 'isDraft,assets'])) as {
-		isDraft: boolean;
-		assets: { name: string }[];
-	};
-	if (uploadFiles.some((file) => !complete.assets.some((asset) => asset.name === file)))
-		throw new Error('iOS release upload incomplete');
-	if (complete.isDraft) gh(['release', 'edit', tag, '--draft=false', '--latest=false']);
+	writeFileSync(resolve(directory, 'SHA256SUMS.ios'), checksumEntries.join(''));
+	uploadReleaseAssets({
+		gh,
+		tag,
+		directory,
+		uploadFiles: [...ipaFiles, ...metadataFiles, 'ios-release.json', 'SHA256SUMS.ios'],
+		existing,
+		tempDir: temporary.path,
+		conflictPrefix: 'Published iOS artifact conflict',
+		incompleteMessage: 'iOS release upload incomplete'
+	});
 	return release;
 }
 
 /** Waits for Pages propagation, then verifies the published feed and IPA links. */
 export async function smokeIosFeed(baseUrl: string, expected: IosStableUpdate): Promise<void> {
 	const origin = baseUrl.replace(/\/$/, '');
-	for (let attempt = 0; ; attempt++) {
-		try {
-			const response = await fetch(`${origin}/ios/stable.json?t=${Date.now()}`, {
-				cache: 'no-store'
-			});
-			if (!response.ok) throw new Error(`iOS feed returned HTTP ${response.status}`);
-			const actual = (await response.json()) as IosStableUpdate;
-			validateIosRelease(actual);
-			if (JSON.stringify(actual) !== JSON.stringify(expected))
-				throw new Error('Published iOS feed differs from the release record');
-			for (const entry of Object.values(actual.profiles)) {
-				const ipa = await fetch(entry.ipaUrl, { method: 'HEAD', redirect: 'manual' });
-				if (![200, 302].includes(ipa.status))
-					throw new Error(`iOS package is unavailable: ${entry.ipaUrl}`);
-			}
-			return;
-		} catch (error) {
-			if (attempt >= 11) throw error;
-			await new Promise((done) => setTimeout(done, 5000));
+	await retrySmoke(async () => {
+		const response = await fetch(`${origin}/ios/stable.json?t=${Date.now()}`, {
+			cache: 'no-store'
+		});
+		if (!response.ok) throw new Error(`iOS feed returned HTTP ${response.status}`);
+		const actual = (await response.json()) as IosStableUpdate;
+		validateIosRelease(actual);
+		if (JSON.stringify(actual) !== JSON.stringify(expected))
+			throw new Error('Published iOS feed differs from the release record');
+		for (const entry of Object.values(actual.profiles)) {
+			const ipa = await fetch(entry.ipaUrl, { method: 'HEAD', redirect: 'manual' });
+			if (![200, 302].includes(ipa.status))
+				throw new Error(`iOS package is unavailable: ${entry.ipaUrl}`);
 		}
-	}
+	});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -357,8 +314,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	} else if (command === 'stage' && args.length === 3) {
 		stageIosRelease(args[0], args[1], JSON.parse(readFileSync(args[2], 'utf8')));
 	} else if (command === 'publish' && args.length === 3) {
-		const release = publishIosRelease(args[0], args[1]);
-		writeFileSync(args[2], JSON.stringify(release, null, '\t') + '\n');
+		writeFileSync(args[2], JSON.stringify(publishIosRelease(args[0], args[1]), null, '\t') + '\n');
 	} else if (command === 'smoke' && args.length === 2) {
 		await smokeIosFeed(args[0], JSON.parse(readFileSync(args[1], 'utf8')));
 	} else {

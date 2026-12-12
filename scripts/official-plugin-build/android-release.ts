@@ -1,11 +1,7 @@
-import { previousReleaseTag, renderGitHubReleaseNotes } from '../release-notes.ts';
+import { renderGitHubReleaseNotes } from '../release-notes.ts';
 import { assertReleaseContent } from '../../apps/web/src/lib/content/releases/release.ts';
 import { createHostIdentity } from '../../apps/web/scripts/build-config/host-identity.ts';
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import {
-	cpSync,
-	existsSync,
 	mkdirSync,
 	mkdtempDisposableSync,
 	readFileSync,
@@ -25,6 +21,15 @@ import {
 } from '../../packages/core/src/types/host-update.ts';
 import { isSha256Hex } from '../../packages/core/src/validation/hash.ts';
 import { MOBILE_PROFILES, mobileArtifactBaseName } from './mobile-profiles.ts';
+import {
+	createGhClient,
+	fileSha256,
+	resolvePreviousPublishedTag,
+	retrySmoke,
+	stagePlatformRelease,
+	uploadReleaseAssets,
+	viewGhRelease
+} from './mobile-release.ts';
 
 export const ANDROID_PROFILES = MOBILE_PROFILES;
 
@@ -32,7 +37,6 @@ export function androidArtifactBaseName(profileId: string, version: string): str
 	return mobileArtifactBaseName(profileId, version);
 }
 
-const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 export function inspectAndroidArtifact(
 	apk: string,
 	descriptor: WebHostUpdate,
@@ -43,21 +47,18 @@ export function inspectAndroidArtifact(
 		!ANDROID_PROFILES.includes(descriptor.host.profileId as (typeof ANDROID_PROFILES)[number])
 	)
 		throw new Error('Invalid Android host descriptor');
-	const profileId = descriptor.host.profileId;
-	const version = descriptor.host.version;
-	validateCertificate(certificate);
+	const { profileId, version } = descriptor.host;
+	if (!isSha256Hex(certificate)) throw new Error('Invalid signing certificate');
 	const baseName = androidArtifactBaseName(profileId, version);
 	return {
 		host: descriptor.host,
 		apkUrl: `https://github.com/UE-DND/Chronos/releases/download/v${version}/${baseName}.apk`,
-		sha256: digest(apk),
+		sha256: fileSha256(apk),
 		sizeBytes: readFileSync(apk).byteLength,
 		pluginCatalogUrl: descriptor.pluginCatalogUrl
 	};
 }
-function validateCertificate(value: string): void {
-	if (!isSha256Hex(value)) throw new Error('Invalid signing certificate');
-}
+
 export function validateAndroidRelease(release: AndroidStableUpdate): void {
 	if (
 		JSON.stringify(Object.keys(release.profiles).sort()) !==
@@ -77,6 +78,7 @@ export function validateAndroidRelease(release: AndroidStableUpdate): void {
 		commit = entry.host.sourceCommit;
 	}
 }
+
 export function collectAndroidRelease(directory: string): AndroidStableUpdate {
 	const artifacts = ANDROID_PROFILES.map((id) => {
 		const flavor = id.replace(/^chronos-/, '');
@@ -91,7 +93,7 @@ export function collectAndroidRelease(directory: string): AndroidStableUpdate {
 		};
 		const apk = resolve(directory, files[0].replace(/\.json$/, '.apk'));
 		if (
-			digest(apk) !== metadata.entry.sha256 ||
+			fileSha256(apk) !== metadata.entry.sha256 ||
 			readFileSync(apk).byteLength !== metadata.entry.sizeBytes
 		)
 			throw new Error('APK integrity mismatch');
@@ -117,30 +119,21 @@ export function collectAndroidRelease(directory: string): AndroidStableUpdate {
 	validateAndroidRelease(release);
 	return release;
 }
+
 export function stageAndroidRelease(
 	history: string,
 	site: string,
 	release: AndroidStableUpdate
 ): void {
-	validateAndroidRelease(release);
-	const directory = resolve(history, 'android/releases');
-	mkdirSync(directory, { recursive: true });
-	const record = resolve(directory, `${release.release.tagName}.json`);
-	const json = JSON.stringify(release, null, '\t') + '\n';
-	if (existsSync(record) && readFileSync(record, 'utf8') !== json)
-		throw new Error('Immutable Android release conflict');
-	writeFileSync(record, json);
-	const releases = readdirSync(directory).map((file) => {
-		return JSON.parse(readFileSync(resolve(directory, file), 'utf8')) as AndroidStableUpdate;
+	stagePlatformRelease({
+		history,
+		site,
+		platformDir: 'android',
+		label: 'Android',
+		release,
+		validate: validateAndroidRelease,
+		compareDesc: (a, b) => b.versionCode - a.versionCode
 	});
-	releases.sort((a, b) => b.versionCode - a.versionCode);
-	// Archived records retain their immutable APK names; only the ready feed is installable.
-	validateAndroidRelease(releases[0]);
-	writeFileSync(
-		resolve(history, 'android/stable.json'),
-		JSON.stringify(releases[0], null, '\t') + '\n'
-	);
-	cpSync(resolve(history, 'android'), resolve(site, 'android'), { recursive: true });
 }
 
 export async function smokeAndroidFeed(
@@ -170,27 +163,6 @@ export async function smokeAndroidFeed(
 	}
 }
 
-function matchesDownloadedArtifact(
-	metadata: {
-		certificate: string;
-		entry: { host: { sourceCommit: string; buildId: string; profileId: string }; sha256: string };
-	},
-	apkPath: string,
-	commit: string,
-	expectedBuildId: string,
-	profileId: string,
-	certificate: string
-): boolean {
-	const host = metadata.entry.host;
-	const sameHost =
-		host.sourceCommit === commit &&
-		host.buildId === expectedBuildId &&
-		host.profileId === profileId;
-	return (
-		sameHost && metadata.certificate === certificate && metadata.entry.sha256 === digest(apkPath)
-	);
-}
-
 export function reuseAndroidArtifact(
 	directory: string,
 	repository: string,
@@ -200,18 +172,9 @@ export function reuseAndroidArtifact(
 	certificate: string,
 	expectedBuildId: string
 ): boolean {
-	const gh = (args: string[]) =>
-		execFileSync('gh', [...args, '--repo', repository], {
-			encoding: 'utf8',
-			stdio: ['ignore', 'pipe', 'pipe']
-		});
-	let release: { assets: { name: string }[] };
-	try {
-		release = JSON.parse(gh(['release', 'view', tag, '--json', 'assets']));
-	} catch (error) {
-		if (String((error as { stderr?: unknown }).stderr).includes('release not found')) return false;
-		throw error;
-	}
+	const gh = createGhClient(repository);
+	const release = viewGhRelease<{ assets: { name: string }[] }>(gh, tag, 'assets');
+	if (!release) return false;
 	const baseName = androidArtifactBaseName(profileId, tag.slice(1));
 	const apkName = `${baseName}.apk`;
 	const metadataName = `${baseName}.json`;
@@ -225,16 +188,17 @@ export function reuseAndroidArtifact(
 	mkdirSync(directory, { recursive: true });
 	for (const file of [apkName, metadataName])
 		gh(['release', 'download', tag, '--pattern', file, '--dir', directory]);
-	const metadata = JSON.parse(readFileSync(resolve(directory, metadataName), 'utf8'));
+	const metadata = JSON.parse(readFileSync(resolve(directory, metadataName), 'utf8')) as {
+		certificate: string;
+		entry: { host: { sourceCommit: string; buildId: string; profileId: string }; sha256: string };
+	};
+	const host = metadata.entry.host;
 	if (
-		!matchesDownloadedArtifact(
-			metadata,
-			resolve(directory, apkName),
-			commit,
-			expectedBuildId,
-			profileId,
-			certificate
-		)
+		host.sourceCommit !== commit ||
+		host.buildId !== expectedBuildId ||
+		host.profileId !== profileId ||
+		metadata.certificate !== certificate ||
+		metadata.entry.sha256 !== fileSha256(resolve(directory, apkName))
 	)
 		throw new Error('Existing Android artifact identity mismatch');
 	return true;
@@ -249,27 +213,12 @@ export function publishAndroidRelease(
 	const release = collectAndroidRelease(directory);
 	assertReleaseContent(release.release);
 	const tag = release.release.tagName;
-	const gh = (args: string[]) =>
-		execFileSync('gh', [...args, '--repo', repository], {
-			encoding: 'utf8',
-			stdio: ['ignore', 'pipe', 'pipe']
-		});
-	let existing: { isDraft: boolean; assets: { name: string }[] } | undefined;
-	try {
-		existing = JSON.parse(gh(['release', 'view', tag, '--json', 'isDraft,assets']));
-	} catch (error) {
-		if (!String((error as { stderr?: unknown }).stderr).includes('release not found')) throw error;
-	}
+	const gh = createGhClient(repository);
+	const existing = viewGhRelease(gh, tag, 'isDraft,assets');
 	using temporary = mkdtempDisposableSync(resolve(tmpdir(), 'chronos-release-'));
 	const notesPath = resolve(temporary.path, 'notes.md');
 	if (!existing || existing.isDraft) {
-		const releases = JSON.parse(
-			gh(['release', 'list', '--limit', '100', '--json', 'tagName,isDraft,isPrerelease'])
-		) as { tagName: string; isDraft: boolean; isPrerelease: boolean }[];
-		const previous = previousReleaseTag(
-			releases.filter((r) => !r.isDraft && !r.isPrerelease).map((r) => r.tagName),
-			tag
-		);
+		const previous = resolvePreviousPublishedTag(gh, tag);
 		writeFileSync(notesPath, renderGitHubReleaseNotes(release, repository, previous, iosRelease));
 		if (!existing)
 			gh([
@@ -288,31 +237,24 @@ export function publishAndroidRelease(
 	const checksumEntries = artifactFiles
 		.slice()
 		.sort()
-		.map((file) => `${digest(resolve(directory, file))}  ${file}\n`);
+		.map((file) => `${fileSha256(resolve(directory, file))}  ${file}\n`);
 	writeFileSync(resolve(directory, 'SHA256SUMS'), checksumEntries.join(''));
-	const uploadFiles = [...artifactFiles, 'SHA256SUMS'];
-	for (const file of uploadFiles) {
-		if (existing?.assets.some((asset) => asset.name === file)) {
-			gh(['release', 'download', tag, '--pattern', file, '--dir', temporary.path]);
-			if (digest(resolve(temporary.path, file)) !== digest(resolve(directory, file)))
-				throw new Error(`Published artifact conflict: ${file}`);
-		} else {
-			if (existing && !existing.isDraft)
-				throw new Error('A published release cannot be repaired by replacing APK assets');
-			gh(['release', 'upload', tag, resolve(directory, file)]);
-		}
-	}
-	const complete = JSON.parse(gh(['release', 'view', tag, '--json', 'isDraft,assets']));
-	if (
-		uploadFiles.some(
-			(file) => !complete.assets.some((asset: { name: string }) => asset.name === file)
-		)
-	)
-		throw new Error('Release upload incomplete');
-	if (complete.isDraft)
-		gh(['release', 'edit', tag, '--notes-file', notesPath, '--draft=false', '--latest=false']);
+	uploadReleaseAssets({
+		gh,
+		tag,
+		directory,
+		uploadFiles: [...artifactFiles, 'SHA256SUMS'],
+		existing,
+		tempDir: temporary.path,
+		conflictPrefix: 'Published artifact conflict',
+		incompleteMessage: 'Release upload incomplete',
+		disallowUploadOnPublishedMessage:
+			'A published release cannot be repaired by replacing APK assets',
+		notesPathForPublish: notesPath
+	});
 	return release;
 }
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const [command, ...args] = process.argv.slice(2);
 	if (command === 'inspect' && args.length === 3) {
@@ -339,26 +281,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		const iosRelease = args[3]
 			? (JSON.parse(readFileSync(args[3], 'utf8')) as IosStableUpdate)
 			: undefined;
-		const release = publishAndroidRelease(args[0], args[1], iosRelease);
-		writeFileSync(args[2], JSON.stringify(release, null, '\t') + '\n');
-	} else if (command === 'stage' && args.length === 3)
+		writeFileSync(
+			args[2],
+			JSON.stringify(publishAndroidRelease(args[0], args[1], iosRelease), null, '\t') + '\n'
+		);
+	} else if (command === 'stage' && args.length === 3) {
 		stageAndroidRelease(args[0], args[1], JSON.parse(readFileSync(args[2], 'utf8')));
-	else if (command === 'smoke' && args.length === 3) {
-		for (let attempt = 0; ; attempt++) {
-			try {
-				await smokeAndroidFeed(
-					args[0],
-					JSON.parse(readFileSync(args[1], 'utf8')),
-					JSON.parse(readFileSync(args[2], 'utf8'))
-				);
-				break;
-			} catch (error) {
-				if (attempt >= 11) throw error;
-				await new Promise((resolve) => setTimeout(resolve, 5000));
-			}
-		}
-	} else
+	} else if (command === 'smoke' && args.length === 3) {
+		await retrySmoke(() =>
+			smokeAndroidFeed(
+				args[0],
+				JSON.parse(readFileSync(args[1], 'utf8')),
+				JSON.parse(readFileSync(args[2], 'utf8'))
+			)
+		);
+	} else {
 		throw new Error(
 			'Usage: android-release.ts inspect <apk> <host-version.json> <certificate> | reuse <artifacts> <repository> <tag> <profile> <commit> <certificate> | publish <artifacts> <repository> <record> | stage <history> <site> <record> | smoke <website-base> <android-record> <web-descriptor>'
 		);
+	}
 }
