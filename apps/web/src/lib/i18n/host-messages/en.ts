@@ -22,14 +22,8 @@ export const en = {
 	'plugins.preinstall.retry': 'Retry preinstallation',
 	'plugins.preinstall.label': 'Preinstalled',
 	'wallpaper.preview.title': 'Choose wallpaper',
-	'wallpaper.preview.description': 'Preview your timetable, choose, crop or delete a custom image',
-	'wallpaper.preview.emptyTimetable': 'No timetable yet. Import one to preview the wallpaper',
-	'wallpaper.preview.selectedFile': 'Selected: {name}',
 	'wallpaper.settings.saveFailed': 'Could not save settings. Please try again.',
 	'wallpaper.screen.title': 'Set timetable wallpaper',
-	'wallpaper.screen.field.wallpaper.title': 'Choose wallpaper image',
-	'wallpaper.screen.field.wallpaper.description':
-		'PNG, JPG, or WebP images with automatic theme color extraction',
 	'wallpaper.screen.preview.empty': 'Choose a wallpaper to preview how it looks here',
 	'wallpaper.screen.error.tooLarge': 'This image is too large to import',
 	'wallpaper.screen.error.importFailed': 'Failed to import wallpaper. Please try again',
@@ -46,7 +40,6 @@ export const en = {
 	'wallpaper.source.label': 'Wallpaper source',
 	'wallpaper.themes.installed': 'Installed themes',
 	'wallpaper.colors.title': 'Colors from wallpaper',
-	'wallpaper.colors.description': 'Use colors from the current wallpaper',
 	'wallpaper.mask.title': 'Wallpaper mask',
 	'wallpaper.mask.description': 'Enable to optimize text readability',
 	'wallpaper.theme.default': 'Profile default',
@@ -98,10 +91,6 @@ export const en = {
 	'display.section.layout': 'Timetable page style',
 	'display.periodHighlight.label': 'Highlight current period',
 	'display.section.capsule': 'Course capsule style',
-	'display.builtin.default': 'Default',
-	'display.colorScheme.builtinDesc': 'Use Chronos brand colors',
-	'display.colorScheme.dynamicReady': 'Extract colors from the current wallpaper',
-	'display.colorScheme.dynamicBlocked': 'Set a wallpaper first',
 	'display.theme.light': 'Light',
 	'display.theme.dark': 'Dark',
 	'display.theme.auto': 'Follow system',
@@ -119,7 +108,6 @@ export const en = {
 	// plugins
 	'plugins.tab.installed': 'Installed ({count})',
 	'plugins.tab.market': 'Marketplace',
-	'plugins.builtin.heading': 'Built-in Chronos plugins',
 	'plugins.builtin.count': '{count}',
 	'plugins.installing.heading': 'Installing',
 	'plugins.installed.heading': 'Installed plugins',
@@ -167,7 +155,6 @@ export const en = {
 	'plugins.config.save': 'Save settings',
 	'plugins.config.saved': 'Settings saved for “{name}”',
 	'plugins.config.saveUnavailable': 'Could not save configuration. Try again.',
-	'plugins.config.saveFailed': 'Failed to save settings: {message}',
 	'pluginScreen.failed': 'Plugin screen failed to load',
 	'pluginScreen.retry': 'Reload',
 	'plugins.config.loadFailed': 'Could not load configuration. Try again',
@@ -353,7 +340,6 @@ export const en = {
 	'course.detail.periods': 'Periods',
 	'course.detail.weeks': 'Teaching weeks',
 	'course.detail.noId': 'No course specified',
-	'course.detail.basicInfo': 'Details',
 	'course.detail.pluginActions': 'Plugin actions',
 	'course.detail.remark': 'Notes',
 	'course.detail.collapse': 'Collapse',
@@ -426,7 +412,6 @@ export const en = {
 	'mine.feedback.prepare.saveFailed': 'Could not save. Please try again.',
 
 	// onboarding
-	'onboarding.skip': 'Skip',
 	'onboarding.legal.title': 'Review our terms',
 	'onboarding.legal.subtitle':
 		'Before using Chronos, please review our terms of service and privacy policy.',
@@ -612,7 +597,6 @@ export const en = {
 	'about.update.ios.error.share_canceled':
 		'The package is verified. Tap again to share it with your signing tool.',
 	'about.update.ios.error.invalid_descriptor': 'The update descriptor does not match this app.',
-	'about.update.installing': 'Updating…',
 	'about.update.phase.downloading': 'Downloading update…',
 	'about.update.phase.installing': 'Installing update…',
 	'about.update.phase.restarting': 'Almost done…',
@@ -623,7 +607,6 @@ export const en = {
 	'about.update.more.heading': 'More',
 	'about.update.more.history': 'Release history',
 	'about.update.more.repo': 'Source repository',
-	'about.update.error.checkFailed': 'Update check failed',
 	'about.update.error.installFailed': 'Update install failed. Please try again.',
 	'about.update.error.downloadTimeout': 'Download timed out. Check your network and try again.',
 	'about.update.error.downloadFailed': 'Could not download the update package.',
@@ -639,7 +622,6 @@ export const en = {
 	'about.release.detail.changelog': "What's new",
 	'about.release.detail.noBody': 'No release notes for this version.',
 	'about.release.detail.notFound': 'Could not load release information for this version',
-	'about.release.local.notFound': 'No local release record found for {tag}',
 	'about.licenses.index.heading': 'Licenses',
 	'about.licenses.index.project': 'Project license',
 	'about.licenses.index.thirdParty': 'Third-party licenses',
@@ -667,8 +649,6 @@ Aside from GitHub Issues, this project has no other public feedback channels
 	// legal
 	'legal.zhOnlyNotice': 'Legal documents are currently available in Simplified Chinese only.',
 	'legal.loadFailed': 'Could not load document content',
-	'legal.terms.title': 'Terms of service',
-	'legal.privacy.title': 'Privacy policy',
 
 	// offline
 	'offline.snackbar.offline': 'You are offline',
@@ -676,8 +656,6 @@ Aside from GitHub Issues, this project has no other public feedback channels
 	'offline.fetch.error': 'You are offline and content could not be loaded. Retry when connected.',
 	'offline.fetch.title': 'You are offline',
 	'offline.fetch.description': 'Content could not be loaded. Retry when connected.',
-	'offline.import.blocked':
-		'Online import requires a network connection. Try a share link or HTML file instead.',
 
 	// route
 	'route.plugins': 'Plugin center',
@@ -710,8 +688,6 @@ Aside from GitHub Issues, this project has no other public feedback channels
 	'ui.fetch.failed.title': 'Failed to load',
 	'ui.fetch.failed.desc': 'Failed to load. Please try again later.',
 	'ui.fetch.retry': 'Retry',
-	'ui.password.show': 'Show password',
-	'ui.password.hide': 'Hide password',
 	'ui.stepper.decrease': 'Decrease {label}',
 	'ui.stepper.increase': 'Increase {label}',
 	'ui.date.placeholder': 'Select date',
@@ -728,10 +704,5 @@ Aside from GitHub Issues, this project has no other public feedback channels
 	'ui.nav.main': 'Main navigation',
 
 	// meta
-	'meta.intro': 'A progressive web app for course schedules',
-	'meta.boot.fallback.title': 'Could not load Chronos',
-	'meta.boot.fallback.detail.online': 'App resources failed to load. Refresh and try again.',
-	'meta.boot.fallback.detail.offline':
-		'You are offline and app resources could not be loaded. Open online once, or retry when connected.',
-	'meta.boot.fallback.retry': 'Retry'
+	'meta.intro': 'A progressive web app for course schedules'
 } as const;

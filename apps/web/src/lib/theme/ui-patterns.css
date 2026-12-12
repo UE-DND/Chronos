@@ -428,12 +428,6 @@ button.ui-date-field-input {
 		var(--leading-icon-color, var(--color-on-surface-variant))
 	);
 }
-.text-page-title {
-	margin: 0;
-	padding: 0 0.5rem;
-	color: var(--color-on-surface);
-}
-
 .ui-stack {
 	display: flex;
 	flex-direction: column;

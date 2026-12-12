@@ -20,14 +20,8 @@ export const zhCn = {
 	'plugins.preinstall.retry': '重试预安装',
 	'plugins.preinstall.label': '预安装',
 	'wallpaper.preview.title': '选择壁纸',
-	'wallpaper.preview.description': '查看课表效果，选择、裁剪或删除自定义图片',
-	'wallpaper.preview.emptyTimetable': '暂无课表，导入后可预览壁纸效果',
-	'wallpaper.preview.selectedFile': '已选择：{name}',
 	'wallpaper.settings.saveFailed': '设置保存失败，请重试',
 	'wallpaper.screen.title': '设置课表壁纸',
-	'wallpaper.screen.field.wallpaper.title': '选择壁纸图片',
-	'wallpaper.screen.field.wallpaper.description':
-		'支持 PNG、JPG、WebP 格式图片，自动提取并应用主题色彩',
 	'wallpaper.screen.preview.empty': '选择壁纸后，可在此预览应用效果',
 	'wallpaper.screen.error.tooLarge': '此图片过大，无法导入',
 	'wallpaper.screen.error.importFailed': '壁纸导入失败，请重试',
@@ -44,7 +38,6 @@ export const zhCn = {
 	'wallpaper.source.label': '壁纸来源',
 	'wallpaper.themes.installed': '已安装主题',
 	'wallpaper.colors.title': '从壁纸取色',
-	'wallpaper.colors.description': '使用当前壁纸生成配色',
 	'wallpaper.mask.title': '壁纸遮罩',
 	'wallpaper.mask.description': '开启以优化文字可读性',
 	'wallpaper.theme.default': '默认',
@@ -96,10 +89,6 @@ export const zhCn = {
 	'display.section.layout': '课表页样式',
 	'display.periodHighlight.label': '高亮当前节次',
 	'display.section.capsule': '课程胶囊样式',
-	'display.builtin.default': '默认',
-	'display.colorScheme.builtinDesc': '使用 Chronos 品牌配色',
-	'display.colorScheme.dynamicReady': '从当前壁纸提取配色',
-	'display.colorScheme.dynamicBlocked': '请先设置壁纸后再使用',
 	'display.theme.light': '浅色',
 	'display.theme.dark': '深色',
 	'display.theme.auto': '跟随系统',
@@ -116,7 +105,6 @@ export const zhCn = {
 	// plugins
 	'plugins.tab.installed': '已安装（{count}）',
 	'plugins.tab.market': '插件市场',
-	'plugins.builtin.heading': 'Chronos 内置插件',
 	'plugins.builtin.count': '{count} 个',
 	'plugins.installing.heading': '安装中',
 	'plugins.installed.heading': '已安装插件',
@@ -161,7 +149,6 @@ export const zhCn = {
 	'plugins.config.save': '保存设置',
 	'plugins.config.saved': '“{name}”的设置已保存',
 	'plugins.config.saveUnavailable': '配置保存失败，请重试',
-	'plugins.config.saveFailed': '保存设置失败：{message}',
 	'pluginScreen.failed': '插件界面加载失败',
 	'pluginScreen.retry': '重新加载',
 	'plugins.config.loadFailed': '配置加载失败，请重试',
@@ -339,7 +326,6 @@ export const zhCn = {
 	'course.detail.periods': '课程节次',
 	'course.detail.weeks': '教学周次',
 	'course.detail.noId': '未指定课程',
-	'course.detail.basicInfo': '基本信息',
 	'course.detail.pluginActions': '插件操作',
 	'course.detail.remark': '备注',
 	'course.detail.collapse': '收起',
@@ -412,7 +398,6 @@ export const zhCn = {
 	'mine.feedback.prepare.saveFailed': '保存失败，请重试',
 
 	// onboarding
-	'onboarding.skip': '跳过',
 	'onboarding.legal.title': '阅读相关条款',
 	'onboarding.legal.subtitle': '使用 Chronos 前，请了解我们的服务协议与隐私政策。',
 	'onboarding.legal.terms.desc': '了解服务范围、使用规范与免责声明',
@@ -573,7 +558,6 @@ export const zhCn = {
 	'about.update.ios.error.share_failed': '无法打开分享面板，安装包将重新下载',
 	'about.update.ios.error.share_canceled': '安装包已校验。请再次点击以分享到自签工具。',
 	'about.update.ios.error.invalid_descriptor': '更新信息与当前应用不一致',
-	'about.update.installing': '正在更新…',
 	'about.update.phase.downloading': '正在下载更新…',
 	'about.update.phase.installing': '正在安装更新…',
 	'about.update.phase.restarting': '即将完成…',
@@ -584,7 +568,6 @@ export const zhCn = {
 	'about.update.more.heading': '更多信息',
 	'about.update.more.history': '更新历史',
 	'about.update.more.repo': '源代码仓库',
-	'about.update.error.checkFailed': '检查更新失败',
 	'about.update.error.installFailed': '安装更新失败，请重试',
 	'about.update.error.downloadTimeout': '下载超时，请检查网络后重试',
 	'about.update.error.downloadFailed': '无法下载更新包',
@@ -600,7 +583,6 @@ export const zhCn = {
 	'about.release.detail.changelog': '更新内容',
 	'about.release.detail.noBody': '此版本暂无更新说明。',
 	'about.release.detail.notFound': '未能加载此版本的发布信息。',
-	'about.release.local.notFound': '未找到 {tag} 的本地发布记录',
 	'about.licenses.index.heading': '许可证',
 	'about.licenses.index.project': '本项目许可证',
 	'about.licenses.index.thirdParty': '第三方依赖许可证',
@@ -628,8 +610,6 @@ export const zhCn = {
 	// legal
 	'legal.zhOnlyNotice': '法律文档目前仅提供简体中文版本。',
 	'legal.loadFailed': '无法加载文档内容',
-	'legal.terms.title': '服务协议',
-	'legal.privacy.title': '隐私政策',
 
 	// offline
 	'offline.snackbar.offline': '当前处于离线状态',
@@ -637,7 +617,6 @@ export const zhCn = {
 	'offline.fetch.error': '当前处于离线状态，无法加载内容。连接网络后重试。',
 	'offline.fetch.title': '当前处于离线状态',
 	'offline.fetch.description': '无法加载内容。连接网络后重试。',
-	'offline.import.blocked': '在线导入需要网络连接。可改用“分享口令”或“HTML 文件”导入课表。',
 
 	// route
 	'route.plugins': '插件中心',
@@ -670,8 +649,6 @@ export const zhCn = {
 	'ui.fetch.failed.title': '加载失败',
 	'ui.fetch.failed.desc': '加载失败，请稍后重试。',
 	'ui.fetch.retry': '重试',
-	'ui.password.show': '显示密码',
-	'ui.password.hide': '隐藏密码',
 	'ui.stepper.decrease': '减少{label}',
 	'ui.stepper.increase': '增加{label}',
 	'ui.date.placeholder': '选择日期',
@@ -688,10 +665,5 @@ export const zhCn = {
 	'ui.nav.main': '主导航',
 
 	// meta
-	'meta.intro': '基于渐进式 Web 的课程表应用',
-	'meta.boot.fallback.title': '无法加载 Chronos',
-	'meta.boot.fallback.detail.online': '应用资源加载失败，请刷新重试。',
-	'meta.boot.fallback.detail.offline':
-		'当前处于离线状态，无法加载应用资源。请先在线打开一次，或连接网络后重试。',
-	'meta.boot.fallback.retry': '重试'
+	'meta.intro': '基于渐进式 Web 的课程表应用'
 } as const;
