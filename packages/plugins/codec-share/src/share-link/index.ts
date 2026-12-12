@@ -1,17 +1,14 @@
 export {
 	SHARE_LINK_VERSION,
 	SHARE_LINK_PREFIX,
-	SHARE_LINK_WARNING_LENGTH,
 	encodeSharePayload,
 	decodeSharePayload,
 	encodeShareLink,
 	formatShareClipboardText,
 	estimateShareLinkLength,
 	extractSharePayloadFromLocation,
-	extractSharePayloadFromText
-} from './chronos-share-link-codec';
-export type {
-	ShareLinkResult,
-	ShareClipboardLabels,
-	ShareDecodeLabels
+	extractSharePayloadFromText,
+	type ShareLinkResult,
+	type ShareClipboardLabels,
+	type ShareDecodeLabels
 } from './chronos-share-link-codec';

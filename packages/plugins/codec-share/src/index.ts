@@ -142,6 +142,5 @@ export {
 	estimateShareLinkLength,
 	extractSharePayloadFromLocation,
 	extractSharePayloadFromText,
-	formatShareClipboardText,
-	SHARE_LINK_WARNING_LENGTH
+	formatShareClipboardText
 } from './share-link';

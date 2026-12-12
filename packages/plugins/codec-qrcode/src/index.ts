@@ -18,7 +18,7 @@ import {
 	StringInterner,
 	weeksToBitmask
 } from '@chronos/codec-kit';
-import { generateQrMatrix } from './qr/qr-encode';
+import { generateQrMatrix } from './qr/qr-matrix-layout';
 import { generateQrPng } from './qr/qr-png';
 import { decodeQrFromBlob } from './qr/qr-decode';
 import QrCodeImportTab from './QrCodeImportTab.svelte';

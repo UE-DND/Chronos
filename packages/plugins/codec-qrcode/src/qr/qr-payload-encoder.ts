@@ -2,6 +2,8 @@
 import { ECC_SPECS_L, type VersionEccSpec } from './ecc-specs';
 import { rsComputeEcc } from './gf256';
 
+const textEncoder = new TextEncoder();
+
 function getVersionSpec(version: number): VersionEccSpec {
 	const spec = ECC_SPECS_L[version - 1];
 	if (!spec) throw new Error(`Unsupported QR version: ${version}`);
@@ -11,91 +13,59 @@ function getVersionSpec(version: number): VersionEccSpec {
 /** Pick the smallest version whose level-L data capacity fits the UTF-8 payload. */
 export function selectVersion(dataLen: number): number {
 	for (let v = 1; v <= 40; v++) {
-		const spec = getVersionSpec(v);
-		const totalDataBytes = spec.blocks.reduce((acc, b) => acc + b.count * b.dataCodewords, 0);
-		const overheadBytes = v <= 9 ? 2 : 3;
-		if (dataLen + overheadBytes <= totalDataBytes) {
-			return v;
-		}
+		const totalDataBytes = getVersionSpec(v).blocks.reduce(
+			(acc, b) => acc + b.count * b.dataCodewords,
+			0
+		);
+		if (dataLen + (v <= 9 ? 2 : 3) <= totalDataBytes) return v;
 	}
 	throw new Error(
 		`Data payload too large for QR Code (length: ${dataLen}, max capacity: 2953 bytes)`
 	);
 }
 
-/**
- * Byte-mode payload → interleaved codewords (data + Reed–Solomon ECC).
- * Fixed to level L; mask selection happens later in matrix layout.
- */
+/** Byte-mode payload → interleaved codewords (data + Reed–Solomon ECC, level L). */
 export function encodePayloadToCodewords(text: string, version: number): Uint8Array {
-	const utf8Bytes = new TextEncoder().encode(text);
+	const utf8Bytes = textEncoder.encode(text);
 	const spec = getVersionSpec(version);
 	const totalDataBytes = spec.blocks.reduce((acc, b) => acc + b.count * b.dataCodewords, 0);
-
-	const bits: number[] = [];
-	function pushBits(val: number, len: number) {
-		for (let i = len - 1; i >= 0; i--) {
-			bits.push((val >> i) & 1);
-		}
-	}
-
-	pushBits(0x04, 4);
-
-	const countBits = version <= 9 ? 8 : 16;
-	pushBits(utf8Bytes.length, countBits);
-
-	for (const byte of utf8Bytes) {
-		pushBits(byte, 8);
-	}
-
-	const totalDataBits = totalDataBytes * 8;
-	const termLen = Math.min(4, totalDataBits - bits.length);
-	pushBits(0, termLen);
-
-	while (bits.length % 8 !== 0) {
-		bits.push(0);
-	}
-
 	const dataCodewords = new Uint8Array(totalDataBytes);
-	for (let i = 0; i < bits.length / 8; i++) {
-		let byteVal = 0;
-		for (let b = 0; b < 8; b++) {
-			byteVal = (byteVal << 1) | bits[i * 8 + b];
-		}
-		dataCodewords[i] = byteVal;
-	}
 
-	let pad = 0xec;
-	for (let i = bits.length / 8; i < totalDataBytes; i++) {
-		dataCodewords[i] = pad;
-		pad = pad === 0xec ? 0x11 : 0xec;
+	// 4-bit mode (0x04) + 8- or 16-bit length + payload bytes, nibble-shifted by 4 bits.
+	const len = utf8Bytes.length;
+	let pos = 0;
+	let carry = 0x04;
+	const pushByte = (b: number) => {
+		dataCodewords[pos++] = (carry << 4) | (b >> 4);
+		carry = b & 0x0f;
+	};
+	if (version <= 9) {
+		pushByte(len);
+	} else {
+		pushByte(len >> 8);
+		pushByte(len & 0xff);
 	}
+	for (const b of utf8Bytes) pushByte(b);
+	if (pos < totalDataBytes) dataCodewords[pos++] = carry << 4;
+	for (let i = pos; i < totalDataBytes; i++) dataCodewords[i] = (i - pos) % 2 === 0 ? 0xec : 0x11;
 
 	const dataBlocks: Uint8Array[] = [];
 	const eccBlocks: Uint8Array[] = [];
 	let offset = 0;
-
 	for (const group of spec.blocks) {
 		for (let i = 0; i < group.count; i++) {
-			const blockData = dataCodewords.subarray(offset, offset + group.dataCodewords);
-			dataBlocks.push(blockData);
-			eccBlocks.push(rsComputeEcc(blockData, spec.eccPerBlock));
+			const block = dataCodewords.subarray(offset, offset + group.dataCodewords);
+			dataBlocks.push(block);
+			eccBlocks.push(rsComputeEcc(block, spec.eccPerBlock));
 			offset += group.dataCodewords;
 		}
 	}
 
 	const finalCodewords: number[] = [];
 	const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
-	for (let i = 0; i < maxDataLen; i++) {
-		for (const block of dataBlocks) {
-			if (i < block.length) finalCodewords.push(block[i]);
-		}
-	}
-	for (let i = 0; i < spec.eccPerBlock; i++) {
-		for (const block of eccBlocks) {
-			finalCodewords.push(block[i]);
-		}
-	}
-
+	for (let i = 0; i < maxDataLen; i++)
+		for (const block of dataBlocks) if (i < block.length) finalCodewords.push(block[i]);
+	for (let i = 0; i < spec.eccPerBlock; i++)
+		for (const block of eccBlocks) finalCodewords.push(block[i]);
 	return Uint8Array.from(finalCodewords);
 }
