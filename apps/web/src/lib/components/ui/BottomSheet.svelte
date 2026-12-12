@@ -2,7 +2,7 @@
 	import { BottomSheet as UiBottomSheet } from '@chronos/ui-kit';
 	import type { Snippet } from 'svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
-	import { getOverlayHistoryPort } from '#lib/navigation/overlay-history-port.ts';
+	import { getOverlayHistoryPort } from '#lib/navigation/nav-coordinator.ts';
 
 	const historyPort = getOverlayHistoryPort();
 	const instanceId = $props.id();

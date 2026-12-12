@@ -9,11 +9,28 @@ import {
 	pickPrimary,
 	resolveLocalizedText,
 	type ChronosEngine,
-	type ImportSlotErrorKind
+	type ImportSlotErrorKind,
+	type ImportTabSlotContribution
 } from '@chronos/core';
 import { getDefaultImportSlot } from '#lib/config/features.ts';
 import { getAppController } from '#lib/services/app-engine.ts';
-import { resolveDeepLinkImport } from '#lib/transfer/deep-link.ts';
+
+export interface DeepLinkImport {
+	tab: ImportTabSlotContribution;
+	inputs: Record<string, unknown>;
+}
+
+/** Finds the first import tab whose `deepLink` claims the given location. */
+export function resolveDeepLinkImport(
+	tabs: readonly ImportTabSlotContribution[],
+	location: Pick<Location, 'hash' | 'search'>
+): DeepLinkImport | null {
+	for (const tab of tabs) {
+		const inputs = tab.deepLink?.fromLocation(location) ?? null;
+		if (inputs) return { tab, inputs };
+	}
+	return null;
+}
 
 export interface TransferPreviewState {
 	preview: Timetable | null;
@@ -23,10 +40,6 @@ export interface TransferPreviewState {
 	importMode: ImportMode;
 	errorMessage: string | null;
 	error: unknown;
-}
-
-function resolveInitialSlotId(): string | undefined {
-	return getDefaultImportSlot();
 }
 
 function resolveConfirmDefaults(tabId: string): Record<string, unknown> {
@@ -50,7 +63,7 @@ export async function checkPrimaryExportWarning(engine: ChronosEngine): Promise<
 }
 
 export function createTransferState(engine?: ChronosEngine) {
-	let selectedSlotId = $state(resolveInitialSlotId());
+	let selectedSlotId = $state(getDefaultImportSlot());
 	let preview = $state.raw<Timetable | null>(null);
 	let previewSlotId = $state<string | null>(null);
 	let confirmInputs = $state<Record<string, unknown>>({});
@@ -279,17 +292,12 @@ export function resolveSlotTitle(slotId: string | null): string {
 	return slot ? resolveLocalizedText(slot.title) : slotId;
 }
 
+const SHARE_IMPORT_ERROR_KEYS: Partial<Record<ImportSlotErrorKind, HostMessageKey>> = {
+	'no-data': 'share.error.noData',
+	'invalid-data': 'share.error.invalidData',
+	network: 'share.error.network'
+};
+
 export function shareImportErrorSnackbarKey(kind: ImportSlotErrorKind): HostMessageKey {
-	switch (kind) {
-		case 'no-data':
-			return 'share.error.noData';
-		case 'invalid-data':
-			return 'share.error.invalidData';
-		case 'unsupported':
-			return 'share.error.parseFailed';
-		case 'network':
-			return 'share.error.network';
-		default:
-			return 'share.error.parseFailed';
-	}
+	return SHARE_IMPORT_ERROR_KEYS[kind] ?? 'share.error.parseFailed';
 }

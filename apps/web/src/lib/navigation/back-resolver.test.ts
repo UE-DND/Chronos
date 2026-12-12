@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { resolveBack, resolveTraversal } from './back-resolver';
+import { resolveBack, resolveTraversal } from './nav-coordinator';
 import type { NavigationSnapshot } from './nav-stack';
 describe('pure back plans', () => {
 	it('skips invalid overlays in both directions without changing its snapshot', () => {

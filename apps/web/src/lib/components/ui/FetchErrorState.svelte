@@ -3,7 +3,6 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import Card from '#lib/components/ui/Card.svelte';
 	import { InfoFill, WifiOffFill } from '#lib/icons/index.ts';
-	import { offlineCopy } from '#lib/platform/offline-copy.ts';
 
 	let {
 		offline = false,
@@ -18,10 +17,10 @@
 	} = $props();
 
 	const resolvedTitle = $derived(
-		title ?? (offline ? offlineCopy.fetchTitle : hostT('ui.fetch.failed.title'))
+		title ?? hostT(offline ? 'offline.fetch.title' : 'ui.fetch.failed.title')
 	);
 	const resolvedDescription = $derived(
-		description ?? (offline ? offlineCopy.fetchDescription : hostT('ui.fetch.failed.desc'))
+		description ?? hostT(offline ? 'offline.fetch.description' : 'ui.fetch.failed.desc')
 	);
 </script>
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { ImportTabSlotContribution } from '@chronos/core';
-import { resolveDeepLinkImport } from './deep-link';
+import { resolveDeepLinkImport } from './transfer-state.svelte';
 
 function makeTab(
 	id: string,

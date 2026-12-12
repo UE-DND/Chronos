@@ -13,7 +13,7 @@ import {
 	createDeployTargetAdapter
 } from './scripts/build-config/deploy-targets.ts';
 import { withPwa } from '@vite-pwa/sveltekit';
-import { chronosBundleAnalyzer } from './src/lib/profile-codegen/chronos-bundle-analyzer.ts';
+import { bundleAnalyzerPlugin } from 'vite/rolldown/experimental';
 import { materialSymbolsWeightPlugin } from './src/lib/icons/material-symbols-weight-plugin.ts';
 import {
 	createChronosAlias,
@@ -59,14 +59,14 @@ const storageNamespace = createStorageNamespace(basePath);
 
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), 'PUBLIC_');
-	const firebaseWebConfigured = Boolean(
-		env.PUBLIC_FIREBASE_API_KEY?.trim() &&
-		env.PUBLIC_FIREBASE_APP_ID?.trim() &&
-		env.PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() &&
-		env.PUBLIC_FIREBASE_MEASUREMENT_ID?.trim() &&
-		env.PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() &&
-		env.PUBLIC_FIREBASE_PROJECT_ID?.trim()
-	);
+	const firebaseWebConfigured = [
+		env.PUBLIC_FIREBASE_API_KEY,
+		env.PUBLIC_FIREBASE_APP_ID,
+		env.PUBLIC_FIREBASE_AUTH_DOMAIN,
+		env.PUBLIC_FIREBASE_MEASUREMENT_ID,
+		env.PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+		env.PUBLIC_FIREBASE_PROJECT_ID
+	].every((v) => Boolean(v?.trim()));
 	const firebaseAndroidConfigured =
 		mode === 'test' ||
 		existsSync(
@@ -156,7 +156,26 @@ export default defineConfig(({ mode }) => {
 			hostBuildContextPlugin(monorepoRoot),
 			nativeBuildGuard(targetDef.isMobile),
 			...(targetDef.target === 'cloudflare' ? [cloudflareBuildGuard()] : []),
-			chronosBundleAnalyzer(shouldAnalyze),
+			...(shouldAnalyze
+				? [
+						{
+							name: 'chronos-bundle-analyzer',
+							apply: 'build' as const,
+							configEnvironment(name: string) {
+								if (name !== 'client') return;
+								return {
+									build: {
+										rolldownOptions: {
+											plugins: [
+												bundleAnalyzerPlugin({ fileName: 'analyze-data.json', format: 'json' })
+											]
+										}
+									}
+								};
+							}
+						}
+					]
+				: []),
 			chronosLicensePlugin(webRoot),
 			materialSymbolsWeightPlugin(),
 			chronosProfilePlugin(webRoot),
@@ -212,32 +231,14 @@ export default defineConfig(({ mode }) => {
 								launch_handler: {
 									client_mode: 'auto'
 								},
-								icons: [
-									{
-										src: `${basePath}/pwa-192.png`,
-										sizes: '192x192',
+								icons: (['any', 'maskable'] as const).flatMap((purpose) =>
+									[192, 512].map((size) => ({
+										src: `${basePath}/pwa-${size}${purpose === 'maskable' ? '-maskable' : ''}.png`,
+										sizes: `${size}x${size}`,
 										type: 'image/png',
-										purpose: 'any'
-									},
-									{
-										src: `${basePath}/pwa-512.png`,
-										sizes: '512x512',
-										type: 'image/png',
-										purpose: 'any'
-									},
-									{
-										src: `${basePath}/pwa-192-maskable.png`,
-										sizes: '192x192',
-										type: 'image/png',
-										purpose: 'maskable'
-									},
-									{
-										src: `${basePath}/pwa-512-maskable.png`,
-										sizes: '512x512',
-										type: 'image/png',
-										purpose: 'maskable'
-									}
-								],
+										purpose
+									}))
+								),
 								screenshots: [
 									{
 										src: `${basePath}/pwa/screenshot-narrow.png`,

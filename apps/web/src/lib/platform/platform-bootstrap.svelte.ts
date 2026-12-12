@@ -18,7 +18,7 @@ import { getHostPlatform } from '#lib/platform/host-platform.ts';
 import { installScrollBoundaryFeedback } from '#lib/platform/scroll-boundary-feedback.ts';
 import { installIosPwaRailLayout } from '#lib/platform/ios-pwa-rail.ts';
 import { installWebViewportLayout } from '#lib/platform/web-viewport.ts';
-import { dispatchSystemBack } from '#lib/navigation/nav-coordinator.ts';
+import { dispatchSystemBack, navigateForward } from '#lib/navigation/nav-coordinator.ts';
 import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 import { createTodayWidgetSyncService, type TodayWidgetSyncService } from './today-widget-sync';
@@ -68,6 +68,11 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 			}
 		}
 
+		const recoverWebUpdate = () =>
+			void import('#lib/client/web-host-update.ts')
+				.then((module) => (session.alive ? module.recoverInterruptedWebUpdate() : undefined))
+				.catch(console.error);
+
 		const platform = getHostPlatform();
 		function failed(error: unknown) {
 			if (!session.alive) return;
@@ -104,7 +109,6 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 									if (!target) return;
 									deps.shellTab.setActiveTab(target.id);
 									if (target.hostPanel === 'timetable') deps.timetableScreen.jumpToCurrentWeek();
-									const { navigateForward } = await import('#lib/navigation/nav-coordinator.ts');
 									if (session.alive) await navigateForward('/', { replace: true });
 								})
 								.catch((error) =>
@@ -114,12 +118,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 						}
 						const path =
 							url.hostname === 's' || url.pathname.startsWith('/s') ? '/s' : url.pathname;
-						const target = `${path}${url.search}${url.hash}`;
-						void import('#lib/navigation/nav-coordinator.ts')
-							.then(({ navigateForward }) => {
-								if (session.alive) void navigateForward(target);
-							})
-							.catch(console.error);
+						void navigateForward(`${path}${url.search}${url.hash}`).catch(console.error);
 					},
 					onAppResume: () => {
 						if (!session.alive) return;
@@ -147,11 +146,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 					void getOfficialPluginService().retryPendingUpdates();
 				if (platform.isNative)
 					void platform.getUpdateAction?.().native?.getState().catch(console.error);
-				void import('#lib/client/web-host-update.ts')
-					.then((module) => {
-						if (session.alive) return module.recoverInterruptedWebUpdate();
-					})
-					.catch(console.error);
+				recoverWebUpdate();
 			};
 			const resume = () => {
 				if (document.visibilityState === 'visible') retry();
@@ -169,11 +164,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 					configureHostI18n({
 						onLocaleChanged: (handler) => engine.events.on('i18n:localeChanged', handler)
 					});
-					void import('#lib/client/web-host-update.ts')
-						.then((module) => {
-							if (session.alive) return module.recoverInterruptedWebUpdate();
-						})
-						.catch(console.error);
+					recoverWebUpdate();
 					own(() => deps.shell.destroy());
 					deps.shell.init();
 					own(() => deps.timetableScreen.destroy());
@@ -198,11 +189,9 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 							console.error('[bootstrap] Failed to restore calendar providers', error)
 						);
 					// Gate first so the async install init cannot auto-popup behind onboarding.
-					if (!platform.supportsPwaInstall) {
-						pwaInstallController.setInstallPromptGate(() => true);
-					} else {
-						pwaInstallController.setInstallPromptGate(() => onboardingController.state.open);
-					}
+					pwaInstallController.setInstallPromptGate(
+						platform.supportsPwaInstall ? () => onboardingController.state.open : () => true
+					);
 					own(() => {
 						pwaInstallController.cancelScheduledDialog();
 						pwaInstallController.dismiss({ track: false });

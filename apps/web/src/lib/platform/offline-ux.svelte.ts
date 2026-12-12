@@ -1,6 +1,6 @@
+import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 import { snackbar } from '#lib/components/ui/snackbar-state.svelte.ts';
 import type { ConnectivityReader } from '#lib/platform/connectivity.svelte.ts';
-import { offlineCopy } from '#lib/platform/offline-copy.ts';
 
 const ONLINE_SNACKBAR_DURATION = 2000;
 
@@ -12,22 +12,12 @@ export function applyOfflineUxTransition(
 	snackbarFn: SnackbarFn
 ): boolean {
 	if (previousOnline === undefined) {
-		if (!online) {
-			snackbarFn(offlineCopy.snackbarOffline);
-		}
+		if (!online) snackbarFn(hostT('offline.snackbar.offline'));
 		return online;
 	}
-
-	if (online === previousOnline) {
-		return previousOnline;
-	}
-
-	if (online) {
-		snackbarFn(offlineCopy.snackbarOnline, undefined, ONLINE_SNACKBAR_DURATION);
-	} else {
-		snackbarFn(offlineCopy.snackbarOffline);
-	}
-
+	if (online === previousOnline) return previousOnline;
+	if (online) snackbarFn(hostT('offline.snackbar.online'), undefined, ONLINE_SNACKBAR_DURATION);
+	else snackbarFn(hostT('offline.snackbar.offline'));
 	return online;
 }
 
@@ -36,7 +26,6 @@ export function attachOfflineUx(
 	snackbarFn: SnackbarFn = snackbar
 ): () => void {
 	let previousOnline: boolean | undefined;
-
 	return $effect.root(() => {
 		$effect(() => {
 			previousOnline = applyOfflineUxTransition(connectivity.isOnline, previousOnline, snackbarFn);

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-
-import { offlineCopy } from './offline-copy';
+import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 import { applyOfflineUxTransition } from './offline-ux.svelte';
 
 describe('applyOfflineUxTransition', () => {
@@ -11,40 +10,27 @@ describe('applyOfflineUxTransition', () => {
 	});
 
 	it('shows offline snackbar on first attach when already offline', () => {
-		const next = applyOfflineUxTransition(false, undefined, snackbarFn);
-
-		expect(next).toBe(false);
-		expect(snackbarFn).toHaveBeenCalledWith(offlineCopy.snackbarOffline);
+		expect(applyOfflineUxTransition(false, undefined, snackbarFn)).toBe(false);
+		expect(snackbarFn).toHaveBeenCalledWith(hostT('offline.snackbar.offline'));
 	});
 
 	it('does not show snackbar on first attach when online', () => {
-		const next = applyOfflineUxTransition(true, undefined, snackbarFn);
-
-		expect(next).toBe(true);
+		expect(applyOfflineUxTransition(true, undefined, snackbarFn)).toBe(true);
 		expect(snackbarFn).not.toHaveBeenCalled();
 	});
 
 	it('shows snackbar when going offline', () => {
-		snackbarFn.mockClear();
-		const next = applyOfflineUxTransition(false, true, snackbarFn);
-
-		expect(next).toBe(false);
-		expect(snackbarFn).toHaveBeenCalledWith(offlineCopy.snackbarOffline);
+		expect(applyOfflineUxTransition(false, true, snackbarFn)).toBe(false);
+		expect(snackbarFn).toHaveBeenCalledWith(hostT('offline.snackbar.offline'));
 	});
 
 	it('shows snackbar when going back online', () => {
-		snackbarFn.mockClear();
-		const next = applyOfflineUxTransition(true, false, snackbarFn);
-
-		expect(next).toBe(true);
-		expect(snackbarFn).toHaveBeenCalledWith(offlineCopy.snackbarOnline, undefined, 2000);
+		expect(applyOfflineUxTransition(true, false, snackbarFn)).toBe(true);
+		expect(snackbarFn).toHaveBeenCalledWith(hostT('offline.snackbar.online'), undefined, 2000);
 	});
 
 	it('does not show snackbar when staying online', () => {
-		snackbarFn.mockClear();
-		const next = applyOfflineUxTransition(true, true, snackbarFn);
-
-		expect(next).toBe(true);
+		expect(applyOfflineUxTransition(true, true, snackbarFn)).toBe(true);
 		expect(snackbarFn).not.toHaveBeenCalled();
 	});
 });

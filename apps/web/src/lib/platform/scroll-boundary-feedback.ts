@@ -18,8 +18,14 @@ type ActivePull = {
 };
 
 function findScrollSurface(target: EventTarget | null): HTMLElement | null {
-	if (!(target instanceof Element)) return null;
-	return target.closest<HTMLElement>(SCROLL_SURFACE_SELECTOR);
+	return target instanceof Element ? target.closest<HTMLElement>(SCROLL_SURFACE_SELECTOR) : null;
+}
+
+function detectScrollEdge(node: HTMLElement, pullDown: boolean): 'top' | 'bottom' | null {
+	const maxScrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
+	if (pullDown && node.scrollTop <= 0.5) return 'top';
+	if (!pullDown && node.scrollTop >= maxScrollTop - 0.5) return 'bottom';
+	return null;
 }
 
 /** Shows a brief edge glow without moving or intercepting the scroll surface. */
@@ -33,9 +39,16 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 	const axis = createHorizontalGesture();
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
+	const clearHideTimer = () => {
+		if (hideTimer !== undefined) {
+			clearTimeout(hideTimer);
+			hideTimer = undefined;
+		}
+	};
+
 	function hideIndicator() {
 		indicator.style.opacity = '0';
-		if (hideTimer !== undefined) clearTimeout(hideTimer);
+		clearHideTimer();
 		hideTimer = setTimeout(() => {
 			indicator.removeAttribute('data-edge');
 			hideTimer = undefined;
@@ -54,30 +67,15 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 		indicator.style.top = `${edge === 'top' ? rect.top : rect.bottom - INDICATOR_HEIGHT_PX}px`;
 		indicator.style.width = `${rect.width}px`;
 		indicator.style.opacity = String(Math.min(1, strength / MAX_PULL_PX) * MAX_OPACITY);
-		if (hideTimer !== undefined) {
-			clearTimeout(hideTimer);
-			hideTimer = undefined;
-		}
+		clearHideTimer();
 	}
 
 	function onTouchStart(event: TouchEvent) {
-		if (event.touches.length !== 1) {
-			hide();
-			return;
-		}
-
-		const touch = event.touches[0];
-		const node = findScrollSurface(event.target);
-		if (!node) {
-			hide();
-			return;
-		}
-
-		if (hideTimer !== undefined) {
-			clearTimeout(hideTimer);
-			hideTimer = undefined;
-		}
+		const node = event.touches.length === 1 ? findScrollSurface(event.target) : null;
+		if (!node) return hide();
+		clearHideTimer();
 		axis.reset();
+		const touch = event.touches[0];
 		activePull = {
 			node,
 			identifier: touch.identifier,
@@ -90,22 +88,11 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 
 	function onTouchMove(event: TouchEvent) {
 		if (!activePull) return;
-		if (event.defaultPrevented) {
-			hide();
-			return;
-		}
-		if (event.touches.length !== 1) {
-			hide();
-			return;
-		}
-
-		const touch = Array.from(event.touches).find(
-			(candidate) => candidate.identifier === activePull?.identifier
-		);
-		if (!touch) {
-			hide();
-			return;
-		}
+		const touch =
+			!event.defaultPrevented && event.touches.length === 1
+				? Array.from(event.touches).find((c) => c.identifier === activePull?.identifier)
+				: undefined;
+		if (!touch) return hide();
 
 		const deltaY = touch.clientY - activePull.lastY;
 		activePull.lastY = touch.clientY;
@@ -116,17 +103,12 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 		)
 			return;
 
-		const maxScrollTop = Math.max(0, activePull.node.scrollHeight - activePull.node.clientHeight);
-		const atTop = activePull.node.scrollTop <= 0.5;
-		const atBottom = activePull.node.scrollTop >= maxScrollTop - 0.5;
-		const edge = atTop && deltaY > 0 ? 'top' : atBottom && deltaY < 0 ? 'bottom' : null;
-
+		const edge = detectScrollEdge(activePull.node, deltaY > 0);
 		if (!edge) {
 			activePull.strength = 0;
 			hideIndicator();
 			return;
 		}
-
 		activePull.strength = Math.min(MAX_PULL_PX, activePull.strength + Math.abs(deltaY));
 		show(activePull.node, edge, activePull.strength);
 	}
@@ -146,15 +128,10 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 		const node = findScrollSurface(event.target);
 		if (!node || Math.abs(event.deltaY) < 1 || Math.abs(event.deltaX) >= Math.abs(event.deltaY))
 			return;
-
-		const maxScrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
-		const atTop = node.scrollTop <= 0.5;
-		const atBottom = node.scrollTop >= maxScrollTop - 0.5;
-		const edge = atTop && event.deltaY < 0 ? 'top' : atBottom && event.deltaY > 0 ? 'bottom' : null;
+		const edge = detectScrollEdge(node, event.deltaY < 0);
 		if (!edge) return;
-
 		show(node, edge, Math.min(MAX_PULL_PX, Math.abs(event.deltaY)));
-		if (hideTimer !== undefined) clearTimeout(hideTimer);
+		clearHideTimer();
 		hideTimer = setTimeout(hideIndicator, 220);
 	}
 
@@ -171,7 +148,7 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 		doc.removeEventListener('touchend', onTouchEnd, true);
 		doc.removeEventListener('touchcancel', hide, true);
 		doc.removeEventListener('wheel', onWheel, true);
-		if (hideTimer !== undefined) clearTimeout(hideTimer);
+		clearHideTimer();
 		indicator.remove();
 	};
 }

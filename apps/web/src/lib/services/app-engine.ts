@@ -2,7 +2,7 @@ import { StorageClearError } from '@chronos/core';
 import { ChronosEngine } from '@chronos/core';
 import { createWebChronosEnv, type WebProviderOptions } from '#lib/providers/index.ts';
 import { ReactiveChronosController } from '@chronos/ui-kit';
-import { getOverlayHistoryPort } from '#lib/navigation/overlay-history-port.ts';
+import { getOverlayHistoryPort } from '#lib/navigation/nav-coordinator.ts';
 import { resolveActiveProfile } from '#lib/boot/profile-registry.ts';
 import { registerHostShell } from '#lib/boot/core-shell.ts';
 import { getHostPlatform } from '#lib/platform/host-platform.ts';

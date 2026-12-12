@@ -1,4 +1,8 @@
-import { appLocalStorage, storageNamespace } from '#lib/storage/storage-namespace.ts';
+import {
+	appLocalStorage,
+	clearKeysWithPrefix,
+	storageNamespace
+} from '#lib/storage/storage-namespace.ts';
 import { resolve } from '$app/paths';
 import { staticPath } from '#lib/config/static-path.ts';
 import type {
@@ -208,11 +212,8 @@ export function createWebClassNotifications(): ClassNotificationAdapter {
 		async clearData() {
 			stop();
 			plan = [];
-			if (typeof localStorage === 'undefined') return;
-			for (let index = appLocalStorage().length - 1; index >= 0; index--) {
-				const key = appLocalStorage().key(index);
-				if (key?.startsWith(DELIVERY_PREFIX)) appLocalStorage().removeItem(key);
-			}
+			if (typeof localStorage !== 'undefined')
+				clearKeysWithPrefix(appLocalStorage(), DELIVERY_PREFIX);
 		},
 		dispose() {
 			stop();
