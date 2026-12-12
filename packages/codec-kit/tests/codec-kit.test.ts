@@ -13,10 +13,13 @@ import {
 	writeVarint,
 	MAX_TIMETABLE_WEEK,
 	weeksToBitmask,
+	DecompressionTooLargeError,
 	deflate,
 	deflateRaw,
 	inflate,
-	inflateRaw
+	inflateRaw,
+	readStringEntries,
+	writeStringEntries
 } from '@chronos/codec-kit';
 
 describe('crc32', () => {
@@ -60,6 +63,17 @@ describe('varint', () => {
 
 	it('rejects truncated input', () => {
 		expect(() => new VarintReader(new Uint8Array([0x80])).read()).toThrow(RangeError);
+	});
+
+	it('round-trips UTF-8 string entries and rejects truncated entries', () => {
+		const target: number[] = [];
+		writeStringEntries(['高等数学', 'A-101', ''], target);
+		const bytes = new Uint8Array(target);
+		expect(readStringEntries(bytes, 0, 3)).toEqual({
+			strings: ['高等数学', 'A-101', ''],
+			nextOffset: bytes.length
+		});
+		expect(() => readStringEntries(bytes.subarray(0, bytes.length - 2), 0, 3)).toThrow(RangeError);
 	});
 });
 
@@ -121,6 +135,12 @@ describe('deflateRaw / inflateRaw', () => {
 		const corrupted = compressed.slice();
 		corrupted[0]! ^= 0xff;
 		await expect(inflateRaw(corrupted)).rejects.toThrow();
+	});
+
+	it('enforces maxBytes limit on inflateRaw', async () => {
+		const compressed = await deflateRaw(new Uint8Array(1024).fill(0x41));
+		await expect(inflateRaw(compressed, 512)).rejects.toThrow(DecompressionTooLargeError);
+		expect((await inflateRaw(compressed, 1024)).byteLength).toBe(1024);
 	});
 });
 
