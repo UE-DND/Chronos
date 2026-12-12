@@ -55,14 +55,13 @@ function periodTime(periods: readonly PeriodTime[], index: number): PeriodTime |
 	return periods.find((period) => period.index === index);
 }
 
-function sortCourseHits(hits: CourseQueryHit[], locale: string): CourseQueryHit[] {
-	return hits.sort((left, right) => {
-		const startDiff = left.course.startPeriod - right.course.startPeriod;
-		if (startDiff !== 0) return startDiff;
-		const endDiff = left.course.endPeriod - right.course.endPeriod;
-		if (endDiff !== 0) return endDiff;
-		return left.course.name.localeCompare(right.course.name, locale);
-	});
+export function sortCourseHits(hits: CourseQueryHit[], locale: string): CourseQueryHit[] {
+	return hits.sort(
+		(left, right) =>
+			left.course.startPeriod - right.course.startPeriod ||
+			left.course.endPeriod - right.course.endPeriod ||
+			left.course.name.localeCompare(right.course.name, locale)
+	);
 }
 
 function projectCourse(

@@ -160,33 +160,61 @@ export function placeCapsules(input: PlaceCapsulesInput): PlacedItem[] {
 	const columnFraction = 100 / visibleDayCount;
 	const items: PlacedItem[] = [];
 
+	const makeCourseItem = (
+		displayModel: TimetableCourseDisplayModel,
+		columnLeft: number,
+		widthPercent: number,
+		overlapCount: number,
+		key: string
+	): PlacedCourseCapsule => {
+		const { course } = displayModel;
+		const showCampus = shouldShowLocationCampus(columnWidthPx, overlapCount);
+		const locationLines = locationDisplayLines(course.location, { includeCampus: showCampus });
+		const scale = resolveCapsuleTypeScale(columnWidthPx, overlapCount, compact, fontScale);
+		const paint =
+			paletteByName.get(normalizedCourseName(course.name)) ??
+			resolveCoursePaint(course, coursePalette);
+		return {
+			kind: 'course',
+			key,
+			course,
+			displayModel,
+			geometry: {
+				leftPercent: columnLeft,
+				widthPercent,
+				startPeriod: course.startPeriod,
+				endPeriod: course.endPeriod
+			},
+			colors: {
+				background: parseColor(paint.background),
+				text: parseColor(paint.foreground)
+			},
+			scale,
+			locationLines,
+			locationMetrics: resolveLocationBlockMetrics(
+				scale.detailPx,
+				showCampus,
+				locationLines.length,
+				fontScale
+			),
+			teacher: course.teacher.trim(),
+			badgeLabel: displayModel.isInDisplayedWeek ? null : BADGE_LABEL,
+			overlapCount,
+			corners: ALL_CORNERS_ROUNDED
+		};
+	};
+
 	for (const group of buildSlotGroups(courseDisplayModels)) {
 		const key = periodSlotKey(group.dayOfWeek, group.startPeriod, group.endPeriod);
 		const count = group.courses.length;
-		const columnIndex = visibleDayIndexMap.get(group.dayOfWeek) ?? 0;
-		const columnLeft = columnIndex * columnFraction;
+		const columnLeft = (visibleDayIndexMap.get(group.dayOfWeek) ?? 0) * columnFraction;
 
 		if (count === 1) {
-			const displayModel = group.courses[0];
-			items.push(
-				placeCourseCapsule({
-					displayModel,
-					columnLeft,
-					widthPercent: columnFraction,
-					columnWidthPx,
-					overlapCount: 1,
-					coursePalette,
-					paletteByName,
-					compact,
-					fontScale,
-					key: `${key}:${displayModel.course.id}`
-				})
-			);
+			const dm = group.courses[0];
+			items.push(makeCourseItem(dm, columnLeft, columnFraction, 1, `${key}:${dm.course.id}`));
 			continue;
 		}
-
 		if (!expandedSlotKeys.has(key)) {
-			const scale = resolveCapsuleTypeScale(columnWidthPx, 1, compact, fontScale);
 			items.push({
 				kind: 'overlap-placeholder',
 				key,
@@ -197,103 +225,37 @@ export function placeCapsules(input: PlaceCapsulesInput): PlacedItem[] {
 					endPeriod: group.endPeriod
 				},
 				count,
-				placeholderPx: scale.placeholderPx,
+				placeholderPx: resolveCapsuleTypeScale(columnWidthPx, 1, compact, fontScale).placeholderPx,
 				corners: ALL_CORNERS_ROUNDED
 			});
 			continue;
 		}
-
 		const perCourseWidth = columnFraction / count;
-		group.courses.forEach((displayModel, index) => {
+		group.courses.forEach((dm, index) => {
 			items.push(
-				placeCourseCapsule({
-					displayModel,
-					columnLeft: columnLeft + perCourseWidth * index,
-					widthPercent: perCourseWidth,
-					columnWidthPx,
-					overlapCount: count,
-					coursePalette,
-					paletteByName,
-					compact,
-					fontScale,
-					key: `${key}:${displayModel.course.id}`
-				})
+				makeCourseItem(
+					dm,
+					columnLeft + perCourseWidth * index,
+					perCourseWidth,
+					count,
+					`${key}:${dm.course.id}`
+				)
 			);
 		});
 	}
 
 	if (input.displayedPeriodCount !== undefined) {
 		for (let i = items.length - 1; i >= 0; i -= 1) {
-			const geometry = items[i].geometry;
-			geometry.startPeriod = Math.max(1, geometry.startPeriod);
-			geometry.endPeriod = Math.min(input.displayedPeriodCount, geometry.endPeriod);
-			if (geometry.startPeriod > geometry.endPeriod) items.splice(i, 1);
+			const g = items[i].geometry;
+			g.startPeriod = Math.max(1, g.startPeriod);
+			g.endPeriod = Math.min(input.displayedPeriodCount, g.endPeriod);
+			if (g.startPeriod > g.endPeriod) items.splice(i, 1);
 		}
 	}
 
-	if (capsuleCornerStyle === 'pill') {
-		applyCapsuleCornerRounding(items);
-	} else if (capsuleCornerStyle === 'sharp') {
-		applyCapsuleSquareCorners(items);
-	}
+	if (capsuleCornerStyle === 'pill') applyCapsuleCornerRounding(items);
+	else if (capsuleCornerStyle === 'sharp') applyCapsuleSquareCorners(items);
 	return items;
-}
-
-function placeCourseCapsule(options: {
-	displayModel: TimetableCourseDisplayModel;
-	columnLeft: number;
-	widthPercent: number;
-	columnWidthPx: number;
-	overlapCount: number;
-	coursePalette: readonly CoursePaletteEntry[];
-	paletteByName: Map<string, CoursePaletteEntry>;
-	compact: boolean;
-	fontScale: number;
-	key: string;
-}): PlacedCourseCapsule {
-	const {
-		displayModel,
-		columnLeft,
-		widthPercent,
-		columnWidthPx,
-		overlapCount,
-		coursePalette,
-		paletteByName,
-		compact,
-		fontScale,
-		key
-	} = options;
-	const course = displayModel.course;
-	const showCampus = shouldShowLocationCampus(columnWidthPx, overlapCount);
-	const locationLines = locationDisplayLines(course.location, { includeCampus: showCampus });
-	const scale = resolveCapsuleTypeScale(columnWidthPx, overlapCount, compact, fontScale);
-	const locationMetrics = resolveLocationBlockMetrics(
-		scale.detailPx,
-		showCampus,
-		locationLines.length,
-		fontScale
-	);
-
-	return {
-		kind: 'course',
-		key,
-		course,
-		displayModel,
-		geometry: {
-			leftPercent: columnLeft,
-			widthPercent,
-			startPeriod: course.startPeriod,
-			endPeriod: course.endPeriod
-		},
-		colors: courseColors(course, coursePalette, paletteByName),
-		scale,
-		locationLines,
-		locationMetrics,
-		teacher: course.teacher.trim(),
-		badgeLabel: displayModel.isInDisplayedWeek ? null : BADGE_LABEL,
-		overlapCount,
-		corners: ALL_CORNERS_ROUNDED
-	};
 }
 
 export const ALL_CORNERS_ROUNDED: CapsuleCorners = {
@@ -360,21 +322,16 @@ export function applyCapsuleCornerRounding<T extends CorneredItem>(items: T[]): 
 			} = other.geometry;
 			const otherRight = otherLeft + otherWidth;
 
-			if (otherRight < left - POSITION_EPSILON || otherLeft > right + POSITION_EPSILON) {
-				continue;
-			}
-
-			if (overlapsX(left, right, otherLeft, otherRight)) {
+			if (otherRight < left - POSITION_EPSILON || otherLeft > right + POSITION_EPSILON) continue;
+			if (Math.max(left, otherLeft) < Math.min(right, otherRight) - POSITION_EPSILON) {
 				if (otherEnd + 1 === startPeriod) topExposed = false;
 				if (otherStart === endPeriod + 1) bottomExposed = false;
 			}
-			if (rangesIntersect(startPeriod, endPeriod, otherStart, otherEnd)) {
-				if (isFlushRightOf(otherRight, left)) leftExposed = false;
-				if (isFlushRightOf(right, otherLeft)) rightExposed = false;
+			if (startPeriod <= otherEnd && otherStart <= endPeriod) {
+				if (Math.abs(otherRight - left) < POSITION_EPSILON) leftExposed = false;
+				if (Math.abs(right - otherLeft) < POSITION_EPSILON) rightExposed = false;
 			}
-			if (!topExposed && !bottomExposed && !leftExposed && !rightExposed) {
-				break;
-			}
+			if (!topExposed && !bottomExposed && !leftExposed && !rightExposed) break;
 		}
 
 		item.corners = {
@@ -384,23 +341,6 @@ export function applyCapsuleCornerRounding<T extends CorneredItem>(items: T[]): 
 			bottomRight: bottomExposed && rightExposed
 		};
 	}
-}
-
-function overlapsX(left: number, right: number, otherLeft: number, otherRight: number): boolean {
-	return Math.max(left, otherLeft) < Math.min(right, otherRight) - POSITION_EPSILON;
-}
-
-function rangesIntersect(
-	start: number,
-	end: number,
-	otherStart: number,
-	otherEnd: number
-): boolean {
-	return start <= otherEnd && otherStart <= end;
-}
-
-function isFlushRightOf(otherRight: number, left: number): boolean {
-	return Math.abs(otherRight - left) < POSITION_EPSILON;
 }
 
 export function shouldShowLocationCampus(columnWidthPx: number, overlapCount = 1): boolean {
@@ -518,24 +458,10 @@ export function locationDisplayLines(
 	return parts.filter((part) => part.length > 0);
 }
 
-function parseColor(hex: string): string {
+const parseColor = (hex: string): string => {
 	const normalized = hex.trim();
 	return /^#[0-9A-Fa-f]{6}$/.test(normalized) ? normalized : COURSE_PALETTE_ENTRIES[0].background;
-}
-
-function courseColors(
-	course: Course,
-	coursePalette: readonly CoursePaletteEntry[],
-	paletteByName: Map<string, CoursePaletteEntry>
-): { background: string; text: string } {
-	const paint =
-		paletteByName.get(normalizedCourseName(course.name)) ??
-		resolveCoursePaint(course, coursePalette);
-	return {
-		background: parseColor(paint.background),
-		text: parseColor(paint.foreground)
-	};
-}
+};
 
 function buildDaySlotGroups(dayCourses: TimetableCourseDisplayModel[]): CourseSlotGroup[] {
 	dayCourses.sort(
@@ -544,10 +470,16 @@ function buildDaySlotGroups(dayCourses: TimetableCourseDisplayModel[]): CourseSl
 			left.course.endPeriod - right.course.endPeriod ||
 			left.course.name.localeCompare(right.course.name)
 	);
-
 	const groups: CourseSlotGroup[] = [];
 	let current: TimetableCourseDisplayModel[] = [];
 	let currentEndPeriod = 0;
+	const flush = () =>
+		groups.push({
+			dayOfWeek: current[0].course.dayOfWeek,
+			startPeriod: current[0].course.startPeriod,
+			endPeriod: currentEndPeriod,
+			courses: current
+		});
 
 	for (const displayModel of dayCourses) {
 		const course = displayModel.course;
@@ -555,27 +487,13 @@ function buildDaySlotGroups(dayCourses: TimetableCourseDisplayModel[]): CourseSl
 			current.push(displayModel);
 			currentEndPeriod = Math.max(currentEndPeriod, course.endPeriod);
 		} else {
-			groups.push(toCourseSlotGroup(current, currentEndPeriod));
+			flush();
 			current = [displayModel];
 			currentEndPeriod = course.endPeriod;
 		}
 	}
-
-	groups.push(toCourseSlotGroup(current, currentEndPeriod));
+	flush();
 	return groups;
-}
-
-function toCourseSlotGroup(
-	courses: TimetableCourseDisplayModel[],
-	endPeriod: number
-): CourseSlotGroup {
-	const first = courses[0];
-	return {
-		dayOfWeek: first.course.dayOfWeek,
-		startPeriod: first.course.startPeriod,
-		endPeriod,
-		courses
-	};
 }
 
 function lerpAnchors(
@@ -586,18 +504,12 @@ function lerpAnchors(
 	const last = anchors[anchors.length - 1];
 	if (effectivePx <= first[0]) return first[1];
 	if (effectivePx >= last[0]) return last[1];
-
-	for (let index = 1; index < anchors.length; index += 1) {
-		const [x0, y0] = anchors[index - 1];
-		const [x1, y1] = anchors[index];
-		if (effectivePx <= x1) {
-			const t = (effectivePx - x0) / (x1 - x0);
-			return y0 + t * (y1 - y0);
-		}
+	for (let i = 1; i < anchors.length; i += 1) {
+		const [x0, y0] = anchors[i - 1];
+		const [x1, y1] = anchors[i];
+		if (effectivePx <= x1) return y0 + ((effectivePx - x0) / (x1 - x0)) * (y1 - y0);
 	}
 	return last[1];
 }
 
-function roundPx(value: number): number {
-	return Math.round(value * 10) / 10;
-}
+const roundPx = (value: number): number => Math.round(value * 10) / 10;

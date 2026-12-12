@@ -1,32 +1,16 @@
 import type { Course } from './course';
 import type { DeepReadonly } from '../types/readonly';
+import type { AcademicWeekRange } from './course-merge';
 
-export interface AcademicWeekBounds {
-	startWeek: number;
-	endWeek: number;
-}
+export type AcademicWeekBounds = AcademicWeekRange;
 
 function effectiveWeeks(course: DeepReadonly<Course>, bounds: AcademicWeekBounds): number[] {
-	if (course.weeks.length > 0) {
-		return course.weeks.filter((week) => week >= bounds.startWeek && week <= bounds.endWeek);
-	}
-	return Array.from(
-		{ length: Math.max(0, bounds.endWeek - bounds.startWeek + 1) },
-		(_, index) => bounds.startWeek + index
-	);
-}
-
-function periodsOverlap(left: DeepReadonly<Course>, right: DeepReadonly<Course>): boolean {
-	return left.startPeriod <= right.endPeriod && right.startPeriod <= left.endPeriod;
-}
-
-function weeksOverlap(
-	left: DeepReadonly<Course>,
-	right: DeepReadonly<Course>,
-	bounds: AcademicWeekBounds
-): boolean {
-	const rightWeeks = new Set(effectiveWeeks(right, bounds));
-	return effectiveWeeks(left, bounds).some((week) => rightWeeks.has(week));
+	return course.weeks.length > 0
+		? course.weeks.filter((w) => w >= bounds.startWeek && w <= bounds.endWeek)
+		: Array.from(
+				{ length: Math.max(0, bounds.endWeek - bounds.startWeek + 1) },
+				(_, i) => bounds.startWeek + i
+			);
 }
 
 export function findCourseScheduleConflicts(
@@ -34,11 +18,13 @@ export function findCourseScheduleConflicts(
 	courses: readonly DeepReadonly<Course>[],
 	bounds: AcademicWeekBounds
 ): DeepReadonly<Course>[] {
+	const candidateWeeks = new Set(effectiveWeeks(candidate, bounds));
 	return courses.filter(
-		(course) =>
-			course.id !== candidate.id &&
-			course.dayOfWeek === candidate.dayOfWeek &&
-			periodsOverlap(course, candidate) &&
-			weeksOverlap(course, candidate, bounds)
+		(c) =>
+			c.id !== candidate.id &&
+			c.dayOfWeek === candidate.dayOfWeek &&
+			c.startPeriod <= candidate.endPeriod &&
+			candidate.startPeriod <= c.endPeriod &&
+			effectiveWeeks(c, bounds).some((w) => candidateWeeks.has(w))
 	);
 }

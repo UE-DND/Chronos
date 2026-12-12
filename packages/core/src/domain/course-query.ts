@@ -1,47 +1,25 @@
 import type { Course } from './course';
 import type { CourseQueryFilter } from '../types/course-query';
 
-function normalizeForMatch(value: string): string {
-	return value.trim().toLowerCase();
-}
-
-function matchesDayOfWeek(course: Course, dayOfWeek: CourseQueryFilter['dayOfWeek']): boolean {
-	if (dayOfWeek === undefined) return true;
-	const days = Array.isArray(dayOfWeek) ? dayOfWeek : [dayOfWeek];
-	return days.includes(course.dayOfWeek);
-}
-
-function matchesWeek(course: Course, week: number | undefined): boolean {
-	if (week === undefined) return true;
-	if (course.weeks.length === 0) return true;
-	return course.weeks.includes(week);
-}
-
-function matchesLocation(course: Course, location: CourseQueryFilter['location']): boolean {
-	if (location === undefined) return true;
-	const courseLocation = normalizeForMatch(course.location);
-	if (typeof location === 'string') {
-		return courseLocation === normalizeForMatch(location);
-	}
-	if (location.exact !== undefined) {
-		return courseLocation === normalizeForMatch(location.exact);
-	}
-	if (location.contains !== undefined) {
-		return courseLocation.includes(normalizeForMatch(location.contains));
-	}
-	return true;
-}
-
-function matchesTextField(value: string, needle: string | undefined): boolean {
-	if (needle === undefined) return true;
-	return normalizeForMatch(value).includes(normalizeForMatch(needle));
-}
+const norm = (value: string): string => value.trim().toLowerCase();
 
 export function matchesCourseQuery(course: Course, filter: CourseQueryFilter = {}): boolean {
-	if (!matchesDayOfWeek(course, filter.dayOfWeek)) return false;
-	if (!matchesWeek(course, filter.week)) return false;
-	if (!matchesLocation(course, filter.location)) return false;
-	if (!matchesTextField(course.name, filter.nameContains)) return false;
-	if (!matchesTextField(course.teacher, filter.teacherContains)) return false;
+	const { dayOfWeek, week, location, nameContains, teacherContains } = filter;
+	if (dayOfWeek !== undefined) {
+		const days = Array.isArray(dayOfWeek) ? dayOfWeek : [dayOfWeek];
+		if (!days.includes(course.dayOfWeek)) return false;
+	}
+	if (week !== undefined && course.weeks.length > 0 && !course.weeks.includes(week)) return false;
+	if (location !== undefined) {
+		const loc = norm(course.location);
+		if (typeof location === 'string' && loc !== norm(location)) return false;
+		if (typeof location !== 'string') {
+			if (location.exact !== undefined && loc !== norm(location.exact)) return false;
+			if (location.contains !== undefined && !loc.includes(norm(location.contains))) return false;
+		}
+	}
+	if (nameContains !== undefined && !norm(course.name).includes(norm(nameContains))) return false;
+	if (teacherContains !== undefined && !norm(course.teacher).includes(norm(teacherContains)))
+		return false;
 	return true;
 }

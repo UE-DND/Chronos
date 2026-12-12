@@ -11,19 +11,16 @@ export interface NormalizedRect {
 
 export type AdaptiveTextTone = 'dark' | 'light' | 'dark-outline' | 'light-outline';
 
+const linearChannel = (c: number): number =>
+	c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const contrastRatio = (a: number, b: number): number =>
+	(Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
 const DARK_TEXT_LUMINANCE =
 	0.2126 * linearChannel(15 / 255) +
 	0.7152 * linearChannel(23 / 255) +
 	0.0722 * linearChannel(42 / 255);
 const MIN_TEXT_CONTRAST = 4.5;
-
-function linearChannel(channel: number): number {
-	return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-}
-
-function contrastRatio(first: number, second: number): number {
-	return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
 
 function pixelLuminance(
 	pixels: Uint8ClampedArray | Uint8Array,
@@ -31,10 +28,9 @@ function pixelLuminance(
 	base: number
 ): number {
 	const alpha = pixels[index + 3] / 255;
-	const red = linearChannel((pixels[index] * alpha + base * (1 - alpha)) / 255);
-	const green = linearChannel((pixels[index + 1] * alpha + base * (1 - alpha)) / 255);
-	const blue = linearChannel((pixels[index + 2] * alpha + base * (1 - alpha)) / 255);
-	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+	const ch = (offset: number) =>
+		linearChannel((pixels[index + offset] * alpha + base * (1 - alpha)) / 255);
+	return 0.2126 * ch(0) + 0.7152 * ch(1) + 0.0722 * ch(2);
 }
 
 /** Decode luminance once for a wallpaper that will be sampled on every scroll frame. */
@@ -54,11 +50,10 @@ export function createAdaptiveTextToneSelector(
 	}
 	const luminances = new Float64Array(imageWidth * imageHeight);
 	const base = isDark ? 0 : 255;
-	for (let index = 0; index < luminances.length; index += 1) {
-		luminances[index] = pixelLuminance(pixels, index * 4, base);
-	}
+	for (let i = 0; i < luminances.length; i += 1)
+		luminances[i] = pixelLuminance(pixels, i * 4, base);
 	return (rect, width, height) =>
-		selectAdaptiveTextToneFromPixels(
+		selectAdaptiveTextTone(
 			pixels,
 			imageWidth,
 			imageHeight,
@@ -78,46 +73,16 @@ export function selectAdaptiveTextTone(
 	viewportRect: NormalizedRect,
 	viewportWidth: number,
 	viewportHeight: number,
-	isDark = false
-): AdaptiveTextTone {
-	return selectAdaptiveTextToneFromPixels(
-		pixels,
-		imageWidth,
-		imageHeight,
-		viewportRect,
-		viewportWidth,
-		viewportHeight,
-		isDark
-	);
-}
-
-function hasSufficientPixelData(
-	pixels: Uint8ClampedArray | Uint8Array,
-	imageWidth: number,
-	imageHeight: number,
-	viewportWidth: number,
-	viewportHeight: number
-): boolean {
-	return (
-		imageWidth > 0 &&
-		imageHeight > 0 &&
-		viewportWidth > 0 &&
-		viewportHeight > 0 &&
-		pixels.length >= imageWidth * imageHeight * 4
-	);
-}
-
-function selectAdaptiveTextToneFromPixels(
-	pixels: Uint8ClampedArray | Uint8Array,
-	imageWidth: number,
-	imageHeight: number,
-	viewportRect: NormalizedRect,
-	viewportWidth: number,
-	viewportHeight: number,
-	isDark: boolean,
+	isDark = false,
 	luminances?: Float64Array
 ): AdaptiveTextTone {
-	if (!hasSufficientPixelData(pixels, imageWidth, imageHeight, viewportWidth, viewportHeight)) {
+	if (
+		imageWidth <= 0 ||
+		imageHeight <= 0 ||
+		viewportWidth <= 0 ||
+		viewportHeight <= 0 ||
+		pixels.length < imageWidth * imageHeight * 4
+	) {
 		return isDark ? 'light-outline' : 'dark-outline';
 	}
 
@@ -146,11 +111,11 @@ function selectAdaptiveTextToneFromPixels(
 
 	for (let y = startY; y < endY; y += 1) {
 		for (let x = startX; x < endX; x += 1) {
-			const pixelIndex = y * imageWidth + x;
-			const luminance = luminances?.[pixelIndex] ?? pixelLuminance(pixels, pixelIndex * 4, base);
-			darkContrast = Math.min(darkContrast, contrastRatio(DARK_TEXT_LUMINANCE, luminance));
-			lightContrast = Math.min(lightContrast, contrastRatio(1, luminance));
-			totalLuminance += luminance;
+			const idx = y * imageWidth + x;
+			const lum = luminances?.[idx] ?? pixelLuminance(pixels, idx * 4, base);
+			darkContrast = Math.min(darkContrast, contrastRatio(DARK_TEXT_LUMINANCE, lum));
+			lightContrast = Math.min(lightContrast, contrastRatio(1, lum));
+			totalLuminance += lum;
 			sampleCount += 1;
 		}
 	}
@@ -159,6 +124,18 @@ function selectAdaptiveTextToneFromPixels(
 	if (lightContrast >= MIN_TEXT_CONTRAST) return 'light';
 	return totalLuminance / sampleCount >= 0.2 ? 'dark-outline' : 'light-outline';
 }
+
+const mapCoverAxis = (
+	pos: number,
+	size: number,
+	viewportSize: number,
+	scaledSize: number
+): [number, number] => {
+	const offset = (scaledSize - viewportSize) / 2;
+	const start = Math.max(0, Math.min(1, (pos * viewportSize + offset) / scaledSize));
+	const end = Math.max(start, Math.min(1, ((pos + size) * viewportSize + offset) / scaledSize));
+	return [start, end - start];
+};
 
 /**
  * Maps a normalized rectangle from viewport coordinate space ([0, 1] relative to viewport dimensions)
@@ -175,33 +152,18 @@ export function mapViewportRectToCoverImageRect(
 	if (viewportWidth <= 0 || viewportHeight <= 0 || imageWidth <= 0 || imageHeight <= 0) {
 		return { ...viewportRect };
 	}
-
 	const scale = Math.max(viewportWidth / imageWidth, viewportHeight / imageHeight);
-	const scaledWidth = imageWidth * scale;
-	const scaledHeight = imageHeight * scale;
-
-	const offsetX = (scaledWidth - viewportWidth) / 2;
-	const offsetY = (scaledHeight - viewportHeight) / 2;
-
-	const vxStart = viewportRect.x * viewportWidth;
-	const vyStart = viewportRect.y * viewportHeight;
-	const vxEnd = (viewportRect.x + viewportRect.width) * viewportWidth;
-	const vyEnd = (viewportRect.y + viewportRect.height) * viewportHeight;
-
-	const sxStart = vxStart + offsetX;
-	const syStart = vyStart + offsetY;
-	const sxEnd = vxEnd + offsetX;
-	const syEnd = vyEnd + offsetY;
-
-	const nxStart = Math.max(0, Math.min(1, sxStart / scaledWidth));
-	const nyStart = Math.max(0, Math.min(1, syStart / scaledHeight));
-	const nxEnd = Math.max(nxStart, Math.min(1, sxEnd / scaledWidth));
-	const nyEnd = Math.max(nyStart, Math.min(1, syEnd / scaledHeight));
-
-	return {
-		x: nxStart,
-		y: nyStart,
-		width: nxEnd - nxStart,
-		height: nyEnd - nyStart
-	};
+	const [x, width] = mapCoverAxis(
+		viewportRect.x,
+		viewportRect.width,
+		viewportWidth,
+		imageWidth * scale
+	);
+	const [y, height] = mapCoverAxis(
+		viewportRect.y,
+		viewportRect.height,
+		viewportHeight,
+		imageHeight * scale
+	);
+	return { x, y, width, height };
 }

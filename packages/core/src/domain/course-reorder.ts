@@ -1,6 +1,10 @@
 import type { Course } from './course';
 import { cloneDomainValue } from './clone-domain-value';
-import { mergeOfferingsWithIdentity } from './course-merge';
+import {
+	mergeOfferingsWithIdentity,
+	resolveCourseWeeks,
+	type AcademicWeekRange
+} from './course-merge';
 import type { DeepReadonly } from '../types/readonly';
 
 export interface RearrangeCourseOptions {
@@ -9,24 +13,8 @@ export interface RearrangeCourseOptions {
 	targetDayOfWeek: number;
 	targetStartPeriod: number;
 	currentWeek?: number;
-	totalWeeks?: { startWeek: number; endWeek: number };
+	totalWeeks?: AcademicWeekRange;
 	displayedPeriodCount: number;
-}
-
-function resolveCourseWeeks(
-	course: DeepReadonly<Course>,
-	totalWeeks?: { startWeek: number; endWeek: number }
-): number[] {
-	if (course.weeks.length > 0) {
-		return [...course.weeks].sort((a, b) => a - b);
-	}
-	const start = totalWeeks?.startWeek ?? 1;
-	const end = totalWeeks?.endWeek ?? 20;
-	return Array.from({ length: Math.max(1, end - start + 1) }, (_, i) => start + i);
-}
-
-function generateNewCourseId(): string {
-	return `c_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 /**
@@ -51,96 +39,40 @@ export function rearrangeCourseSchedule(
 
 	const rawDragged = inputCourses[draggedIndex];
 	const span = Math.max(1, rawDragged.endPeriod - rawDragged.startPeriod + 1);
-
-	// Clamp start period to valid range [1 .. displayedPeriodCount - span + 1]
 	const clampedStart = Math.max(1, Math.min(targetStartPeriod, displayedPeriodCount - span + 1));
 	const clampedEnd = clampedStart + span - 1;
-
-	// If position hasn't changed, do nothing
-	if (rawDragged.dayOfWeek === targetDayOfWeek && rawDragged.startPeriod === clampedStart) {
+	if (rawDragged.dayOfWeek === targetDayOfWeek && rawDragged.startPeriod === clampedStart)
 		return null;
-	}
 
-	let draggedWeeks: number[] | null = null;
-	if (currentWeek != null) {
-		draggedWeeks = resolveCourseWeeks(rawDragged, totalWeeks);
-		if (!draggedWeeks.includes(currentWeek)) {
-			return null;
-		}
-	}
+	const draggedWeeks = currentWeek != null ? resolveCourseWeeks(rawDragged, totalWeeks) : null;
+	if (draggedWeeks && !draggedWeeks.includes(currentWeek!)) return null;
 
 	const currentCourses = inputCourses.map((course) => cloneDomainValue<Course>(course));
 	const dragged = currentCourses[draggedIndex];
-
-	function finish(candidates: Course[], movedId: string) {
-		const { courses, canonicalIds } = mergeOfferingsWithIdentity(candidates, totalWeeks);
-		const movedCourse = courses.find((course) => course.id === canonicalIds.get(movedId))!;
-		return { courses, movedCourse };
-	}
-
-	// If currentWeek is not specified, fall back to simple in-place mutation
-	if (currentWeek == null || !draggedWeeks) {
-		return finish(
-			currentCourses.map((course) => {
-				if (course.id === draggedCourseId) {
-					return {
-						...course,
-						dayOfWeek: targetDayOfWeek,
-						startPeriod: clampedStart,
-						endPeriod: clampedEnd
-					};
-				}
-				return course;
-			}),
-			dragged.id
-		);
-	}
-
-	// === Week-isolated rescheduling for currentWeek ===
-
-	// Moving dragged course to an open slot or overlapping slot in currentWeek
-	const result: Course[] = [];
-
-	if (draggedWeeks.length <= 1) {
-		// Only exists in currentWeek, move directly
-		for (const course of currentCourses) {
-			if (course.id === dragged.id) {
-				result.push({
-					...course,
-					dayOfWeek: targetDayOfWeek,
-					startPeriod: clampedStart,
-					endPeriod: clampedEnd,
-					weeks: [currentWeek]
-				});
-			} else {
-				result.push(course);
-			}
-		}
-		return finish(result, dragged.id);
-	}
-
-	// Multi-week: retain other weeks in original course
-	for (const course of currentCourses) {
-		if (course.id === dragged.id) {
-			result.push({
-				...course,
-				weeks: draggedWeeks.filter((w) => w !== currentWeek)
-			});
-		} else {
-			result.push(course);
-		}
-	}
-
-	// Add single-week entry for currentWeek at target slot
-	const movedId = generateNewCourseId();
-	result.push({
-		...dragged,
-		id: movedId,
+	const targetSlot = {
 		dayOfWeek: targetDayOfWeek,
 		startPeriod: clampedStart,
-		endPeriod: clampedEnd,
-		weeks: [currentWeek]
-	});
+		endPeriod: clampedEnd
+	};
 
-	return finish(result, movedId);
+	let movedId = dragged.id;
+	let candidates: Course[];
+	if (!draggedWeeks || draggedWeeks.length <= 1) {
+		const weekPatch = draggedWeeks ? { weeks: [currentWeek!] } : {};
+		candidates = currentCourses.map((c) =>
+			c.id === dragged.id ? { ...c, ...targetSlot, ...weekPatch } : c
+		);
+	} else {
+		movedId = `c_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+		candidates = [
+			...currentCourses.map((c) =>
+				c.id === dragged.id ? { ...c, weeks: draggedWeeks.filter((w) => w !== currentWeek) } : c
+			),
+			{ ...dragged, id: movedId, ...targetSlot, weeks: [currentWeek!] }
+		];
+	}
+
+	const { courses, canonicalIds } = mergeOfferingsWithIdentity(candidates, totalWeeks);
+	const movedCourse = courses.find((course) => course.id === canonicalIds.get(movedId))!;
+	return { courses, movedCourse };
 }
