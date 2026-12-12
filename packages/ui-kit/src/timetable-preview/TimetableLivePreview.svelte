@@ -17,6 +17,7 @@
 		coursePalette?: readonly CoursePaletteEntry[];
 		hasDynamicBackground?: boolean;
 		wallpaperUri?: string | null;
+		renderWallpaper?: boolean;
 		interactive?: boolean;
 		fit?: TimetableWallpaperFit;
 	}
@@ -27,6 +28,7 @@
 		coursePalette: propCoursePalette,
 		hasDynamicBackground = false,
 		wallpaperUri = null,
+		renderWallpaper = true,
 		interactive = false,
 		fit = 'cover'
 	}: Props = $props();
@@ -38,67 +40,68 @@
 
 	const timetable = $derived(ui.current.currentTimetable);
 	const today = $derived(ui.current.todayIso);
-	const academicWeek = $derived(
-		timetable ? calendarService.calculateAcademicWeek(today, timetable.academicConfig) : null
-	);
 	const displayedWeek = $derived(propDisplayedWeek ?? ui.current.activeWeek);
-	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? ui.current.activeWeek));
-	const periodHighlightEnabled = $derived(ui.current.userPreferences.currentPeriodHighlightEnabled);
-	const currentPeriodIndex = $derived(ui.current.currentPeriodIndex);
-	const layoutMode = $derived(ui.current.userPreferences.timetableLayoutMode);
-	const capsuleCornerStyle = $derived(ui.current.userPreferences.capsuleCornerStyle);
+	const isCurrentWeek = $derived(
+		displayedWeek ===
+			(timetable
+				? calendarService.calculateAcademicWeek(today, timetable.academicConfig)
+				: ui.current.activeWeek)
+	);
+	const prefs = $derived(ui.current.userPreferences);
 	const resolvedPalette = $derived(
-		propCoursePalette && propCoursePalette.length > 0 ? propCoursePalette : COURSE_PALETTE_ENTRIES
+		propCoursePalette?.length ? propCoursePalette : COURSE_PALETTE_ENTRIES
 	);
-	const paletteCourses = $derived(timetable?.courses ?? []);
-	const courseBadges = $derived(ui.current.courseBadges);
-
-	const holidays = $derived.by(() => {
+	const preview = $derived.by(() => {
 		void ui.current.calendarRevision;
-		return timetable ? controller.resolveHolidays(timetable) : [];
+		if (!timetable) return null;
+		return computeTimetableWeekLayout({
+			timetable,
+			holidays: controller.resolveHolidays(timetable),
+			displayedWeek,
+			todayIso: today,
+			academicCalendarService: calendarService,
+			coursePalette: resolvedPalette,
+			paletteCourses: timetable.courses,
+			layoutMode: prefs.timetableLayoutMode,
+			capsuleCornerStyle: prefs.capsuleCornerStyle
+		});
 	});
-
-	const preview = $derived(
-		timetable
-			? computeTimetableWeekLayout({
-					timetable,
-					holidays,
-					displayedWeek,
-					todayIso: today,
-					academicCalendarService: calendarService,
-					coursePalette: resolvedPalette,
-					paletteCourses,
-					layoutMode,
-					capsuleCornerStyle
-				})
-			: null
-	);
-	const gridModel = $derived(preview?.gridModel ?? null);
-	const courseDisplayModels = $derived(preview?.courseDisplayModels ?? []);
 </script>
 
-{#if timetable && gridModel}
-	<TimetableWallpaperLayer
-		wallpaperUri={hasDynamicBackground && wallpaperUri ? wallpaperUri : null}
-		{fit}
-	>
+{#snippet previewGrid()}
+	{#if timetable && preview}
 		<TimetablePreviewGrid
 			{displayedWeek}
-			{gridModel}
-			{courseDisplayModels}
+			gridModel={preview.gridModel}
+			courseDisplayModels={preview.courseDisplayModels}
 			coursePalette={resolvedPalette}
-			{paletteCourses}
-			hasDynamicBackground={hasDynamicBackground && Boolean(wallpaperUri)}
-			{layoutMode}
-			{capsuleCornerStyle}
+			paletteCourses={timetable.courses}
+			hasDynamicBackground={renderWallpaper
+				? hasDynamicBackground && Boolean(wallpaperUri)
+				: hasDynamicBackground}
+			layoutMode={prefs.timetableLayoutMode}
+			capsuleCornerStyle={prefs.capsuleCornerStyle}
 			{interactive}
 			{isCurrentWeek}
-			{currentPeriodIndex}
-			{periodHighlightEnabled}
-			{courseBadges}
+			currentPeriodIndex={ui.current.currentPeriodIndex}
+			periodHighlightEnabled={prefs.currentPeriodHighlightEnabled}
+			courseBadges={ui.current.courseBadges}
 			{hostTranslate}
 		/>
-	</TimetableWallpaperLayer>
+	{/if}
+{/snippet}
+
+{#if timetable && preview}
+	{#if renderWallpaper}
+		<TimetableWallpaperLayer
+			wallpaperUri={hasDynamicBackground && wallpaperUri ? wallpaperUri : null}
+			{fit}
+		>
+			{@render previewGrid()}
+		</TimetableWallpaperLayer>
+	{:else}
+		{@render previewGrid()}
+	{/if}
 {:else}
 	<div class="flex min-h-[12rem] items-center justify-center p-8">
 		<p class="text-body-medium text-center text-on-surface-variant">

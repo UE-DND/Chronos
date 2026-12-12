@@ -7,6 +7,25 @@
 		subscribeMiddleTruncateFontChanges
 	} from '../utils/middle-truncate-result-cache';
 
+	const STYLE_KEYS = [
+		'fontFamily',
+		'fontSize',
+		'fontWeight',
+		'fontStyle',
+		'fontStretch',
+		'lineHeight',
+		'fontVariationSettings',
+		'fontFeatureSettings',
+		'letterSpacing',
+		'wordSpacing',
+		'fontKerning',
+		'textIndent',
+		'wordBreak',
+		'whiteSpace',
+		'textTransform',
+		'writingMode'
+	] as const;
+
 	interface Props {
 		text: string;
 		class?: string;
@@ -14,7 +33,6 @@
 	}
 
 	let { text, class: className = '', style }: Props = $props();
-
 	let node = $state<HTMLElement | null>(null);
 	let boxWidth = 0;
 	let boxHeight = 0;
@@ -33,83 +51,49 @@
 		boxWidth = width;
 		boxHeight = height;
 		const content = text;
-		const inputKey = JSON.stringify([
-			content,
-			style,
-			className,
-			width,
-			height,
-			window.devicePixelRatio
-		]);
+		const base = [content, style, className, width, height, window.devicePixelRatio];
+		const inputKey = JSON.stringify(base);
 		if (inputKey === lastInputKey) return;
 		lastInputKey = inputKey;
-		const computed = getComputedStyle(el);
-		const key = JSON.stringify([
-			content,
-			style,
-			className,
-			width,
-			height,
-			computed.fontFamily,
-			computed.fontSize,
-			computed.fontWeight,
-			computed.fontStyle,
-			computed.fontStretch,
-			computed.lineHeight,
-			computed.fontVariationSettings,
-			computed.fontFeatureSettings,
-			computed.letterSpacing,
-			computed.wordSpacing,
-			computed.fontKerning,
-			computed.textIndent,
-			computed.wordBreak,
-			computed.whiteSpace,
-			computed.textTransform,
-			computed.writingMode,
-			window.devicePixelRatio
-		]);
 		if (width <= 0 || height <= 0) {
 			el.textContent = content;
 			el.removeAttribute('title');
 			return;
 		}
-
-		const fits = (candidate: string) => {
-			el.textContent = candidate;
-			return el.scrollHeight <= el.clientHeight + 0.5;
-		};
+		const computed = getComputedStyle(el);
+		const key = JSON.stringify([...base, ...STYLE_KEYS.map((k) => computed[k])]);
 		const cached = getMiddleTruncateResult(key);
-		const display = cached ?? truncateMiddleByFit(content, fits);
+		const display =
+			cached ??
+			truncateMiddleByFit(content, (candidate) => {
+				el.textContent = candidate;
+				return el.scrollHeight <= el.clientHeight + 0.5;
+			});
 		if (cached === undefined) setMiddleTruncateResult(key, display);
 		if (el.textContent !== display) el.textContent = display;
-		if (display !== content) {
-			el.title = content;
-		} else {
-			el.removeAttribute('title');
-		}
+		if (display !== content) el.title = content;
+		else el.removeAttribute('title');
 	}
 
 	const truncateAttach: Attachment<HTMLElement> = (el) => {
 		node = el;
 		lastInputKey = '';
 		let rafId = 0;
+		const applyFrom = (entry?: ResizeObserverEntry) => {
+			const { width, height } = boxSize(el, entry);
+			apply(el, width, height);
+		};
 		const observer = new ResizeObserver((entries) => {
 			cancelAnimationFrame(rafId);
-			rafId = requestAnimationFrame(() => {
-				const size = boxSize(el, entries[0]);
-				apply(el, size.width, size.height);
-			});
+			rafId = requestAnimationFrame(() => applyFrom(entries[0]));
 		});
 		const unsubscribeFonts = subscribeMiddleTruncateFontChanges(() => {
 			lastInputKey = '';
-			const size = boxSize(el);
-			apply(el, size.width, size.height);
+			applyFrom();
 		});
 		observer.observe(el);
-		const size = boxSize(el);
-		if (size.width > 0 && size.height > 0) {
-			apply(el, size.width, size.height);
-		}
+		const initial = boxSize(el);
+		if (initial.width > 0 && initial.height > 0) apply(el, initial.width, initial.height);
 		return () => {
 			cancelAnimationFrame(rafId);
 			observer.disconnect();
@@ -126,12 +110,9 @@
 		void style;
 		void className;
 		if (!node) return;
-		if (boxWidth > 0 && boxHeight > 0) {
-			apply(node, boxWidth, boxHeight);
-			return;
-		}
-		const size = boxSize(node);
-		apply(node, size.width, size.height);
+		const { width, height } =
+			boxWidth > 0 && boxHeight > 0 ? { width: boxWidth, height: boxHeight } : boxSize(node);
+		apply(node, width, height);
 	});
 </script>
 

@@ -1,6 +1,23 @@
 import type { ChronosUiView } from './chronos-ui-controller';
 import type { ChronosContext, ReadonlyTimetable } from '@chronos/core';
 
+const FORWARDED_VIEW_KEYS = [
+	'currentTimetable',
+	'timetables',
+	'activeWeek',
+	'currentPeriodIndex',
+	'activeThemeId',
+	'activeIconThemeId',
+	'userPreferences',
+	'locale',
+	'todayIso',
+	'clockFrozen',
+	'slotVersion',
+	'courseBadges',
+	'coursePaletteRevision',
+	'calendarRevision'
+] as const;
+
 /** Construct the object crossing the plugin boundary explicitly; never expose the host controller. */
 export function createChronosUiView(
 	source: ChronosUiView,
@@ -33,76 +50,32 @@ export function createChronosUiView(
 				if (context?.signal.aborted) throw new Error('Plugin instance stopped');
 				const handle = history.openOverlay(id, dismiss);
 				let released = false;
+				const once = (fn: () => void) => () => {
+					if (released) return;
+					released = true;
+					fn();
+				};
 				const publicHandle = Object.freeze({
-					close() {
-						if (!released) {
-							released = true;
-							handle.close();
-						}
-					},
-					dispose() {
-						if (!released) {
-							released = true;
-							handle.dispose();
-						}
-					}
+					close: once(() => handle.close()),
+					dispose: once(() => handle.dispose())
 				});
 				context?.addDisposable(publicHandle);
 				return publicHandle;
 			}
 		});
-	return Object.freeze({
-		get snapshot() {
-			return snapshot;
-		},
+
+	const view: Record<string, unknown> = {
 		overlayHistoryPort,
-		get currentTimetable() {
-			return source.currentTimetable;
-		},
-		get timetables() {
-			return source.timetables;
-		},
-		get activeWeek() {
-			return source.activeWeek;
-		},
-		get currentPeriodIndex() {
-			return source.currentPeriodIndex;
-		},
-		get activeThemeId() {
-			return source.activeThemeId;
-		},
-		get activeIconThemeId() {
-			return source.activeIconThemeId;
-		},
-		get userPreferences() {
-			return source.userPreferences;
-		},
-		get locale() {
-			return source.locale;
-		},
-		get now() {
-			return new Date(source.now);
-		},
-		get todayIso() {
-			return source.todayIso;
-		},
-		get clockFrozen() {
-			return source.clockFrozen;
-		},
-		get slotVersion() {
-			return source.slotVersion;
-		},
-		get courseBadges() {
-			return source.courseBadges;
-		},
-		get coursePaletteRevision() {
-			return source.coursePaletteRevision;
-		},
-		get calendarRevision() {
-			return source.calendarRevision;
-		},
 		resolveHolidays: (timetable: ReadonlyTimetable) => source.resolveHolidays(timetable),
 		translatePlugin: (pluginId: string, key: string, params?: Record<string, unknown>) =>
 			source.translatePlugin(pluginId, key, params)
+	};
+	Object.defineProperties(view, {
+		snapshot: { enumerable: true, get: () => snapshot },
+		now: { enumerable: true, get: () => new Date(source.now) },
+		...Object.fromEntries(
+			FORWARDED_VIEW_KEYS.map((key) => [key, { enumerable: true, get: () => source[key] }])
+		)
 	});
+	return Object.freeze(view) as unknown as ChronosUiView;
 }

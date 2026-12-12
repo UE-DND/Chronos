@@ -61,6 +61,7 @@ export {
 	type DateFieldLabels
 } from './form/date-field-utils';
 export { default as PluginScreenContainer } from './plugin-screen/PluginScreenContainer.svelte';
+export { default as PluginScreenShell } from './plugin-screen/PluginScreenShell.svelte';
 export { default as MountableSlotOutlet } from './plugin-screen/MountableSlotOutlet.svelte';
 export { resolvePluginScreenSlot } from './plugin-screen/resolve-plugin-screen-slot';
 export {
@@ -99,6 +100,7 @@ export {
 	type TimetableWallpaperFit
 } from './timetable-preview/timetable-wallpaper-layer';
 export { default as TimetablePreviewGrid } from './timetable-preview/TimetablePreviewGrid.svelte';
+export { default as CourseCapsuleContent } from './timetable-preview/CourseCapsuleContent.svelte';
 export { default as TimetableLivePreview } from './timetable-preview/TimetableLivePreview.svelte';
 export { default as ImportCourseList } from './import-preview/ImportCourseList.svelte';
 export { PREVIEW_PAINT_READY_CONTEXT } from './timetable-preview/preview-paint-ready';

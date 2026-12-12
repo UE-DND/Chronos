@@ -1,6 +1,5 @@
 const HIDE_DELAY_MS = 900;
 const MIN_THUMB_PX = 24;
-
 const HOST_LAYOUT_CLASSES = new Set([
 	'flex-1',
 	'min-h-0',
@@ -11,26 +10,15 @@ const HOST_LAYOUT_CLASSES = new Set([
 	'shrink-0'
 ]);
 
-function shouldMigrateLayoutClass(className: string): boolean {
-	if (HOST_LAYOUT_CLASSES.has(className)) return true;
-	return className.startsWith('max-w-');
-}
-
 export function splitScrollLayoutClasses(classNames: Iterable<string>): {
 	hostClasses: string[];
 	scrollClasses: string[];
 } {
 	const hostClasses: string[] = [];
 	const scrollClasses: string[] = [];
-
-	for (const className of classNames) {
-		if (shouldMigrateLayoutClass(className)) {
-			hostClasses.push(className);
-		} else {
-			scrollClasses.push(className);
-		}
+	for (const c of classNames) {
+		(HOST_LAYOUT_CLASSES.has(c) || c.startsWith('max-w-') ? hostClasses : scrollClasses).push(c);
 	}
-
 	return { hostClasses, scrollClasses };
 }
 
@@ -46,39 +34,19 @@ export function computeScrollThumbMetrics(
 	clientHeight: number,
 	minThumbPx = MIN_THUMB_PX
 ): ScrollThumbMetrics {
-	if (scrollHeight <= clientHeight + 1) {
-		return { visible: false, height: 0, offset: 0 };
-	}
-
-	const thumbHeight = Math.max((clientHeight / scrollHeight) * clientHeight, minThumbPx);
-	const maxOffset = clientHeight - thumbHeight;
-	const scrollable = scrollHeight - clientHeight;
-	const offset = (scrollTop / scrollable) * maxOffset;
-
-	return { visible: true, height: thumbHeight, offset };
-}
-
-function applyThumbMetrics(thumb: HTMLElement, metrics: ScrollThumbMetrics): void {
-	if (!metrics.visible) {
-		thumb.style.display = 'none';
-		return;
-	}
-
-	thumb.style.display = '';
-	thumb.style.height = `${metrics.height}px`;
-	thumb.style.transform = `translateY(${metrics.offset}px)`;
+	if (scrollHeight <= clientHeight + 1) return { visible: false, height: 0, offset: 0 };
+	const height = Math.max((clientHeight / scrollHeight) * clientHeight, minThumbPx);
+	const offset = (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - height);
+	return { visible: true, height, offset };
 }
 
 /** Reveals a custom overlay thumb while the element is scrolling, then hides it again. */
 export function scrollRevealScrollbar(node: HTMLElement) {
 	const parent = node.parentNode;
-	if (!parent) {
-		return { destroy() {} };
-	}
+	if (!parent) return { destroy() {} };
 
 	const host = document.createElement('div');
 	host.className = 'secondary-scroll-host';
-
 	const { hostClasses: migratedClasses, scrollClasses } = splitScrollLayoutClasses(node.classList);
 	node.className = scrollClasses.join(' ');
 	host.classList.add(...migratedClasses);
@@ -88,28 +56,24 @@ export function scrollRevealScrollbar(node: HTMLElement) {
 	thumb.setAttribute('aria-hidden', 'true');
 
 	parent.insertBefore(host, node);
-	host.appendChild(node);
-	host.appendChild(thumb);
+	host.append(node, thumb);
 
-	let addedFillClasses = false;
-	if (!node.classList.contains('h-full')) {
-		node.classList.add('h-full', 'w-full');
-		addedFillClasses = true;
-	}
+	const addedFillClasses = !node.classList.contains('h-full');
+	if (addedFillClasses) node.classList.add('h-full', 'w-full');
 
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
-
 	const updateThumb = () => {
-		applyThumbMetrics(
-			thumb,
-			computeScrollThumbMetrics(node.scrollTop, node.scrollHeight, node.clientHeight)
-		);
+		const m = computeScrollThumbMetrics(node.scrollTop, node.scrollHeight, node.clientHeight);
+		thumb.style.display = m.visible ? '' : 'none';
+		if (m.visible) {
+			thumb.style.height = `${m.height}px`;
+			thumb.style.transform = `translateY(${m.offset}px)`;
+		}
 	};
-
 	const reveal = () => {
 		host.classList.add('is-scrolling');
 		updateThumb();
-		if (hideTimer !== undefined) clearTimeout(hideTimer);
+		clearTimeout(hideTimer);
 		hideTimer = setTimeout(() => {
 			host.classList.remove('is-scrolling');
 			hideTimer = undefined;
@@ -117,7 +81,7 @@ export function scrollRevealScrollbar(node: HTMLElement) {
 	};
 
 	node.addEventListener('scroll', reveal, { passive: true });
-	const resizeObserver = new ResizeObserver(() => updateThumb());
+	const resizeObserver = new ResizeObserver(updateThumb);
 	resizeObserver.observe(node);
 	updateThumb();
 
@@ -125,22 +89,14 @@ export function scrollRevealScrollbar(node: HTMLElement) {
 		destroy() {
 			node.removeEventListener('scroll', reveal);
 			resizeObserver.disconnect();
-			if (hideTimer !== undefined) clearTimeout(hideTimer);
+			clearTimeout(hideTimer);
 			host.classList.remove('is-scrolling');
-
 			if (host.isConnected) {
-				if (parent.isConnected) {
-					parent.insertBefore(node, host);
-				}
+				if (parent.isConnected) parent.insertBefore(node, host);
 				host.remove();
 			}
-
-			for (const className of migratedClasses) {
-				node.classList.add(className);
-			}
-			if (addedFillClasses) {
-				node.classList.remove('h-full', 'w-full');
-			}
+			node.classList.add(...migratedClasses);
+			if (addedFillClasses) node.classList.remove('h-full', 'w-full');
 		}
 	};
 }

@@ -122,16 +122,15 @@
 	function onWindowPointerMove(event: PointerEvent) {
 		if (pointer.owns(event)) motion.move(event.clientY);
 	}
-	function onWindowPointerUp(event: PointerEvent) {
+	function onWindowPointerEnd(event: PointerEvent, canceled = false) {
 		if (!pointer.owns(event)) return;
 		pointer.end();
-		motion.release(event.clientY);
+		motion.release(event.clientY, canceled);
 	}
-	function onWindowPointerCancel(event: PointerEvent) {
-		if (!pointer.owns(event)) return;
-		pointer.end();
-		motion.release(event.clientY, true);
-	}
+	const dismissOnEvent = (event: Event) => {
+		event.preventDefault();
+		handleDialogOpenChange(false);
+	};
 
 	function handleOpenAutoFocus(event: Event) {
 		event.preventDefault();
@@ -179,8 +178,8 @@
 
 <svelte:window
 	onpointermove={showHandle ? onWindowPointerMove : undefined}
-	onpointerup={showHandle ? onWindowPointerUp : undefined}
-	onpointercancel={showHandle ? onWindowPointerCancel : undefined}
+	onpointerup={showHandle ? (e) => onWindowPointerEnd(e) : undefined}
+	onpointercancel={showHandle ? (e) => onWindowPointerEnd(e, true) : undefined}
 />
 
 <Dialog.Root bind:open={() => sheetOpen, handleDialogOpenChange}>
@@ -201,14 +200,8 @@
 			data-closing={motion.state.phase === 'closing' ? '' : undefined}
 			restoreScrollDelay={0}
 			onOpenAutoFocus={handleOpenAutoFocus}
-			onInteractOutside={(event) => {
-				event.preventDefault();
-				handleDialogOpenChange(false);
-			}}
-			onEscapeKeydown={(event) => {
-				event.preventDefault();
-				handleDialogOpenChange(false);
-			}}
+			onInteractOutside={dismissOnEvent}
+			onEscapeKeydown={dismissOnEvent}
 		>
 			<!-- Keep the dialog and its body lock mounted until animation completion. -->
 			{#snippet child({ props })}
@@ -220,7 +213,7 @@
 							class="relative flex shrink-0 touch-none justify-center py-3 before:absolute before:inset-x-0 before:-top-4 before:-bottom-4 before:content-['']"
 							aria-label={dragDismissAria}
 							onpointerdown={onHandlePointerDown}
-							onlostpointercapture={onWindowPointerCancel}
+							onlostpointercapture={(e) => onWindowPointerEnd(e, true)}
 						>
 							<div class="h-1 w-10 rounded-full bg-on-surface-variant/40"></div>
 						</div>

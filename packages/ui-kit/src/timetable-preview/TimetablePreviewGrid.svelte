@@ -4,13 +4,17 @@
 	import type { Attachment } from 'svelte/attachments';
 	import {
 		placeCapsules,
+		type CapsuleCornerStyle,
+		type Course,
 		type CoursePaletteEntry,
+		type ReadonlyCourseBadges,
 		type TimetableCourseDisplayModel,
-		type TimetableGridModel
+		type TimetableGridModel,
+		type TimetableLayoutMode
 	} from '@chronos/core';
 	import { capsuleCornerAttrs } from '../timetable/capsule-corners';
 	import { timetableDayColumnHeaderLabel, timetableMonthLabel } from './day-labels';
-	import MiddleTruncateText from './MiddleTruncateText.svelte';
+	import CourseCapsuleContent from './CourseCapsuleContent.svelte';
 	import {
 		timetableBodyTintClass,
 		timetableDayColumnDateClass,
@@ -23,9 +27,6 @@
 		timetableSolidBgClass,
 		timetableTopTextClass
 	} from './timetable-grid-chrome';
-	import type { CapsuleCornerStyle, TimetableLayoutMode } from '@chronos/core';
-	import type { Course, ReadonlyCourseBadges } from '@chronos/core';
-
 	import { getContext } from 'svelte';
 	import { fromStore } from 'svelte/store';
 	import { PREVIEW_PAINT_READY_CONTEXT, type PreviewPaintReadySource } from './preview-paint-ready';
@@ -33,17 +34,11 @@
 	const ROW_HEIGHT = '5.5rem';
 	const SIDEBAR_WIDTH = '3.25rem';
 
-	function setCapsulePressed(el: HTMLButtonElement, pressed: boolean) {
-		if (pressed) {
-			el.setAttribute('data-pressed', '');
-		} else {
-			el.removeAttribute('data-pressed');
-		}
-	}
+	const setPressed = (el: HTMLElement, pressed: boolean) =>
+		el.toggleAttribute('data-pressed', pressed);
+	const clearPressed = (event: PointerEvent) =>
+		setPressed(event.currentTarget as HTMLElement, false);
 
-	function clearCapsulePressed(event: PointerEvent) {
-		setCapsulePressed(event.currentTarget as HTMLButtonElement, false);
-	}
 	const paintReadySource = getContext<PreviewPaintReadySource | undefined>(
 		PREVIEW_PAINT_READY_CONTEXT
 	);
@@ -73,7 +68,6 @@
 	}
 
 	let {
-		displayedWeek,
 		gridModel,
 		courseDisplayModels,
 		coursePalette,
@@ -120,55 +114,38 @@
 	const todayDayOfWeek = $derived(
 		gridModel.visibleDays.find((day) => day.isToday)?.dayOfWeek ?? null
 	);
-	const solidBgClass = $derived(timetableSolidBgClass(hasDynamicBackground));
 	const isFitLayout = $derived(layoutMode === 'compact');
 	const effectivePeriodIndex = $derived(
 		periodHighlightEnabled ? (propCurrentPeriodIndex ?? null) : null
 	);
-	const rowHeightCss = $derived.by(() => {
-		if (!isFitLayout || bodyViewportHeight <= 0 || gridModel.displayedPeriodCount <= 0) {
-			return ROW_HEIGHT;
-		}
-		return `${bodyViewportHeight / gridModel.displayedPeriodCount}px`;
-	});
+	const rowHeightCss = $derived(
+		!isFitLayout || bodyViewportHeight <= 0 || gridModel.displayedPeriodCount <= 0
+			? ROW_HEIGHT
+			: `${bodyViewportHeight / gridModel.displayedPeriodCount}px`
+	);
 
 	function expandSlot(key: string) {
-		if (onExpandSlot) {
-			onExpandSlot(key);
-		} else {
-			internalExpandedSlots = new Set([...internalExpandedSlots, key]);
-		}
+		if (onExpandSlot) onExpandSlot(key);
+		else internalExpandedSlots = new Set([...internalExpandedSlots, key]);
 	}
 
-	function dayOfMonth(date: string): string {
-		return date.slice(8, 10);
-	}
-
-	const gridBodyWidthAttach: Attachment = (node) => {
-		const update = () => {
-			gridBodyWidth = node.clientWidth;
+	const observeSize =
+		(onResize: (node: HTMLElement) => void): Attachment<HTMLElement> =>
+		(node) => {
+			onResize(node);
+			const observer = new ResizeObserver(() => onResize(node));
+			observer.observe(node);
+			return () => observer.disconnect();
 		};
-		update();
-		const observer = new ResizeObserver(update);
-		observer.observe(node);
-		return () => observer.disconnect();
-	};
-
-	const bodyViewportAttach: Attachment = (node) => {
-		bodyViewportHeight = node.clientHeight;
-		const observer = new ResizeObserver(() => {
-			bodyViewportHeight = node.clientHeight;
-		});
-		observer.observe(node);
-		return () => {
-			observer.disconnect();
-		};
-	};
+	const gridBodyWidthAttach = observeSize((node) => (gridBodyWidth = node.clientWidth));
+	const bodyViewportAttach = observeSize((node) => (bodyViewportHeight = node.clientHeight));
 </script>
 
 {#if paintReady}
 	<div
-		class="relative flex h-full min-h-0 w-full flex-1 flex-col {solidBgClass}"
+		class="relative flex h-full min-h-0 w-full flex-1 flex-col {timetableSolidBgClass(
+			hasDynamicBackground
+		)}"
 		style="--row-height: {rowHeightCss}; --sidebar-width: {SIDEBAR_WIDTH}"
 	>
 		<div class="flex shrink-0 items-center py-2 {timetableSidebarTintClass(hasDynamicBackground)}">
@@ -185,7 +162,7 @@
 							data-adaptive-text=""
 							class="text-body-small max-w-full truncate {timetableTopTextClass()}"
 						>
-							{dayOfMonth(day.date)}
+							{day.date.slice(8, 10)}
 						</span>
 						<div
 							data-adaptive-text={!day.holiday && !day.isToday ? '' : undefined}
@@ -255,142 +232,58 @@
 							style:height="calc(var(--row-height) * {span})"
 						>
 							{#if item.kind === 'overlap-placeholder'}
+								{@const overlapClass =
+									'flex h-full w-full items-center justify-center border border-outline-variant/50 bg-surface-variant p-2 text-center'}
+								{@const overlapStyle = capsuleCornerAttrs(item.corners).style}
+								{#snippet overlapLabel()}
+									<span class="text-on-surface-variant" style:font-size="{item.placeholderPx}px">
+										{hostTranslate('timetable.grid.overlap', { count: item.count })}
+									</span>
+								{/snippet}
 								{#if interactive}
 									<button
 										type="button"
-										class="flex h-full w-full items-center justify-center border border-outline-variant/50 bg-surface-variant p-2 text-center"
-										style={capsuleCornerAttrs(item.corners).style}
+										class={overlapClass}
+										style={overlapStyle}
 										onclick={() => expandSlot(item.key)}
 									>
-										<span class="text-on-surface-variant" style:font-size="{item.placeholderPx}px">
-											{hostTranslate('timetable.grid.overlap', { count: item.count })}
-										</span>
+										{@render overlapLabel()}
 									</button>
 								{:else}
-									<div
-										class="flex h-full w-full items-center justify-center border border-outline-variant/50 bg-surface-variant p-2 text-center"
-										style={capsuleCornerAttrs(item.corners).style}
-									>
-										<span class="text-on-surface-variant" style:font-size="{item.placeholderPx}px">
-											{hostTranslate('timetable.grid.overlap', { count: item.count })}
-										</span>
-									</div>
+									<div class={overlapClass} style={overlapStyle}>{@render overlapLabel()}</div>
 								{/if}
 							{:else}
-								{@const courseBadgesForThis = courseBadges[item.course.id] ?? []}
-								{@const badgeText = item.badgeLabel || courseBadgesForThis[0]?.text}
+								{@const badgeText = item.badgeLabel || courseBadges[item.course.id]?.[0]?.text}
 								{@const isCurrent = isCurrentCourseCapsule({
 									displayModel: item.displayModel,
 									isCurrentWeek,
 									todayDayOfWeek,
 									currentPeriodIndex: effectivePeriodIndex
 								})}
+								{@const capsuleClass = `course-capsule ${interactive ? 'course-capsule--pressable ' : ''}flex h-full min-h-0 w-full flex-col overflow-hidden border p-2 text-left ${item.displayModel.isHolidayMuted ? 'opacity-40' : item.displayModel.isInDisplayedWeek ? '' : 'opacity-45'}`}
+								{@const capsuleStyle = `${capsuleCornerAttrs(item.corners).style}; --capsule: ${item.colors.background}; --capsule-fg: ${item.colors.text}`}
 								{#if interactive}
 									<button
 										type="button"
 										data-current-course={isCurrent ? '' : undefined}
 										aria-current={isCurrent ? 'true' : undefined}
-										class="course-capsule course-capsule--pressable flex h-full min-h-0 w-full flex-col overflow-hidden border p-2 text-left {item
-											.displayModel.isHolidayMuted
-											? 'opacity-40'
-											: item.displayModel.isInDisplayedWeek
-												? ''
-												: 'opacity-45'}"
-										style="{capsuleCornerAttrs(item.corners).style}; --capsule: {item.colors
-											.background}; --capsule-fg: {item.colors.text}"
-										onpointerdown={(event) => setCapsulePressed(event.currentTarget, true)}
-										onpointerup={clearCapsulePressed}
-										onpointerleave={clearCapsulePressed}
-										onpointercancel={clearCapsulePressed}
+										class={capsuleClass}
+										style={capsuleStyle}
+										onpointerdown={(e) => setPressed(e.currentTarget, true)}
+										onpointerup={clearPressed}
+										onpointerleave={clearPressed}
+										onpointercancel={clearPressed}
 										onclick={() => onCourseClick?.(item.course)}
 									>
-										{#if badgeText}
-											<span class="mb-0.5 flex w-full shrink-0 justify-center">
-												<span
-													class="max-w-full rounded-lg px-1.5 py-0.5 whitespace-nowrap"
-													style:background-color="color-mix(in srgb, currentColor 12%, transparent)"
-													style:color="color-mix(in srgb, currentColor 80%, transparent)"
-													style:font-size="{item.scale.badgePx}px"
-												>
-													{badgeText}
-												</span>
-											</span>
-										{/if}
-										<MiddleTruncateText
-											text={item.course.name}
-											class="min-h-0 flex-1 leading-tight font-semibold"
-											style="font-size: {item.scale.titlePx}px"
-										/>
-										{#if item.locationLines.length > 0}
-											<div
-												class="mt-1.5 shrink-0 overflow-hidden leading-tight"
-												style="color: color-mix(in srgb, currentColor 80%, transparent); font-size: {item
-													.locationMetrics.fontPx}px; height: {item.locationMetrics.heightPx}px"
-											>
-												{#each item.locationLines as line, lineIndex (`${lineIndex}:${line}`)}
-													<div class="truncate">{line}</div>
-												{/each}
-											</div>
-										{/if}
-										{#if item.teacher}
-											<div
-												class="mt-0.5 shrink-0 truncate leading-tight"
-												style="color: color-mix(in srgb, currentColor 80%, transparent); font-size: {item
-													.scale.detailPx}px"
-											>
-												{item.teacher}
-											</div>
-										{/if}
+										<CourseCapsuleContent {item} {badgeText} />
 									</button>
 								{:else}
 									<div
 										data-current-course={isCurrent ? '' : undefined}
-										class="course-capsule flex h-full min-h-0 w-full flex-col overflow-hidden border p-2 text-left {item
-											.displayModel.isHolidayMuted
-											? 'opacity-40'
-											: item.displayModel.isInDisplayedWeek
-												? ''
-												: 'opacity-45'}"
-										style="{capsuleCornerAttrs(item.corners).style}; --capsule: {item.colors
-											.background}; --capsule-fg: {item.colors.text}"
+										class={capsuleClass}
+										style={capsuleStyle}
 									>
-										{#if badgeText}
-											<span class="mb-0.5 flex w-full shrink-0 justify-center">
-												<span
-													class="max-w-full rounded-lg px-1.5 py-0.5 whitespace-nowrap"
-													style:background-color="color-mix(in srgb, currentColor 12%, transparent)"
-													style:color="color-mix(in srgb, currentColor 80%, transparent)"
-													style:font-size="{item.scale.badgePx}px"
-												>
-													{badgeText}
-												</span>
-											</span>
-										{/if}
-										<MiddleTruncateText
-											text={item.course.name}
-											class="min-h-0 flex-1 leading-tight font-semibold"
-											style="font-size: {item.scale.titlePx}px"
-										/>
-										{#if item.locationLines.length > 0}
-											<div
-												class="mt-1.5 shrink-0 overflow-hidden leading-tight"
-												style="color: color-mix(in srgb, currentColor 80%, transparent); font-size: {item
-													.locationMetrics.fontPx}px; height: {item.locationMetrics.heightPx}px"
-											>
-												{#each item.locationLines as line, lineIndex (`${lineIndex}:${line}`)}
-													<div class="truncate">{line}</div>
-												{/each}
-											</div>
-										{/if}
-										{#if item.teacher}
-											<div
-												class="mt-0.5 shrink-0 truncate leading-tight"
-												style="color: color-mix(in srgb, currentColor 80%, transparent); font-size: {item
-													.scale.detailPx}px"
-											>
-												{item.teacher}
-											</div>
-										{/if}
+										<CourseCapsuleContent {item} {badgeText} />
 									</div>
 								{/if}
 							{/if}
