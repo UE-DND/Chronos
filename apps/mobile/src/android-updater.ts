@@ -1,14 +1,17 @@
-import { registerPlugin } from '@capacitor/core';
-import type { PluginListenerHandle } from '@capacitor/core';
-import type { SelectedAndroidUpdate, ChronosProfile } from '@chronos/core';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { SelectedAndroidUpdate } from '@chronos/core';
 import type {
 	NativeUpdateState,
 	HostUpdatePhase,
 	PlatformUpdateAction
 } from '../../web/src/lib/platform/host-platform';
-import { HOST_BUILD } from '../../web/src/lib/config/app-meta';
-import { resolveActiveProfile } from '../../web/src/lib/boot/profile-registry';
 import { trackEvent } from '../../web/src/lib/client/analytics';
+import {
+	cancelMobilePluginPreparation,
+	cleanupStalePreparedUpdate,
+	codedError,
+	prepareMobileUpdatePlugins
+} from './updater-shared';
 
 interface UpdateEvent {
 	kind: 'start' | 'confirmation' | 'result';
@@ -34,14 +37,7 @@ const updater = () => registerPlugin<UpdaterPlugin>('ChronosUpdater');
 export async function flushAndroidUpdateEvents(): Promise<void> {
 	const { events } = await updater().takeEvents();
 	for (const event of events) {
-		trackEvent(
-			event.kind === 'start'
-				? 'android_update_start'
-				: event.kind === 'confirmation'
-					? 'android_update_confirmation'
-					: 'android_update_result',
-			{ task_id: event.taskId, phase: event.phase }
-		);
+		trackEvent(`android_update_${event.kind}`, { task_id: event.taskId, phase: event.phase });
 	}
 }
 
@@ -75,19 +71,12 @@ async function reconcile(): Promise<NativeUpdateState> {
 			const state = await updater().getState();
 			if (preparation && preparationState) return preparationState;
 			if (startingNative) return state;
-			const { getOfficialPluginService } = await import('../../web/src/lib/services/app-engine');
-			const service = getOfficialPluginService();
-			await service.installationStore.load();
-			const prepared = service.installationStore.prepared;
-			// The new host adopts before cleanup, including when the native task already succeeded.
-			if (!prepared || prepared.target.buildId === HOST_BUILD.buildId) return state;
-			if (
-				isActive(state) &&
-				state.preparationToken === prepared.token &&
-				state.update?.host.buildId === prepared.target.buildId
-			)
-				return state;
-			await service.cancelHostPreparation(prepared.token);
+			await cleanupStalePreparedUpdate(
+				(prepared) =>
+					isActive(state) &&
+					state.preparationToken === prepared.token &&
+					state.update?.host.buildId === prepared.target.buildId
+			);
 			return state;
 		});
 	recovery = run;
@@ -110,48 +99,32 @@ function apply(plugin: UpdaterPlugin, update: SelectedAndroidUpdate): Promise<vo
 		if (isActive(existing)) return;
 		const controller = new AbortController();
 		preparation = controller;
-		publish({
-			phase: 'downloading',
-			percent: 0,
-			canCancel: true,
-			targetVersion: update.host.version,
-			update
-		});
+		const emitDownload = (percent: number) =>
+			publish({
+				phase: 'downloading',
+				percent,
+				canCancel: true,
+				targetVersion: update.host.version,
+				update
+			});
+		emitDownload(0);
 		let token: string | undefined;
 		let starting = false;
-		const { ensureEngineFullyReady, getOfficialPluginService } =
-			await import('../../web/src/lib/services/app-engine');
-		const service = getOfficialPluginService();
 		try {
-			await ensureEngineFullyReady();
-			controller.signal.throwIfAborted();
-			const profile: ChronosProfile = resolveActiveProfile();
-			const preparationToken: string = await service.prepareHostUpdate(
-				{
-					host: update.host,
-					pluginCatalogUrl: update.pluginCatalogUrl,
-					requiredPluginIds: profile.preinstall.map(({ id }) => id)
+			token = await prepareMobileUpdatePlugins(
+				update,
+				(percent) => {
+					if (!controller.signal.aborted) emitDownload(percent);
 				},
-				(percent: number) => {
-					if (!controller.signal.aborted)
-						publish({
-							phase: 'downloading',
-							percent,
-							canCancel: true,
-							targetVersion: update.host.version,
-							update
-						});
-				},
-				{ signal: controller.signal }
+				controller.signal
 			);
-			token = preparationToken;
 			controller.signal.throwIfAborted();
 			// From this point cancellation belongs to the native task. Never discard a snapshot on
 			// a lost bridge response: startUpdate may already have persisted and started the APK.
 			starting = true;
 			startingNative = true;
 			preparation = undefined;
-			const state = await plugin.startUpdate({ update, preparationToken });
+			const state = await plugin.startUpdate({ update, preparationToken: token });
 			startingNative = false;
 			await reconcile();
 			publish(state);
@@ -162,7 +135,6 @@ function apply(plugin: UpdaterPlugin, update: SelectedAndroidUpdate): Promise<vo
 				try {
 					await reconcile();
 				} catch (recoveryError) {
-					// Unknown native ownership; retain the snapshot and original start failure.
 					console.error(
 						'[Android updater] Could not reconcile native update ownership:',
 						recoveryError
@@ -170,13 +142,7 @@ function apply(plugin: UpdaterPlugin, update: SelectedAndroidUpdate): Promise<vo
 				}
 				throw error;
 			}
-			if (token) {
-				try {
-					await service.cancelHostPreparation(token);
-				} catch (cleanupError) {
-					console.error('[Android updater] Could not cancel plugin preparation:', cleanupError);
-				}
-			}
+			if (token) await cancelMobilePluginPreparation(token, 'Android updater');
 			if (controller.signal.aborted) {
 				publish({ phase: 'canceled', percent: null, canCancel: false });
 				return;
@@ -189,9 +155,7 @@ function apply(plugin: UpdaterPlugin, update: SelectedAndroidUpdate): Promise<vo
 				update,
 				errorCode: 'plugin_prepare_failed'
 			});
-			throw Object.assign(new Error('Could not prepare plugins for the update', { cause: error }), {
-				code: 'plugin_prepare_failed'
-			});
+			throw codedError('plugin_prepare_failed', 'Could not prepare plugins for the update', error);
 		} finally {
 			if (preparation === controller) preparation = undefined;
 		}
@@ -218,16 +182,14 @@ export function createAndroidUpdateAction(): PlatformUpdateAction {
 			return apply(plugin, release.androidUpdate).finally(() => listeners.delete(progress));
 		},
 		native: {
-			getState: () => readState(),
+			getState: readState,
 			async subscribe(listener) {
 				listeners.add(listener);
 				let handle: PluginListenerHandle;
 				try {
 					handle = await plugin.addListener('stateChanged', () => {
 						if (preparation || startingNative) return;
-						void readState()
-							.then((state) => listener(state))
-							.catch(console.error);
+						void readState().then(listener).catch(console.error);
 					});
 				} catch (error) {
 					listeners.delete(listener);

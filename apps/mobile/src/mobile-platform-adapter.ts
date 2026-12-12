@@ -30,16 +30,17 @@ import type {
 	PlatformUpdateAction
 } from '../../web/src/lib/platform/host-platform';
 
-export async function readAndroidInstallationIdentity() {
-	const installation = registerPlugin<{
-		getIdentity(): Promise<{
-			packageId: string;
-			version: string;
-			versionCode: number;
-			signingCertificateSha256: string;
-		}>;
-	}>('ChronosInstallation');
-	return installation.getIdentity();
+function readInstallationIdentity<T>() {
+	return registerPlugin<{ getIdentity(): Promise<T> }>('ChronosInstallation').getIdentity();
+}
+
+export function readAndroidInstallationIdentity() {
+	return readInstallationIdentity<{
+		packageId: string;
+		version: string;
+		versionCode: number;
+		signingCertificateSha256: string;
+	}>();
 }
 
 async function updateAndroidTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): Promise<void> {
@@ -53,11 +54,13 @@ export function isCapacitorNative(): boolean {
 	return typeof window !== 'undefined' && Capacitor.isNativePlatform();
 }
 
-export async function readIosInstallationIdentity() {
-	const installation = registerPlugin<{
-		getIdentity(): Promise<{ bundleId: string; version: string; build: string; osVersion: string }>;
-	}>('ChronosInstallation');
-	return installation.getIdentity();
+export function readIosInstallationIdentity() {
+	return readInstallationIdentity<{
+		bundleId: string;
+		version: string;
+		build: string;
+		osVersion: string;
+	}>();
 }
 
 export function resolvePlatformType(): PlatformType {
@@ -297,25 +300,14 @@ export async function shareFileWithMobile(
 		return { status: 'failed', error: new Error('Share plugin not available') };
 	}
 	try {
-		let data: string;
-		let encoding: Encoding | undefined;
-		if (typeof content === 'string') {
-			data = content;
-			encoding = Encoding.UTF8;
-		} else {
-			let binary = '';
-			const len = content.byteLength;
-			for (let i = 0; i < len; i++) {
-				binary += String.fromCharCode(content[i]);
-			}
-			data = btoa(binary);
-		}
-
+		const isText = typeof content === 'string';
 		const fileResult = await Filesystem.writeFile({
 			path: filename,
-			data,
+			data: isText
+				? content
+				: btoa(Array.from(content, (byte) => String.fromCharCode(byte)).join('')),
 			directory: Directory.Cache,
-			...(encoding ? { encoding } : {})
+			...(isText ? { encoding: Encoding.UTF8 } : {})
 		});
 
 		await Share.share({
@@ -346,21 +338,15 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 		supportsPwaInstall: false,
 		shouldShowInstallGuide: false,
 		classNotifications: platformType === 'android' ? createAndroidClassNotifications() : undefined,
-		init(callbacks) {
-			return initMobilePlatform(callbacks);
-		},
+		init: initMobilePlatform,
 		syncTheme(isDark: boolean) {
 			void syncMobileStatusBarStyle(isDark);
 		},
 		hideBootSplash() {
 			void hideMobileSplashScreen();
 		},
-		updateBackState(canGoBack: boolean) {
-			updateMobileBackState(canGoBack);
-		},
-		shareFile(filename: string, content: string | Uint8Array, mimeType: string) {
-			return shareFileWithMobile(filename, content, mimeType);
-		},
+		updateBackState: updateMobileBackState,
+		shareFile: shareFileWithMobile,
 		...(platformType === 'android'
 			? { updateTodayWidgetSnapshot: updateAndroidTodayWidgetSnapshot }
 			: {}),

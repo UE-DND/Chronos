@@ -1,13 +1,16 @@
-import { registerPlugin } from '@capacitor/core';
-import type { PluginListenerHandle } from '@capacitor/core';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { Share } from '@capacitor/share';
-import { pinnedIosIpaUrl, type SelectedIosUpdate, type ChronosProfile } from '@chronos/core';
+import { pinnedIosIpaUrl, type SelectedIosUpdate } from '@chronos/core';
 import type {
 	HostUpdatePhase,
 	PlatformUpdateAction
 } from '../../web/src/lib/platform/host-platform';
-import { HOST_BUILD } from '../../web/src/lib/config/app-meta';
-import { resolveActiveProfile } from '../../web/src/lib/boot/profile-registry';
+import {
+	cancelMobilePluginPreparation,
+	cleanupStalePreparedUpdate,
+	codedError,
+	prepareMobileUpdatePlugins
+} from './updater-shared';
 
 interface PackageProgress {
 	phase: 'downloading' | 'verifying';
@@ -40,17 +43,12 @@ let lastProgress:
 	| { phase: Exclude<HostUpdatePhase, 'restarting'>; percent: number | null }
 	| undefined;
 
-function coded(code: string, message: string, cause?: unknown): Error {
-	return Object.assign(new Error(message, cause === undefined ? undefined : { cause }), { code });
-}
-
 function errorCode(error: unknown): string {
 	return typeof error === 'object' && error != null && 'code' in error ? String(error.code) : '';
 }
 
 function isCancelMessage(error: unknown): boolean {
-	const message =
-		error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+	const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
 	return (
 		message.includes('cancel') ||
 		message.includes('abort') ||
@@ -63,14 +61,12 @@ async function sharePackage(uri: string, filename: string): Promise<void> {
 	try {
 		await Share.share({ title: filename, url: uri, dialogTitle: filename });
 	} catch (error) {
-		if (isCancelMessage(error)) throw coded('share_canceled', 'Share canceled', error);
-		throw coded('share_failed', 'Could not share the iOS package', error);
+		if (isCancelMessage(error)) throw codedError('share_canceled', 'Share canceled', error);
+		throw codedError('share_failed', 'Could not share the iOS package', error);
 	}
 }
 
-function filenameFor(update: SelectedIosUpdate): string {
-	return update.ipaUrl.split('/').pop() || 'Chronos.ipa';
-}
+const filenameFor = (update: SelectedIosUpdate) => update.ipaUrl.split('/').pop() || 'Chronos.ipa';
 
 function reportProgress(
 	onProgress: ((progress: { phase: HostUpdatePhase; percent: number | null }) => void) | undefined,
@@ -79,11 +75,6 @@ function reportProgress(
 ): void {
 	lastProgress = { phase, percent };
 	onProgress?.({ phase, percent });
-}
-
-async function pluginService() {
-	const { getOfficialPluginService } = await import('../../web/src/lib/services/app-engine');
-	return getOfficialPluginService();
 }
 
 async function downloadPackage(
@@ -96,7 +87,7 @@ async function downloadPackage(
 		update.release.tagName
 	);
 	if (update.ipaUrl !== expected)
-		throw coded('invalid_descriptor', 'iOS package URL is not pinned');
+		throw codedError('invalid_descriptor', 'iOS package URL is not pinned');
 	if (verified?.sha256 === update.sha256) {
 		try {
 			await sharePackage(verified.uri, filenameFor(update));
@@ -108,7 +99,6 @@ async function downloadPackage(
 		}
 	}
 
-	const service = await pluginService();
 	const current = {
 		token: undefined as string | undefined,
 		canceled: false,
@@ -120,108 +110,81 @@ async function downloadPackage(
 	try {
 		reportProgress(onProgress, 'downloading', null);
 		try {
-			const { ensureEngineFullyReady } = await import('../../web/src/lib/services/app-engine');
-			await ensureEngineFullyReady();
-			if (current.canceled) throw coded('download_canceled', 'Update canceled');
-			const profile: ChronosProfile = resolveActiveProfile();
-			current.token = await service.prepareHostUpdate(
-				{
-					host: update.host,
-					pluginCatalogUrl: update.pluginCatalogUrl,
-					requiredPluginIds: profile.preinstall.map(({ id }) => id)
-				},
+			current.token = await prepareMobileUpdatePlugins(
+				update,
 				(percent) => reportProgress(onProgress, 'downloading', percent),
-				{ signal: current.controller.signal }
+				current.controller.signal
 			);
 			if (current.canceled) {
-				await service.cancelHostPreparation(current.token).catch((error: unknown) => {
-					console.error('[iOS updater] Could not cancel plugin preparation:', error);
-				});
+				await cancelMobilePluginPreparation(current.token, 'iOS updater');
 				current.token = undefined;
-				throw coded('download_canceled', 'Update canceled');
+				throw codedError('download_canceled', 'Update canceled');
 			}
 		} catch (error) {
 			if (errorCode(error) === 'download_canceled') throw error;
 			if (current.canceled || isCancelMessage(error))
-				throw coded('download_canceled', 'Update canceled', error);
-			throw coded('plugin_prepare_failed', 'Could not prepare installed plugins', error);
+				throw codedError('download_canceled', 'Update canceled', error);
+			throw codedError('plugin_prepare_failed', 'Could not prepare installed plugins', error);
 		} finally {
 			current.preparing = false;
 		}
 
 		const plugin = iosPackage();
 		const handle = await plugin
-			.addListener('progress', (event) => {
+			.addListener('progress', (event) =>
 				reportProgress(
 					onProgress,
 					event.phase === 'verifying' ? 'verifying' : 'downloading',
 					event.percent
-				);
-			})
+				)
+			)
 			.catch((error: unknown) => {
 				console.error('[iOS updater] Could not attach download progress listener:', error);
 				return null;
 			});
 		let saved: { sha256: string; uri: string };
 		try {
-			if (current.canceled) throw coded('download_canceled', 'Update canceled');
+			if (current.canceled) throw codedError('download_canceled', 'Update canceled');
 			reportProgress(onProgress, 'downloading', null);
 			current.downloading = true;
 			const result = await plugin.download({ url: update.ipaUrl, sha256: update.sha256 });
 			if (result.sha256 !== update.sha256)
-				throw coded('integrity_mismatch', 'iOS package digest mismatch');
+				throw codedError('integrity_mismatch', 'iOS package digest mismatch');
 			saved = { sha256: result.sha256, uri: result.uri };
 			verified = saved;
 		} catch (error) {
 			if (current.canceled || isCancelMessage(error))
-				throw coded('download_canceled', 'Update canceled', error);
+				throw codedError('download_canceled', 'Update canceled', error);
 			if (errorCode(error) === 'integrity_mismatch') throw error;
-			const message =
-				error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+			const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
 			if (message.includes('integrity') || message.includes('digest') || message.includes('sha256'))
-				throw coded('integrity_mismatch', 'iOS package digest mismatch', error);
-			throw coded('download_failed', 'Could not download the iOS package', error);
+				throw codedError('integrity_mismatch', 'iOS package digest mismatch', error);
+			throw codedError('download_failed', 'Could not download the iOS package', error);
 		} finally {
 			current.downloading = false;
-			try {
-				await handle?.remove();
-			} catch (error) {
+			await handle?.remove().catch((error: unknown) => {
 				console.error('[iOS updater] Could not remove download progress listener:', error);
-			}
+			});
 		}
 
-		if (current.canceled) throw coded('download_canceled', 'Update canceled');
+		if (current.canceled) throw codedError('download_canceled', 'Update canceled');
 		reportProgress(onProgress, 'installing', null);
 		await sharePackage(saved.uri, filenameFor(update));
 	} catch (error) {
 		const code = errorCode(error);
-		if (code !== 'share_canceled' && current.token)
-			await service.cancelHostPreparation(current.token).catch((cleanupError: unknown) => {
-				console.error('[iOS updater] Could not cancel plugin preparation:', cleanupError);
-			});
+		if (code !== 'share_canceled' && current.token) {
+			await cancelMobilePluginPreparation(current.token, 'iOS updater');
+		}
 		if (code === 'share_failed') verified = undefined;
 		if (code) throw error;
-		throw coded('download_failed', 'Could not download the iOS package', error);
+		throw codedError('download_failed', 'Could not download the iOS package', error);
 	} finally {
 		if (active === current) active = undefined;
 		lastProgress = undefined;
 	}
 }
 
-function apply(
-	update: SelectedIosUpdate,
-	onProgress?: (progress: { phase: HostUpdatePhase; percent: number | null }) => void
-): Promise<void> {
-	if (applying) return applying;
-	applying = downloadPackage(update, onProgress).finally(() => {
-		applying = undefined;
-	});
-	return applying;
-}
-
-async function idleState() {
-	return { phase: 'idle' as const, percent: null, canCancel: false };
-}
+const idleState = async () => ({ phase: 'idle' as const, percent: null, canCancel: false });
 
 export function createIosUpdateAction(): PlatformUpdateAction {
 	return {
@@ -230,8 +193,13 @@ export function createIosUpdateAction(): PlatformUpdateAction {
 		actionLabelKey: 'about.update.ios.download',
 		async applyUpdate(release, options) {
 			if (!release?.iosUpdate)
-				throw coded('invalid_descriptor', 'iOS update descriptor unavailable');
-			await apply(release.iosUpdate, options?.onProgress);
+				throw codedError('invalid_descriptor', 'iOS update descriptor unavailable');
+			if (!applying) {
+				applying = downloadPackage(release.iosUpdate, options?.onProgress).finally(() => {
+					applying = undefined;
+				});
+			}
+			await applying;
 		},
 		native: {
 			async getState() {
@@ -241,21 +209,11 @@ export function createIosUpdateAction(): PlatformUpdateAction {
 						percent: lastProgress.percent,
 						canCancel: (active.preparing || active.downloading) && !active.canceled
 					};
-				if (!applying && !verified) {
-					const service = await pluginService();
-					await service.installationStore.load();
-					const prepared = service.installationStore.prepared;
-					if (prepared && prepared.target.buildId !== HOST_BUILD.buildId)
-						await service.cancelHostPreparation(prepared.token);
-				}
+				if (!applying && !verified) await cleanupStalePreparedUpdate();
 				return idleState();
 			},
-			async subscribe() {
-				return () => {};
-			},
-			async continueUpdate() {
-				return idleState();
-			},
+			subscribe: async () => () => {},
+			continueUpdate: idleState,
 			async cancelUpdate() {
 				const current = active;
 				if (current) {
@@ -266,18 +224,9 @@ export function createIosUpdateAction(): PlatformUpdateAction {
 						.catch((error: unknown) => {
 							console.error('[iOS updater] Could not cancel the package download:', error);
 						});
-					if (current.token) {
-						const service = await pluginService();
-						await service.cancelHostPreparation(current.token).catch((error: unknown) => {
-							console.error('[iOS updater] Could not cancel plugin preparation:', error);
-						});
-					}
+					if (current.token) await cancelMobilePluginPreparation(current.token, 'iOS updater');
 				}
-				return {
-					phase: 'canceled' as const,
-					percent: null,
-					canCancel: false
-				};
+				return { phase: 'canceled' as const, percent: null, canCancel: false };
 			}
 		}
 	};
