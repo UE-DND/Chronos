@@ -2,7 +2,7 @@
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { formatPublishedDate } from '#lib/content/releases/release-display.ts';
+	import { formatPublishedDate } from '#lib/content/releases/catalog-state.svelte.ts';
 	import {
 		createReleaseListState,
 		type ReleaseListStateController

@@ -93,31 +93,11 @@ let initializing: Promise<void> | null = null;
 let collectionEnabled = false;
 
 const RESERVED_EVENT_PREFIXES = ['firebase_', 'google_', 'ga_'];
-const RESERVED_EVENT_NAMES = new Set([
-	'ad_activeview',
-	'app_clear_data',
-	'app_exception',
-	'app_remove',
-	'app_store_refund',
-	'app_update',
-	'app_upgrade',
-	'dynamic_link_app_open',
-	'dynamic_link_app_update',
-	'error',
-	'firebase_campaign',
-	'first_open',
-	'first_visit',
-	'in_app_purchase',
-	'notification_dismiss',
-	'notification_foreground',
-	'notification_open',
-	'notification_receive',
-	'notification_send',
-	'os_update',
-	'screen_view',
-	'session_start',
-	'user_engagement'
-]);
+const RESERVED_EVENT_NAMES = new Set(
+	'ad_activeview app_clear_data app_exception app_remove app_store_refund app_update app_upgrade dynamic_link_app_open dynamic_link_app_update error firebase_campaign first_open first_visit in_app_purchase notification_dismiss notification_foreground notification_open notification_receive notification_send os_update screen_view session_start user_engagement'.split(
+		' '
+	)
+);
 const GA_NAME_PATTERN = /[^A-Za-z0-9_]+/g;
 const MAX_ANALYTICS_PROPERTIES = 23;
 
@@ -221,17 +201,7 @@ function initAnalytics() {
 	pending = [];
 	initializing = (async () => {
 		if (nativeAnalyticsPlatform()) {
-			const adapter = getHostPlatform().analytics;
-			if (adapter) {
-				client = {
-					logEvent(name, params) {
-						return adapter.logEvent(name, params);
-					},
-					setEnabled(enabled) {
-						return adapter.setEnabled(enabled);
-					}
-				};
-			}
+			client = getHostPlatform().analytics ?? null;
 		} else {
 			const { initializeApp, getApps, getApp } = await import('firebase/app');
 			if (getApps().length === 0) {

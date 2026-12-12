@@ -1,11 +1,3 @@
-interface AndroidReleaseInfo {
-	updateUrl: string;
-}
-
-interface IosReleaseInfo {
-	updateUrl: string;
-}
-
 export interface Release {
 	androidUpdate?: import('@chronos/core').SelectedAndroidUpdate;
 	iosUpdate?: import('@chronos/core').SelectedIosUpdate;
@@ -15,8 +7,8 @@ export interface Release {
 	publishedAt: string;
 	body: string;
 	platforms?: {
-		android?: AndroidReleaseInfo;
-		ios?: IosReleaseInfo;
+		android?: { updateUrl: string };
+		ios?: { updateUrl: string };
 	};
 }
 

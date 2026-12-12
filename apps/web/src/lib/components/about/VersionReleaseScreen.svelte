@@ -2,7 +2,7 @@
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import { onMount } from 'svelte';
 	import MarkdownContent from '#lib/content/MarkdownContent.svelte';
-	import { formatPublishedDate } from '#lib/content/releases/release-display.ts';
+	import { formatPublishedDate } from '#lib/content/releases/catalog-state.svelte.ts';
 	import {
 		createReleaseDetailState,
 		type ReleaseDetailStateController

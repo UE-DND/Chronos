@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { createUpdateState } from './update-state.svelte';
 import { createReleaseFeedAdapter, fetchLatestProjectRelease } from './release-feed-adapter';
-import * as serviceWorkerAdapter from './service-worker-adapter';
+import * as webHostUpdate from '#lib/client/web-host-update.ts';
 import { HOST_BUILD } from '#lib/config/app-meta.ts';
 import { AppError, failure, success } from '@chronos/core';
 import type { NativeUpdateState, PlatformUpdateAction } from '#lib/platform/host-platform.ts';
@@ -588,20 +588,10 @@ describe('createUpdateState', () => {
 
 	it('forwards install progress through the built-in service worker adapter', async () => {
 		const applyUpdateAndReload = vi
-			.fn()
-			.mockImplementation(
-				async (options?: {
-					onProgress?: (progress: { phase: string; percent: number | null }) => void;
-				}) => {
-					options?.onProgress?.({ phase: 'installing', percent: null });
-				}
-			);
-		vi.spyOn(serviceWorkerAdapter, 'createDefaultServiceWorkerAdapter').mockReturnValue({
-			isSupported: () => true,
-			isUpdatePending: () => false,
-			checkForUpdate: async () => false,
-			applyUpdateAndReload
-		});
+			.spyOn(webHostUpdate, 'applyPreparedWebUpdate')
+			.mockImplementation(async (options) => {
+				options?.onProgress?.({ phase: 'installing', percent: null });
+			});
 
 		const updateState = createUpdateState();
 		await updateState.installUpdate();

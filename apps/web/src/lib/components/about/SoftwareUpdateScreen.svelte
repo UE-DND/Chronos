@@ -9,7 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { type SoftwareUpdateStateController } from '#lib/content/releases/update-state.svelte.ts';
 	import MarkdownContent from '#lib/content/MarkdownContent.svelte';
-	import { formatPublishedDate } from '#lib/content/releases/release-display.ts';
+	import { formatPublishedDate } from '#lib/content/releases/catalog-state.svelte.ts';
 	import { SOURCE_CODE_URL } from '#lib/config/app-meta.ts';
 	import { copyTextWithFallback } from '#lib/platform/transfer.ts';
 	import { getAppController } from '#lib/services/app-engine.ts';

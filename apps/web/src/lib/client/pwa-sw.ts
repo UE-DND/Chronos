@@ -4,7 +4,6 @@ import { registerSW } from 'virtual:pwa-register';
 
 let registered = false;
 let needRefresh = false;
-
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | undefined;
 const updateAvailableListeners = new Set<() => void>();
 
@@ -14,7 +13,6 @@ const SW_WAIT_POLL_MS = 250;
 const SW_UPDATEFOUND_GRACE_MS = 2_000;
 
 type SwUpdatePhase = 'downloading' | 'installing' | 'restarting';
-
 interface SwUpdateProgress {
 	phase: SwUpdatePhase;
 	/** Service Worker APIs expose lifecycle states, not byte-level download progress. */
@@ -35,12 +33,9 @@ export type WaitForWaitingWorkerResult =
 	| 'idle';
 
 export class SwUpdateError extends Error {
-	readonly code: SwUpdateErrorCode;
-
-	constructor(code: SwUpdateErrorCode) {
+	constructor(readonly code: SwUpdateErrorCode) {
 		super(code);
 		this.name = 'SwUpdateError';
-		this.code = code;
 	}
 }
 
@@ -55,34 +50,26 @@ export function isSwUpdatePending(): boolean {
 
 export function onSwUpdateAvailable(listener: () => void): () => void {
 	updateAvailableListeners.add(listener);
-	return () => {
-		updateAvailableListeners.delete(listener);
-	};
+	return () => updateAvailableListeners.delete(listener);
 }
 
-function notifyUpdateAvailable() {
+function markUpdatePending(): true {
 	needRefresh = true;
-	for (const listener of updateAvailableListeners) {
-		listener();
-	}
+	for (const listener of updateAvailableListeners) listener();
+	return true;
 }
 
-function registerServiceWorker() {
-	updateServiceWorker = registerSW({
-		immediate: true,
-		onNeedRefresh() {
-			notifyUpdateAvailable();
-		}
-	});
+function reportWaitingReady(onProgress?: (progress: SwUpdateProgress) => void) {
+	onProgress?.({ phase: 'installing', percent: null });
+	markUpdatePending();
 }
 
 export function ensurePwaSwRegistered() {
 	if (registered || typeof window === 'undefined') return;
 	registered = true;
-
 	// Register immediately: installability requires an active SW with a
 	// fetch handler, idle-deferral delays beforeinstallprompt eligibility.
-	registerServiceWorker();
+	updateServiceWorker = registerSW({ immediate: true, onNeedRefresh: markUpdatePending });
 	// The dev server has no identity-bearing worker; HMR owns its lifecycle.
 	if (dev) return;
 	navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -93,11 +80,6 @@ export function ensurePwaSwRegistered() {
 	});
 }
 
-function markUpdatePending(): boolean {
-	notifyUpdateAvailable();
-	return true;
-}
-
 export async function waitForWaitingWorker(
 	registration: ServiceWorkerRegistration,
 	options?: { onProgress?: (progress: SwUpdateProgress) => void; timeoutMs?: number }
@@ -106,22 +88,17 @@ export async function waitForWaitingWorker(
 	const timeoutMs = options?.timeoutMs ?? SW_DOWNLOAD_TIMEOUT_MS;
 
 	if (registration.waiting) {
-		onProgress?.({ phase: 'installing', percent: null });
-		markUpdatePending();
+		reportWaitingReady(onProgress);
 		return 'ready';
 	}
-
 	onProgress?.({ phase: 'downloading', percent: null });
-
 	try {
 		await registration.update();
 	} catch {
 		return 'update_failed';
 	}
-
 	if (registration.waiting) {
-		onProgress?.({ phase: 'installing', percent: null });
-		markUpdatePending();
+		reportWaitingReady(onProgress);
 		return 'ready';
 	}
 
@@ -133,34 +110,30 @@ export async function waitForWaitingWorker(
 		let pollId: ReturnType<typeof setInterval> | undefined;
 		let attachedWorker: ServiceWorker | undefined;
 
-		const cleanup = () => {
+		const finish = (result: WaitForWaitingWorkerResult) => {
+			if (settled) return;
+			settled = true;
 			if (stateChangeListener && attachedWorker) {
 				attachedWorker.removeEventListener('statechange', stateChangeListener);
 			}
 			registration.removeEventListener('updatefound', onUpdateFound);
 			if (pollId) clearInterval(pollId);
 			if (timeoutId) clearTimeout(timeoutId);
-		};
-
-		const finish = (result: WaitForWaitingWorkerResult) => {
-			if (settled) return;
-			settled = true;
-			cleanup();
 			resolve(result);
 		};
 
 		const armTimeout = () => {
 			if (timeoutId) clearTimeout(timeoutId);
 			const ms = sawInstalling ? timeoutMs : Math.min(timeoutMs, SW_UPDATEFOUND_GRACE_MS);
-			timeoutId = setTimeout(() => {
-				finish(sawInstalling || registration.installing ? 'timeout' : 'idle');
-			}, ms);
+			timeoutId = setTimeout(
+				() => finish(sawInstalling || registration.installing ? 'timeout' : 'idle'),
+				ms
+			);
 		};
 
 		const tryFinishReady = (): boolean => {
 			if (!registration.waiting) return false;
-			onProgress?.({ phase: 'installing', percent: null });
-			markUpdatePending();
+			reportWaitingReady(onProgress);
 			finish('ready');
 			return true;
 		};
@@ -174,54 +147,26 @@ export async function waitForWaitingWorker(
 			onProgress?.({ phase: 'downloading', percent: null });
 
 			stateChangeListener = () => {
-				if (worker.state === 'installed') {
-					if (tryFinishReady()) return;
-					queueMicrotask(() => {
-						tryFinishReady();
-					});
+				if (worker.state === 'installed' && !tryFinishReady()) {
+					queueMicrotask(tryFinishReady);
 				}
-				if (worker.state === 'redundant') {
-					finish('redundant');
-				}
+				if (worker.state === 'redundant') finish('redundant');
 			};
-
 			worker.addEventListener('statechange', stateChangeListener);
 			stateChangeListener();
 			if (!settled) armTimeout();
 		};
 
 		const onUpdateFound = () => {
-			if (registration.installing) {
-				attachInstallingWorker(registration.installing);
-			}
+			if (registration.installing) attachInstallingWorker(registration.installing);
 		};
 
 		registration.addEventListener('updatefound', onUpdateFound);
-
-		if (registration.installing) {
-			attachInstallingWorker(registration.installing);
-		}
-
+		if (registration.installing) attachInstallingWorker(registration.installing);
 		if (settled) return;
-
-		pollId = setInterval(() => {
-			tryFinishReady();
-		}, SW_WAIT_POLL_MS);
-
+		pollId = setInterval(tryFinishReady, SW_WAIT_POLL_MS);
 		armTimeout();
 	});
-}
-
-function mapWaitingWorkerResultToError(result: WaitForWaitingWorkerResult): SwUpdateError {
-	switch (result) {
-		case 'update_failed':
-		case 'redundant':
-			return new SwUpdateError('download_failed');
-		case 'timeout':
-			return new SwUpdateError('download_timeout');
-		default:
-			return new SwUpdateError('download_failed');
-	}
 }
 
 export async function probeSwUpdate(): Promise<boolean> {
@@ -239,6 +184,7 @@ export async function probeSwUpdate(): Promise<boolean> {
 		return needRefresh;
 	}
 }
+
 export function readWorkerIdentity(
 	worker: ServiceWorker
 ): Promise<import('@chronos/core').HostBuildIdentity> {
@@ -256,6 +202,7 @@ export function readWorkerIdentity(
 		worker.postMessage({ type: 'CHRONOS_HOST_IDENTITY' }, [channel.port2]);
 	});
 }
+
 let reloading = false;
 async function checkControllerIdentity() {
 	if (reloading || !navigator.serviceWorker.controller) return;
@@ -282,9 +229,7 @@ export async function waitForSwActivationAndReload(
 	timeoutMs = CONTROLLER_CHANGE_TIMEOUT_MS,
 	swUpdater: ((reloadPage?: boolean) => Promise<void>) | undefined = updateServiceWorker
 ): Promise<void> {
-	const registration = await getRegistration();
-	const waiting = registration?.waiting;
-
+	const waiting = (await getRegistration())?.waiting;
 	if (!waiting) {
 		try {
 			await swUpdater?.(true);
@@ -297,44 +242,29 @@ export async function waitForSwActivationAndReload(
 
 	await new Promise<void>((resolve, reject) => {
 		let settled = false;
-		let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-		const onControllerChange = () => {
+		const finish = (error?: SwUpdateError) => {
 			if (settled) return;
 			settled = true;
-			if (timeoutId) clearTimeout(timeoutId);
+			clearTimeout(timeoutId);
 			navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-			resolve();
+			if (error) reject(error);
+			else resolve();
 		};
-
-		const onTimeout = () => {
-			if (settled) return;
-			settled = true;
-			navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-			reject(new SwUpdateError('activate_timeout'));
-		};
-
+		const onControllerChange = () => finish();
 		navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 		waiting.postMessage({ type: 'SKIP_WAITING' });
-		timeoutId = setTimeout(onTimeout, timeoutMs);
+		const timeoutId = setTimeout(() => finish(new SwUpdateError('activate_timeout')), timeoutMs);
 	});
-
 	await reload();
 }
 
 export async function applyUpdateAndReload(options?: ApplyUpdateOptions): Promise<void> {
 	if (typeof window === 'undefined') return;
-
 	const onProgress = options?.onProgress;
-
-	if (!('serviceWorker' in navigator)) {
-		throw new SwUpdateError('download_failed');
-	}
+	if (!('serviceWorker' in navigator)) throw new SwUpdateError('download_failed');
 
 	const registration = await navigator.serviceWorker.getRegistration();
-	if (!registration) {
-		throw new SwUpdateError('no_registration');
-	}
+	if (!registration) throw new SwUpdateError('no_registration');
 
 	if (!registration.waiting) {
 		const result = await waitForWaitingWorker(registration, { onProgress });
@@ -344,22 +274,19 @@ export async function applyUpdateAndReload(options?: ApplyUpdateOptions): Promis
 			return;
 		}
 		if (result !== 'ready') {
-			throw mapWaitingWorkerResultToError(result);
+			throw new SwUpdateError(result === 'timeout' ? 'download_timeout' : 'download_failed');
 		}
 	} else {
-		onProgress?.({ phase: 'installing', percent: null });
-		markUpdatePending();
-	}
-
-	if (!registration.waiting) {
-		throw new SwUpdateError('download_failed');
+		reportWaitingReady(onProgress);
 	}
 
 	if (
-		options?.targetBuildId &&
-		(await readWorkerIdentity(registration.waiting)).buildId !== options.targetBuildId
-	)
+		!registration.waiting ||
+		(options?.targetBuildId &&
+			(await readWorkerIdentity(registration.waiting)).buildId !== options.targetBuildId)
+	) {
 		throw new SwUpdateError('download_failed');
+	}
 	onProgress?.({ phase: 'restarting', percent: null });
 
 	await waitForSwActivationAndReload(

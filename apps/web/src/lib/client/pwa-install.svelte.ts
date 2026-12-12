@@ -2,7 +2,13 @@ import { appLocalStorage } from '#lib/storage/storage-namespace.ts';
 import { trackEvent } from '#lib/client/analytics.ts';
 import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 import { getHostPlatform } from '#lib/platform/host-platform.ts';
+
 const INSTALLED_DISPLAY_MODES = ['standalone', 'fullscreen', 'minimal-ui'] as const;
+const PWA_DISPLAY_MODE_MEDIA_QUERIES = [...INSTALLED_DISPLAY_MODES, 'browser'] as const;
+const SNOOZE_KEY = 'chronos:pwa-install-snoozed-until';
+const INSTALLED_KEY = 'chronos:pwa-installed';
+const APPINSTALLED_DEDUP_MS = 2000;
+export const SNOOZE_DURATION_MS = 3 * 24 * 60 * 60 * 1000;
 
 export function isPwaStandalone(): boolean {
 	if (typeof window === 'undefined') return false;
@@ -12,8 +18,6 @@ export function isPwaStandalone(): boolean {
 		(mode) => window.matchMedia(`(display-mode: ${mode})`).matches
 	);
 }
-
-const PWA_DISPLAY_MODE_MEDIA_QUERIES = [...INSTALLED_DISPLAY_MODES, 'browser'] as const;
 
 export interface PwaEnvironmentFlags {
 	isStandalone: boolean;
@@ -34,47 +38,20 @@ export function detectPwaEnvironment(
 	standalone = isPwaStandalone()
 ): PwaEnvironmentFlags {
 	const { userAgent: ua, platform = '', brands, maxTouchPoints, hasTouchStart } = input;
-
-	const hasChromiumBrands = brands?.some((b) =>
-		/Chrome|Chromium|Microsoft Edge|Brave/.test(b.brand)
-	);
 	const isChromium =
-		Boolean(hasChromiumBrands) ||
+		Boolean(brands?.some((b) => /Chrome|Chromium|Microsoft Edge|Brave/.test(b.brand))) ||
 		(/Chrome|Chromium|Edg|OPR|Brave/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua));
-
 	const isAndroid = platform === 'Android' || /Android/.test(ua);
 	const isWindows = platform === 'Windows' || /Windows/.test(ua);
-
-	const isRealIOS = platform === 'iOS' || /iPhone|iPod|iPad/.test(ua);
 	const isMacUA = platform === 'macOS' || /Macintosh/.test(ua);
-	const hasTouch = maxTouchPoints > 0 || hasTouchStart;
-	const isIPadOS = isMacUA && hasTouch && !isChromium && !isAndroid && !isWindows;
-
+	const isRealIOS = platform === 'iOS' || /iPhone|iPod|iPad/.test(ua);
+	const isIPadOS =
+		isMacUA && (maxTouchPoints > 0 || hasTouchStart) && !isChromium && !isAndroid && !isWindows;
 	const isIOS = (isRealIOS || isIPadOS) && !isChromium && !isAndroid && !isWindows;
-
-	const isMac = isMacUA && !isIOS && !isWindows && !isAndroid;
-	const isSafari = /Safari/.test(ua) && !isChromium;
-	const isMacSafari = isMac && isSafari;
-
+	const isMacSafari =
+		isMacUA && !isIOS && !isWindows && !isAndroid && /Safari/.test(ua) && !isChromium;
 	return { isStandalone: standalone, isIOS, isMacSafari };
 }
-
-function readPwaEnvironmentFromWindow(win: Window): PwaEnvironmentFlags {
-	const navData = win.navigator as Navigator & {
-		userAgentData?: { platform?: string; brands?: { brand: string }[] };
-	};
-
-	return detectPwaEnvironment({
-		userAgent: win.navigator.userAgent,
-		platform: navData.userAgentData?.platform,
-		brands: navData.userAgentData?.brands,
-		maxTouchPoints: win.navigator.maxTouchPoints,
-		hasTouchStart: 'ontouchstart' in win
-	});
-}
-
-const SNOOZE_KEY = 'chronos:pwa-install-snoozed-until';
-export const SNOOZE_DURATION_MS = 3 * 24 * 60 * 60 * 1000;
 
 export function parseSnoozedUntil(raw: string | null): number | null {
 	if (!raw) return null;
@@ -86,70 +63,11 @@ export function isInstallPromptSnoozed(snoozedUntil: number | null, now = Date.n
 	return snoozedUntil !== null && now < snoozedUntil;
 }
 
-const APPINSTALLED_DEDUP_MS = 2000;
-
-interface InstallPromptLifecycleCallbacks {
-	onBeforeInstall: (prompt: BeforeInstallPromptEvent) => void;
-	onAppInstalled: () => void;
-}
-
-function attachInstallPromptLifecycle(
-	window: Window,
-	callbacks: InstallPromptLifecycleCallbacks
-): () => void {
-	const onBeforeInstall = (event: Event) => {
-		event.preventDefault();
-		callbacks.onBeforeInstall(event as BeforeInstallPromptEvent);
-	};
-
-	const onAppInstalled = () => {
-		callbacks.onAppInstalled();
-	};
-
-	window.addEventListener('beforeinstallprompt', onBeforeInstall);
-	window.addEventListener('appinstalled', onAppInstalled);
-
-	return () => {
-		window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-		window.removeEventListener('appinstalled', onAppInstalled);
-	};
-}
-
-function scheduleEnvironmentRecheck(
-	onRecheck: () => void,
-	delays: number[] = [100, 500, 1000]
-): () => void {
-	const timers = delays.map((delay) => setTimeout(onRecheck, delay));
-	return () => {
-		for (const timer of timers) {
-			clearTimeout(timer);
-		}
-	};
-}
-
-function restoreStoredInstallPrompt(window: Window): BeforeInstallPromptEvent | null {
-	return window.__chronosInstallPrompt ?? null;
-}
-
-function storeInstallPrompt(window: Window, prompt: BeforeInstallPromptEvent | null): void {
-	window.__chronosInstallPrompt = prompt;
-}
-
-const INSTALLED_KEY = 'chronos:pwa-installed';
-
-function safeSetItem(key: string, value: string): void {
+function safeStorage<T>(fn: () => T, fallback: T): T {
 	try {
-		appLocalStorage().setItem(key, value);
+		return fn();
 	} catch {
-		// private mode / storage denied: install flag stays in-memory only
-	}
-}
-
-function safeGetItem(key: string): string | null {
-	try {
-		return appLocalStorage().getItem(key);
-	} catch {
-		return null;
+		return fallback;
 	}
 }
 
@@ -162,29 +80,44 @@ export class PWAInstallController {
 	isInstalledLocally = $state(false);
 	isIOS = $state(false);
 	isMacSafari = $state(false);
-
 	canPrompt = $derived(this.deferredPrompt !== null);
 
-	private installLifecycleCleanup: (() => void) | null = null;
 	private installPromptGate: (() => boolean) | null = null;
 	private dialogScheduled = false;
 	private dialogTimer: ReturnType<typeof setTimeout> | null = null;
-	private environmentRecheckCleanup: (() => void) | null = null;
+	private recheckTimers: ReturnType<typeof setTimeout>[] = [];
 	private lastAppInstalledAt = 0;
-	private displayModeCleanups: (() => void)[] = [];
+	private cleanups: (() => void)[] = [];
 
 	constructor() {
-		if (typeof window !== 'undefined') {
-			this.checkEnvironment();
-			this.deferredPrompt = restoreStoredInstallPrompt(window);
-			this.attachInstallListener();
-			this.attachDisplayModeListener();
+		if (typeof window === 'undefined') return;
+		this.checkEnvironment();
+		this.deferredPrompt = window.__chronosInstallPrompt ?? null;
+
+		const onBeforeInstall = (event: Event) => {
+			event.preventDefault();
+			const prompt = event as BeforeInstallPromptEvent;
+			window.__chronosInstallPrompt = prompt;
+			this.deferredPrompt = prompt;
+			this.tryScheduleInstallDialog();
+		};
+		const onAppInstalled = () => this.onAppInstalled();
+		window.addEventListener('beforeinstallprompt', onBeforeInstall);
+		window.addEventListener('appinstalled', onAppInstalled);
+		this.cleanups.push(
+			() => window.removeEventListener('beforeinstallprompt', onBeforeInstall),
+			() => window.removeEventListener('appinstalled', onAppInstalled)
+		);
+		for (const mode of PWA_DISPLAY_MODE_MEDIA_QUERIES) {
+			const mq = window.matchMedia(`(display-mode: ${mode})`);
+			const onChange = () => this.checkEnvironment();
+			mq.addEventListener('change', onChange);
+			this.cleanups.push(() => mq.removeEventListener('change', onChange));
 		}
 	}
 
 	checkEnvironment() {
 		if (typeof window === 'undefined') return;
-
 		if (!getHostPlatform().supportsPwaInstall) {
 			this.isStandalone = true;
 			this.isInstalledLocally = true;
@@ -192,129 +125,91 @@ export class PWAInstallController {
 			this.isMacSafari = false;
 			return;
 		}
-
-		const flags = readPwaEnvironmentFromWindow(window);
+		const navData = window.navigator as Navigator & {
+			userAgentData?: { platform?: string; brands?: { brand: string }[] };
+		};
+		const flags = detectPwaEnvironment({
+			userAgent: window.navigator.userAgent,
+			platform: navData.userAgentData?.platform,
+			brands: navData.userAgentData?.brands,
+			maxTouchPoints: window.navigator.maxTouchPoints,
+			hasTouchStart: 'ontouchstart' in window
+		});
 		this.isStandalone = flags.isStandalone;
 		this.isIOS = flags.isIOS;
 		this.isMacSafari = flags.isMacSafari;
-
 		if (this.isStandalone) {
-			safeSetItem(INSTALLED_KEY, '1');
+			safeStorage(() => appLocalStorage().setItem(INSTALLED_KEY, '1'), undefined);
 			this.isInstalledLocally = true;
-		}
-	}
-
-	private attachDisplayModeListener() {
-		for (const mode of PWA_DISPLAY_MODE_MEDIA_QUERIES) {
-			const mq = window.matchMedia(`(display-mode: ${mode})`);
-			const onChange = () => this.checkEnvironment();
-			mq.addEventListener('change', onChange);
-			this.displayModeCleanups.push(() => mq.removeEventListener('change', onChange));
 		}
 	}
 
 	/** Detaches display-mode listeners and timers (teardown / tests). */
 	dispose() {
-		for (const cleanup of this.displayModeCleanups) {
-			cleanup();
-		}
-		this.displayModeCleanups = [];
-		this.installLifecycleCleanup?.();
-		this.installLifecycleCleanup = null;
+		for (const cleanup of this.cleanups) cleanup();
+		this.cleanups = [];
 		this.cancelScheduledDialog();
-		this.environmentRecheckCleanup?.();
-		this.environmentRecheckCleanup = null;
-	}
-
-	private attachInstallListener() {
-		this.installLifecycleCleanup = attachInstallPromptLifecycle(window, {
-			onBeforeInstall: (prompt) => {
-				storeInstallPrompt(window, prompt);
-				this.deferredPrompt = prompt;
-				this.tryScheduleInstallDialog();
-			},
-			onAppInstalled: () => this.onAppInstalled()
-		});
-	}
-
-	private markInstalled() {
-		safeSetItem(INSTALLED_KEY, '1');
-		this.isInstalledLocally = true;
+		for (const timer of this.recheckTimers) clearTimeout(timer);
+		this.recheckTimers = [];
 	}
 
 	/** Clears install-related local flags (e.g. on full data wipe). */
 	resetInstalledFlag() {
 		this.isInstalledLocally = false;
-		try {
-			appLocalStorage().removeItem(INSTALLED_KEY);
-		} catch {
-			// ignore
-		}
+		safeStorage(() => appLocalStorage().removeItem(INSTALLED_KEY), undefined);
 	}
 
 	private clearDeferredPrompt() {
 		this.deferredPrompt = null;
-		if (typeof window !== 'undefined') {
-			storeInstallPrompt(window, null);
-		}
+		if (typeof window !== 'undefined') window.__chronosInstallPrompt = null;
 	}
 
 	private onAppInstalled() {
 		const now = Date.now();
 		if (now - this.lastAppInstalledAt < APPINSTALLED_DEDUP_MS) return;
 		this.lastAppInstalledAt = now;
-
-		this.markInstalled();
+		safeStorage(() => appLocalStorage().setItem(INSTALLED_KEY, '1'), undefined);
+		this.isInstalledLocally = true;
 		this.clearDeferredPrompt();
 		this.checkEnvironment();
-
 		if (this.isStandalone) return;
-
-		this.environmentRecheckCleanup?.();
-		this.environmentRecheckCleanup = scheduleEnvironmentRecheck(() => this.checkEnvironment());
-	}
-
-	private detectInstalledLocally() {
-		if (safeGetItem(INSTALLED_KEY) === '1') {
-			this.isInstalledLocally = true;
-		}
-	}
-
-	private readSnoozedUntil(): number | null {
-		return parseSnoozedUntil(safeGetItem(SNOOZE_KEY));
-	}
-
-	private isSnoozed(): boolean {
-		return isInstallPromptSnoozed(this.readSnoozedUntil());
+		for (const timer of this.recheckTimers) clearTimeout(timer);
+		this.recheckTimers = [100, 500, 1000].map((ms) =>
+			setTimeout(() => this.checkEnvironment(), ms)
+		);
 	}
 
 	/** Whether the current browser can show a meaningful install entry. */
 	canShowInstallEntry(): boolean {
-		if (!getHostPlatform().supportsPwaInstall) return false;
-		return this.canPrompt || this.isIOS || this.isMacSafari || this.isInstalledLocally;
+		return (
+			getHostPlatform().supportsPwaInstall &&
+			(this.canPrompt || this.isIOS || this.isMacSafari || this.isInstalledLocally)
+		);
 	}
 
 	tryScheduleInstallDialog() {
-		if (this.dialogScheduled || this.isStandalone || this.isSnoozed()) return;
-		if (!this.canShowInstallEntry()) return;
+		const snoozedUntil = parseSnoozedUntil(
+			safeStorage(() => appLocalStorage().getItem(SNOOZE_KEY), null)
+		);
+		if (
+			this.dialogScheduled ||
+			this.isStandalone ||
+			isInstallPromptSnoozed(snoozedUntil) ||
+			!this.canShowInstallEntry()
+		) {
+			return;
+		}
 		this.dialogScheduled = true;
-
 		this.dialogTimer = setTimeout(() => {
 			this.dialogTimer = null;
 			if (this.isStandalone) return;
-
-			if (this.shouldDeferInstallPrompt()) {
+			if (this.installPromptGate?.()) {
 				this.dialogScheduled = false;
 				return;
 			}
-
-			if (this.isInstalledLocally) {
-				this.openInAppDialogOpen = true;
-			} else if (this.isIOS) {
-				this.iosGuideOpen = true;
-			} else {
-				this.installDialogOpen = true;
-			}
+			if (this.isInstalledLocally) this.openInAppDialogOpen = true;
+			else if (this.isIOS) this.iosGuideOpen = true;
+			else this.installDialogOpen = true;
 			trackEvent('pwa_install_prompt_show');
 		}, 3000);
 	}
@@ -332,24 +227,19 @@ export class PWAInstallController {
 		this.installPromptGate = gate;
 	}
 
-	private shouldDeferInstallPrompt(): boolean {
-		return this.installPromptGate?.() ?? false;
-	}
-
 	async init(isActive: () => boolean = () => true) {
 		if (typeof window === 'undefined' || !isActive()) return;
-
 		this.checkEnvironment();
 		if (this.isStandalone) return;
-
-		this.detectInstalledLocally();
+		if (safeStorage(() => appLocalStorage().getItem(INSTALLED_KEY), null) === '1') {
+			this.isInstalledLocally = true;
+		}
 		this.tryScheduleInstallDialog();
 	}
 
 	async install(): Promise<boolean> {
 		const prompt = this.deferredPrompt;
 		if (!prompt) return false;
-
 		try {
 			await prompt.prompt();
 			const choice = await prompt.userChoice;
@@ -367,6 +257,12 @@ export class PWAInstallController {
 		}
 	}
 
+	private closeAllDialogs() {
+		this.installDialogOpen = false;
+		this.iosGuideOpen = false;
+		this.openInAppDialogOpen = false;
+	}
+
 	openInApp() {
 		this.openInAppDialogOpen = false;
 		snackbarKey('pwa.openInApp.hint');
@@ -374,19 +270,16 @@ export class PWAInstallController {
 
 	snoozeInstallPrompt() {
 		trackEvent('pwa_install_snooze');
-		safeSetItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DURATION_MS));
-		this.installDialogOpen = false;
-		this.iosGuideOpen = false;
-		this.openInAppDialogOpen = false;
+		safeStorage(
+			() => appLocalStorage().setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DURATION_MS)),
+			undefined
+		);
+		this.closeAllDialogs();
 	}
 
 	dismiss({ track = true }: { track?: boolean } = {}) {
-		if (track) {
-			trackEvent('pwa_install_dismiss');
-		}
-		this.installDialogOpen = false;
-		this.openInAppDialogOpen = false;
-		this.iosGuideOpen = false;
+		if (track) trackEvent('pwa_install_dismiss');
+		this.closeAllDialogs();
 	}
 }
 

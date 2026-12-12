@@ -1,50 +1,44 @@
-import type { Release } from './release';
-import { normalizeReleaseTag } from './release';
-import type { ReleaseCatalog } from './catalog';
-import { createLocalReleaseCatalog } from './local-catalog';
+import { formatFullDate, type AppResult } from '@chronos/core';
+import { normalizeReleaseTag, type Release } from './release';
+import { createLocalReleaseCatalog, type ReleaseCatalog } from './local-catalog';
 
-interface ReleaseListState {
-	loading: boolean;
-	releases: Release[];
-	errorMessage: string | null;
-}
-
-interface ReleaseDetailState {
-	loading: boolean;
-	release: Release | null;
-	errorMessage: string | null;
-}
-
-export function createReleaseListState(catalog: ReleaseCatalog = createLocalReleaseCatalog()) {
+function createAsyncCatalogState<T, K extends string>(
+	key: K,
+	empty: T,
+	fetchValue: () => Promise<AppResult<T>>
+) {
 	let loading = $state(true);
-	let releases = $state<Release[]>([]);
+	let value = $state<T>(empty);
 	let errorMessage = $state<string | null>(null);
 
-	async function load() {
-		loading = true;
-		errorMessage = null;
-		const result = await catalog.listReleases();
-		loading = false;
-		if (result.ok) {
-			releases = result.value;
-		} else {
-			releases = [];
-			errorMessage = result.error.message;
-		}
-	}
-
-	const state = $derived({
-		loading,
-		releases,
-		errorMessage
-	} satisfies ReleaseListState);
+	const state = $derived({ loading, [key]: value, errorMessage } as {
+		loading: boolean;
+		errorMessage: string | null;
+	} & Record<K, T>);
 
 	return {
 		get state() {
 			return state;
 		},
-		load
+		async load() {
+			loading = true;
+			errorMessage = null;
+			const result = await fetchValue();
+			loading = false;
+			if (result.ok) {
+				value = result.value;
+			} else {
+				value = empty;
+				errorMessage = result.error.message;
+			}
+		}
 	};
+}
+
+export function createReleaseListState(catalog: ReleaseCatalog = createLocalReleaseCatalog()) {
+	return createAsyncCatalogState<Release[], 'releases'>('releases', [], () =>
+		catalog.listReleases()
+	);
 }
 
 export type ReleaseListStateController = ReturnType<typeof createReleaseListState>;
@@ -53,35 +47,15 @@ export function createReleaseDetailState(
 	getTag: () => string,
 	catalog: ReleaseCatalog = createLocalReleaseCatalog()
 ) {
-	let loading = $state(true);
-	let release = $state<Release | null>(null);
-	let errorMessage = $state<string | null>(null);
-
-	async function load() {
-		loading = true;
-		errorMessage = null;
-		const result = await catalog.getRelease(normalizeReleaseTag(getTag()));
-		loading = false;
-		if (result.ok) {
-			release = result.value;
-		} else {
-			release = null;
-			errorMessage = result.error.message;
-		}
-	}
-
-	const state = $derived({
-		loading,
-		release,
-		errorMessage
-	} satisfies ReleaseDetailState);
-
-	return {
-		get state() {
-			return state;
-		},
-		load
-	};
+	return createAsyncCatalogState<Release | null, 'release'>('release', null, () =>
+		catalog.getRelease(normalizeReleaseTag(getTag()))
+	);
 }
 
 export type ReleaseDetailStateController = ReturnType<typeof createReleaseDetailState>;
+
+export function formatPublishedDate(value: string): string {
+	if (!value) return '-';
+	const [year, month, day] = value.split('-');
+	return year && month && day ? formatFullDate(value) : value;
+}

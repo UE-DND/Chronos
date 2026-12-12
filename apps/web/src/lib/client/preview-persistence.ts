@@ -2,10 +2,12 @@ import { appSessionStorage } from '#lib/storage/storage-namespace.ts';
 import type { Timetable } from '@chronos/core';
 import { ImportMode } from '#lib/domain/import-mode.ts';
 
-const PREVIEW_KEY = 'chronos:import-preview';
-const PREVIEW_SLOT_KEY = 'chronos:import-preview-slot';
-const IMPORT_MODE_KEY = 'chronos:import-mode';
-const CONFIRM_INPUTS_KEY = 'chronos:import-confirm-inputs';
+const KEYS = {
+	preview: 'chronos:import-preview',
+	slot: 'chronos:import-preview-slot',
+	mode: 'chronos:import-mode',
+	confirmInputs: 'chronos:import-confirm-inputs'
+} as const;
 
 interface PreviewSnapshot {
 	preview: Timetable;
@@ -23,42 +25,36 @@ export interface PreviewPersistence {
 export function createSessionPreviewPersistence(
 	storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 ): PreviewPersistence {
-	const resolvedStorage = storage ?? appSessionStorage();
+	const store = storage ?? appSessionStorage();
 	return {
 		save({ preview, slotId, importMode, confirmInputs }) {
-			resolvedStorage.setItem(PREVIEW_KEY, JSON.stringify(preview));
-			resolvedStorage.setItem(PREVIEW_SLOT_KEY, slotId);
-			resolvedStorage.setItem(IMPORT_MODE_KEY, importMode);
+			store.setItem(KEYS.preview, JSON.stringify(preview));
+			store.setItem(KEYS.slot, slotId);
+			store.setItem(KEYS.mode, importMode);
 			if (confirmInputs && Object.keys(confirmInputs).length > 0) {
-				resolvedStorage.setItem(CONFIRM_INPUTS_KEY, JSON.stringify(confirmInputs));
+				store.setItem(KEYS.confirmInputs, JSON.stringify(confirmInputs));
 			} else {
-				resolvedStorage.removeItem(CONFIRM_INPUTS_KEY);
+				store.removeItem(KEYS.confirmInputs);
 			}
 		},
 		load() {
-			const raw = resolvedStorage.getItem(PREVIEW_KEY);
-			const slotId = resolvedStorage.getItem(PREVIEW_SLOT_KEY);
+			const raw = store.getItem(KEYS.preview);
+			const slotId = store.getItem(KEYS.slot);
 			if (!raw || !slotId) return null;
 			try {
-				const confirmInputsRaw = resolvedStorage.getItem(CONFIRM_INPUTS_KEY);
+				const inputs = store.getItem(KEYS.confirmInputs);
 				return {
 					preview: JSON.parse(raw) as Timetable,
 					slotId,
-					importMode:
-						(resolvedStorage.getItem(IMPORT_MODE_KEY) as ImportMode | null) ?? ImportMode.AS_NEW,
-					confirmInputs: confirmInputsRaw
-						? (JSON.parse(confirmInputsRaw) as Record<string, unknown>)
-						: undefined
+					importMode: (store.getItem(KEYS.mode) as ImportMode | null) ?? ImportMode.AS_NEW,
+					confirmInputs: inputs ? (JSON.parse(inputs) as Record<string, unknown>) : undefined
 				};
 			} catch {
 				return null;
 			}
 		},
 		clear() {
-			resolvedStorage.removeItem(PREVIEW_KEY);
-			resolvedStorage.removeItem(PREVIEW_SLOT_KEY);
-			resolvedStorage.removeItem(IMPORT_MODE_KEY);
-			resolvedStorage.removeItem(CONFIRM_INPUTS_KEY);
+			for (const key of Object.values(KEYS)) store.removeItem(key);
 		}
 	};
 }

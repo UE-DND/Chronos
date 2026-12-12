@@ -5,7 +5,7 @@ import {
 	parseFrontmatter,
 	parseReleaseVersion
 } from './release';
-import { formatPublishedDate } from './release-display';
+import { formatPublishedDate } from './catalog-state.svelte';
 
 describe('normalizeReleaseTag', () => {
 	it('prefixes bare versions with v', () => {

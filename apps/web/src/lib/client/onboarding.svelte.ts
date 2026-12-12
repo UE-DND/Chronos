@@ -38,12 +38,11 @@ export function hasSeenOnboarding(): boolean {
 export class OnboardingController {
 	private isOpen = $state(false);
 	private currentStepId = $state<OnboardingStepId>(ONBOARDING_STEPS[0]);
-
 	private hasChecked = false;
 
-	private get steps(): OnboardingStepId[] {
+	private get steps(): readonly OnboardingStepId[] {
 		return getHostPlatform().shouldShowInstallGuide
-			? (ONBOARDING_STEPS as unknown as OnboardingStepId[])
+			? ONBOARDING_STEPS
 			: ONBOARDING_STEPS.filter((step) => step !== 'install');
 	}
 
@@ -61,10 +60,10 @@ export class OnboardingController {
 	}
 
 	isActive(pathname: string): boolean {
-		if (!isShellRoute(pathname)) return false;
-		if (this.isOpen) return true;
-		if (typeof window === 'undefined') return false;
-		return !this.hasChecked && !hasSeenOnboarding();
+		return (
+			isShellRoute(pathname) &&
+			(this.isOpen || (typeof window !== 'undefined' && !this.hasChecked && !hasSeenOnboarding()))
+		);
 	}
 
 	shouldRender(pathname: string): boolean {
@@ -75,12 +74,10 @@ export class OnboardingController {
 	maybeShow(hasTimetable: boolean) {
 		if (this.hasChecked || typeof window === 'undefined') return;
 		this.hasChecked = true;
-
 		if (hasTimetable || hasSeenOnboarding()) {
 			this.isOpen = false;
 			return;
 		}
-
 		this.currentStepId = ONBOARDING_STEPS[0];
 		this.isOpen = true;
 	}
@@ -91,18 +88,17 @@ export class OnboardingController {
 		this.isOpen = true;
 	}
 
-	next() {
+	private step(delta: 1 | -1) {
 		const steps = this.steps;
-		const stepIndex = steps.indexOf(this.currentStepId);
-		const nextStepId = steps[stepIndex + 1];
-		if (nextStepId) this.currentStepId = nextStepId;
+		const next = steps[steps.indexOf(this.currentStepId) + delta];
+		if (next) this.currentStepId = next;
 	}
 
+	next() {
+		this.step(1);
+	}
 	back() {
-		const steps = this.steps;
-		const stepIndex = steps.indexOf(this.currentStepId);
-		const previousStepId = steps[stepIndex - 1];
-		if (previousStepId) this.currentStepId = previousStepId;
+		this.step(-1);
 	}
 
 	finish() {

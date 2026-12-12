@@ -1,6 +1,10 @@
-import { AppError, failure, success } from '@chronos/core';
-import type { ReleaseCatalog } from './catalog';
+import { AppError, failure, success, type AppResult } from '@chronos/core';
 import { compareReleaseVersions, parseFrontmatter, type Release } from './release';
+
+export interface ReleaseCatalog {
+	listReleases(): Promise<AppResult<Release[]>>;
+	getRelease(tag: string): Promise<AppResult<Release>>;
+}
 
 const RELEASE_FILES = import.meta.glob<string>('./entries/*.md', {
 	query: '?raw',
@@ -9,30 +13,11 @@ const RELEASE_FILES = import.meta.glob<string>('./entries/*.md', {
 });
 
 export function createLocalReleaseCatalog(): ReleaseCatalog {
-	const releases = buildReleaseIndex();
-	return {
-		async getRelease(tag) {
-			const release = releases[tag];
-			if (!release) {
-				return failure(AppError.dataFormat(`未找到 ${tag} 的本地发布记录`));
-			}
-			return success(release);
-		},
-		async listReleases() {
-			const list = Object.values(releases).sort((a, b) =>
-				compareReleaseVersions(b.tagName, a.tagName)
-			);
-			return success(list);
-		}
-	};
-}
-
-function buildReleaseIndex(): Record<string, Release> {
-	const index: Record<string, Release> = {};
+	const releases: Record<string, Release> = {};
 	for (const [path, raw] of Object.entries(RELEASE_FILES)) {
-		const tagName = tagNameFromPath(path);
+		const tagName = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 		const { name, publishedAt, platforms, body } = parseFrontmatter(raw);
-		index[tagName] = {
+		releases[tagName] = {
 			tagName,
 			name: name ?? '',
 			publishedAt: publishedAt ?? '',
@@ -40,10 +25,16 @@ function buildReleaseIndex(): Record<string, Release> {
 			body
 		};
 	}
-	return index;
-}
-
-function tagNameFromPath(path: string): string {
-	const fileName = path.slice(path.lastIndexOf('/') + 1);
-	return fileName.replace(/\.md$/, '');
+	return {
+		async getRelease(tag) {
+			return releases[tag]
+				? success(releases[tag])
+				: failure(AppError.dataFormat(`未找到 ${tag} 的本地发布记录`));
+		},
+		async listReleases() {
+			return success(
+				Object.values(releases).sort((a, b) => compareReleaseVersions(b.tagName, a.tagName))
+			);
+		}
+	};
 }

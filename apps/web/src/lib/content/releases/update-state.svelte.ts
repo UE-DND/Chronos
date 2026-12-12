@@ -4,28 +4,36 @@ import { SvelteDate } from 'svelte/reactivity';
 import { APP_VERSION, HOST_BUILD } from '#lib/config/app-meta.ts';
 import { trackEvent } from '#lib/client/analytics.ts';
 import type { AppResult } from '@chronos/core';
-import type { ReleaseCatalog } from './catalog';
+import type { ReleaseCatalog } from './local-catalog';
 import { compareReleaseVersions, type Release } from './release';
 import {
 	createReleaseFeedAdapter,
 	type ReleaseFeedAdapter,
 	type ReleaseFeedKind
 } from './release-feed-adapter';
-import { SwUpdateError, type ApplyUpdateOptions } from '#lib/client/pwa-sw.ts';
+import {
+	isSwUpdatePending,
+	probeSwUpdate,
+	SwUpdateError,
+	type ApplyUpdateOptions
+} from '#lib/client/pwa-sw.ts';
+import { applyPreparedWebUpdate } from '#lib/client/web-host-update.ts';
 import {
 	getHostPlatform,
 	type PlatformUpdateAction,
 	type HostUpdatePhase,
 	type NativeUpdateState
 } from '#lib/platform/host-platform.ts';
-import {
-	createDefaultServiceWorkerAdapter,
-	type ServiceWorkerAdapter
-} from './service-worker-adapter';
 
 export type UpdateSource = 'none' | 'semver' | 'sw' | 'both';
-
 export type InstallPhase = HostUpdatePhase;
+
+export interface ServiceWorkerAdapter {
+	isSupported(): boolean;
+	isUpdatePending(): boolean;
+	checkForUpdate(): Promise<boolean>;
+	applyUpdateAndReload(options?: ApplyUpdateOptions): Promise<void>;
+}
 
 interface SoftwareUpdateState {
 	nativeState: NativeUpdateState | null;
@@ -55,11 +63,20 @@ export interface UpdateStateOptions {
 	applyUpdate?: (options?: ApplyUpdateOptions) => Promise<void>;
 }
 
-interface CachedCheckSnapshot {
-	release: Release | null;
-	hasNewerVersion: boolean;
-	hasUpdate: boolean;
-	updateSource: UpdateSource;
+const IOS_PACKAGE_ERROR_CODES = new Set([
+	'plugin_prepare_failed',
+	'integrity_mismatch',
+	'download_failed',
+	'download_canceled',
+	'share_canceled',
+	'share_failed',
+	'invalid_descriptor'
+]);
+
+function readErrorCode(error: unknown, fallback: string): string {
+	return typeof error === 'object' && error != null && 'code' in error
+		? String(error.code)
+		: fallback;
 }
 
 export function createUpdateState(options: UpdateStateOptions = {}) {
@@ -90,15 +107,16 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 			feedKind
 		});
 
-	const defaultSw = createDefaultServiceWorkerAdapter();
 	const swAdapter: ServiceWorkerAdapter = options.swAdapter ?? {
-		isSupported: () => defaultSw.isSupported(),
-		isUpdatePending: () => defaultSw.isUpdatePending(),
-		checkForUpdate: options.checkSwUpdate ?? (() => defaultSw.checkForUpdate()),
-		applyUpdateAndReload: options.applyUpdate ?? ((opts) => defaultSw.applyUpdateAndReload(opts))
+		isSupported: () => typeof window !== 'undefined' && 'serviceWorker' in navigator,
+		isUpdatePending: isSwUpdatePending,
+		checkForUpdate: options.checkSwUpdate ?? probeSwUpdate,
+		applyUpdateAndReload: options.applyUpdate ?? applyPreparedWebUpdate
 	};
 
-	let cachedCheckSnapshot = $state<CachedCheckSnapshot | null>(null);
+	let cachedCheckSnapshot = $state<{ release: Release | null; hasNewerVersion: boolean } | null>(
+		null
+	);
 	let checking = $state(true);
 	let updating = $state(false);
 	let installPhase = $state<InstallPhase | null>(null);
@@ -112,14 +130,19 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 	let packageShared = $state(false);
 	let nativeState = $state.raw<NativeUpdateState | null>(null);
 
-	function updateErrorKey(code: string): string {
-		return isIosPackageUpdate
-			? `about.update.ios.error.${code}`
-			: `about.update.android.error.${code}`;
-	}
+	const updateErrorKey = (code: string) =>
+		`about.update.${isIosPackageUpdate ? 'ios' : 'android'}.error.${code}`;
 
-	function releaseHasNewBuild(release: Release | null): boolean {
-		return Boolean(release?.hostUpdate && release.hostUpdate.host.buildId !== HOST_BUILD.buildId);
+	const onProgress = (progress: { phase: HostUpdatePhase; percent: number | null }) => {
+		installPhase = progress.phase;
+		installPercent = progress.percent;
+	};
+
+	function applyUpdateSignals(newerVersion: boolean, swHasUpdate: boolean) {
+		hasNewerVersion = newerVersion;
+		hasUpdate = newerVersion || swHasUpdate;
+		updateSource =
+			newerVersion && swHasUpdate ? 'both' : newerVersion ? 'semver' : swHasUpdate ? 'sw' : 'none';
 	}
 
 	function applyNativeState(snapshot: NativeUpdateState) {
@@ -131,16 +154,12 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 		installPercent = snapshot.percent;
 		errorMessage =
 			snapshot.phase === 'failed' ? updateErrorKey(snapshot.errorCode ?? 'install_failed') : null;
-		if (
-			active ||
-			(snapshot.phase === 'failed' &&
-				snapshot.targetVersion != null &&
-				compareReleaseVersions(snapshot.targetVersion, currentVersion) > 0)
-		) {
+		const targetNewer =
+			snapshot.targetVersion != null &&
+			compareReleaseVersions(snapshot.targetVersion, currentVersion) > 0;
+		if (active || (snapshot.phase === 'failed' && targetNewer)) {
 			hasUpdate = true;
-			hasNewerVersion =
-				snapshot.targetVersion != null &&
-				compareReleaseVersions(snapshot.targetVersion, currentVersion) > 0;
+			hasNewerVersion = targetNewer;
 		}
 		if (snapshot.phase === 'succeeded' && !hasNewerVersion) applyUpdateSignals(false, false);
 	}
@@ -164,54 +183,37 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 		return dispose;
 	}
 
-	async function continueNativeUpdate() {
+	async function runNativeAction(action: 'continueUpdate' | 'cancelUpdate') {
 		try {
-			if (hostUpdateAction?.native)
-				applyNativeState(await hostUpdateAction.native.continueUpdate());
-		} catch {
-			errorMessage = updateErrorKey('install_failed');
-		}
-	}
-	async function cancelNativeUpdate() {
-		try {
-			if (hostUpdateAction?.native) applyNativeState(await hostUpdateAction.native.cancelUpdate());
+			if (hostUpdateAction?.native) applyNativeState(await hostUpdateAction.native[action]());
 		} catch {
 			errorMessage = updateErrorKey('install_failed');
 		}
 	}
 
-	function resolveUpdateSource(newerVersion: boolean, swHasUpdate: boolean): UpdateSource {
-		if (newerVersion && swHasUpdate) return 'both';
-		if (newerVersion) return 'semver';
-		if (swHasUpdate) return 'sw';
-		return 'none';
-	}
-
-	function applyUpdateSignals(newerVersion: boolean, swHasUpdate: boolean) {
-		hasNewerVersion = newerVersion;
-		hasUpdate = newerVersion || swHasUpdate;
-		updateSource = resolveUpdateSource(newerVersion, swHasUpdate);
-	}
-
-	function commitCheckSnapshot() {
-		cachedCheckSnapshot = {
-			release: latestRelease,
-			hasNewerVersion,
-			hasUpdate,
-			updateSource
-		};
-	}
-
-	function restoreCachedCheckSnapshot(swHasUpdate: boolean): boolean {
-		if (!cachedCheckSnapshot) return false;
-
-		latestRelease = cachedCheckSnapshot.release;
-		const newerVersion =
-			cachedCheckSnapshot.release != null
-				? compareReleaseVersions(cachedCheckSnapshot.release.tagName, currentVersion) > 0
-				: cachedCheckSnapshot.hasNewerVersion;
-		applyUpdateSignals(newerVersion, swHasUpdate);
-		return true;
+	function handleCheckFallback(swHasUpdate: boolean, failureMessage: string) {
+		if (swHasUpdate) {
+			applyUpdateSignals(false, true);
+			cachedCheckSnapshot = { release: latestRelease, hasNewerVersion };
+			trackEvent('update_check_success', { has_update: true, update_source: updateSource });
+		} else if (!requiresPublishedFeed && cachedCheckSnapshot) {
+			latestRelease = cachedCheckSnapshot.release;
+			const newerVersion =
+				cachedCheckSnapshot.release != null
+					? compareReleaseVersions(cachedCheckSnapshot.release.tagName, currentVersion) > 0
+					: cachedCheckSnapshot.hasNewerVersion;
+			applyUpdateSignals(newerVersion, false);
+			trackEvent('update_check_success', {
+				has_update: hasUpdate,
+				latest_version: latestRelease?.tagName ?? '',
+				update_source: updateSource,
+				cached: true
+			});
+		} else {
+			errorMessage = failureMessage;
+			applyUpdateSignals(false, false);
+			trackEvent('update_check_fail', { error_message: errorMessage });
+		}
 	}
 
 	async function performCheck(): Promise<boolean> {
@@ -230,57 +232,21 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 				const release = result.value;
 				latestRelease = release;
 				const newerVersion = compareReleaseVersions(release.tagName, currentVersion) > 0;
-				applyUpdateSignals(newerVersion, swHasUpdate || releaseHasNewBuild(release));
-				commitCheckSnapshot();
+				const hasNewBuild = Boolean(
+					release.hostUpdate && release.hostUpdate.host.buildId !== HOST_BUILD.buildId
+				);
+				applyUpdateSignals(newerVersion, swHasUpdate || hasNewBuild);
+				cachedCheckSnapshot = { release: latestRelease, hasNewerVersion };
 				trackEvent('update_check_success', {
 					has_update: hasUpdate,
 					latest_version: release.tagName,
 					update_source: updateSource
 				});
 				return true;
-			} else if (swHasUpdate) {
-				applyUpdateSignals(false, swHasUpdate);
-				commitCheckSnapshot();
-				trackEvent('update_check_success', {
-					has_update: true,
-					update_source: updateSource
-				});
-			} else if (!requiresPublishedFeed && restoreCachedCheckSnapshot(swHasUpdate)) {
-				trackEvent('update_check_success', {
-					has_update: hasUpdate,
-					latest_version: latestRelease?.tagName ?? '',
-					update_source: updateSource,
-					cached: true
-				});
-			} else {
-				errorMessage = result.error.message;
-				applyUpdateSignals(false, swHasUpdate);
-				trackEvent('update_check_fail', {
-					error_message: errorMessage
-				});
 			}
+			handleCheckFallback(swHasUpdate, result.error.message);
 		} catch (err) {
-			if (swHasUpdate) {
-				applyUpdateSignals(false, swHasUpdate);
-				commitCheckSnapshot();
-				trackEvent('update_check_success', {
-					has_update: true,
-					update_source: updateSource
-				});
-			} else if (!requiresPublishedFeed && restoreCachedCheckSnapshot(swHasUpdate)) {
-				trackEvent('update_check_success', {
-					has_update: hasUpdate,
-					latest_version: latestRelease?.tagName ?? '',
-					update_source: updateSource,
-					cached: true
-				});
-			} else {
-				errorMessage = err instanceof Error ? err.message : '检查更新失败';
-				applyUpdateSignals(false, swHasUpdate);
-				trackEvent('update_check_fail', {
-					error_message: errorMessage
-				});
-			}
+			handleCheckFallback(swHasUpdate, err instanceof Error ? err.message : '检查更新失败');
 		} finally {
 			lastChecked = new SvelteDate();
 			checking = false;
@@ -296,46 +262,15 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 		}));
 	}
 
-	function resolveInstallError(err: unknown): string {
-		if (err instanceof SwUpdateError) {
-			if (err.code === 'download_timeout') {
-				return 'about.update.error.downloadTimeout';
-			}
-			if (err.code === 'download_failed' || err.code === 'no_registration') {
-				return 'about.update.error.downloadFailed';
-			}
-		}
-		return 'about.update.error.installFailed';
-	}
-
-	function resolveIosPackageError(error: unknown): string {
-		const code =
-			typeof error === 'object' && error != null && 'code' in error ? String(error.code) : '';
-		if (
-			code === 'plugin_prepare_failed' ||
-			code === 'integrity_mismatch' ||
-			code === 'download_failed' ||
-			code === 'download_canceled' ||
-			code === 'share_canceled' ||
-			code === 'share_failed' ||
-			code === 'invalid_descriptor'
-		) {
-			return `about.update.ios.error.${code}`;
-		}
-		return 'about.update.ios.error.download_failed';
-	}
-
 	const platformUpdateAction: PlatformUpdateAction | undefined = isNativeUpdatePlatform
 		? hostUpdateAction
 		: hostUpdateAction
 			? {
 					...hostUpdateAction,
-					applyUpdate(release, opts) {
-						if (!hostUpdateAction.canApplyInApp) {
-							return hostUpdateAction.applyUpdate(release, opts);
-						}
-						return swAdapter.applyUpdateAndReload(opts);
-					}
+					applyUpdate: (release, opts) =>
+						hostUpdateAction.canApplyInApp
+							? swAdapter.applyUpdateAndReload(opts)
+							: hostUpdateAction.applyUpdate(release, opts)
 				}
 			: undefined;
 
@@ -358,21 +293,12 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 				if (nativeState?.phase === 'failed' && !latestRelease) {
 					applyNativeState(await platformUpdateAction.native.continueUpdate());
 				} else {
-					await platformUpdateAction.applyUpdate(latestRelease, {
-						onProgress: (progress) => {
-							installPhase = progress.phase;
-							installPercent = progress.percent;
-						}
-					});
+					await platformUpdateAction.applyUpdate(latestRelease, { onProgress });
 				}
 				applyNativeState(await platformUpdateAction.native.getState());
 			} catch (error) {
 				updating = false;
-				const code =
-					typeof error === 'object' && error != null && 'code' in error
-						? String(error.code)
-						: 'install_failed';
-				errorMessage = `about.update.android.error.${code}`;
+				errorMessage = `about.update.android.error.${readErrorCode(error, 'install_failed')}`;
 			}
 			return;
 		}
@@ -381,16 +307,12 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 			installPhase = 'downloading';
 			installPercent = null;
 			try {
-				await platformUpdateAction.applyUpdate(latestRelease, {
-					onProgress: (progress) => {
-						installPhase = progress.phase;
-						installPercent = progress.percent;
-					}
-				});
+				await platformUpdateAction.applyUpdate(latestRelease, { onProgress });
 				packageShared = true;
 			} catch (error) {
 				packageShared = false;
-				errorMessage = resolveIosPackageError(error);
+				const code = readErrorCode(error, '');
+				errorMessage = `about.update.ios.error.${IOS_PACKAGE_ERROR_CODES.has(code) ? code : 'download_failed'}`;
 			} finally {
 				updating = false;
 				installPhase = null;
@@ -415,21 +337,9 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 		installPercent = null;
 		trackEvent('pwa_update_apply');
 		try {
-			if (platformUpdateAction) {
-				await platformUpdateAction.applyUpdate(latestRelease, {
-					onProgress: (progress) => {
-						installPhase = progress.phase;
-						installPercent = progress.percent;
-					}
-				});
-			} else {
-				await swAdapter.applyUpdateAndReload({
-					onProgress: (progress) => {
-						installPhase = progress.phase;
-						installPercent = progress.percent;
-					}
-				});
-			}
+			await (platformUpdateAction
+				? platformUpdateAction.applyUpdate(latestRelease, { onProgress })
+				: swAdapter.applyUpdateAndReload({ onProgress }));
 			// Reload should unmount the page; reset if the browser did not navigate.
 			updating = false;
 			installPhase = null;
@@ -438,7 +348,13 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 			updating = false;
 			installPhase = null;
 			installPercent = 0;
-			errorMessage = resolveInstallError(err);
+			errorMessage =
+				err instanceof SwUpdateError && err.code === 'download_timeout'
+					? 'about.update.error.downloadTimeout'
+					: err instanceof SwUpdateError &&
+						  (err.code === 'download_failed' || err.code === 'no_registration')
+						? 'about.update.error.downloadFailed'
+						: 'about.update.error.installFailed';
 			trackEvent('pwa_update_install_fail', {
 				code: err instanceof SwUpdateError ? err.code : 'install_failed'
 			});
@@ -469,8 +385,8 @@ export function createUpdateState(options: UpdateStateOptions = {}) {
 			return platformUpdateAction;
 		},
 		observeNativeUpdate,
-		continueNativeUpdate,
-		cancelNativeUpdate,
+		continueNativeUpdate: () => runNativeAction('continueUpdate'),
+		cancelNativeUpdate: () => runNativeAction('cancelUpdate'),
 		checkUpdate,
 		installUpdate
 	};

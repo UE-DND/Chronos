@@ -11,42 +11,45 @@ import {
 	selectIosUpdate,
 	type AppResult
 } from '@chronos/core';
-import { createLocalReleaseCatalog } from './local-catalog';
-import type { ReleaseCatalog } from './catalog';
+import { createLocalReleaseCatalog, type ReleaseCatalog } from './local-catalog';
 import { HOST_BUILD, ANDROID_SIGNING_CERTIFICATE } from '#lib/config/app-meta.ts';
 import { type Release } from './release';
 
-/**
- * Seam for fetching remote or local release changelog feed.
- */
 export interface ReleaseFeedAdapter {
 	fetchLatestRelease(): Promise<AppResult<Release>>;
 }
 
 export type ReleaseFeedKind = 'web' | 'android' | 'ios';
 
-function missingFeedMessage(kind: ReleaseFeedKind): string {
-	if (kind === 'ios') return 'about.update.ios.feedMissing';
-	if (kind === 'android') return '未配置 Android 版本检查地址';
-	return '未配置版本检查地址';
-}
+const FEED_MESSAGES: Record<
+	ReleaseFeedKind,
+	{ missing: string; invalid: string; insecure: string; notFound: string }
+> = {
+	ios: {
+		missing: 'about.update.ios.feedMissing',
+		invalid: 'about.update.ios.feedInvalid',
+		insecure: 'about.update.ios.feedInsecure',
+		notFound: 'about.update.ios.feedNotFound'
+	},
+	android: {
+		missing: '未配置 Android 版本检查地址',
+		invalid: 'Android 版本检查地址无效',
+		insecure: 'Android 版本检查地址必须使用 HTTPS',
+		notFound: '未在服务器找到版本发布记录'
+	},
+	web: {
+		missing: '未配置版本检查地址',
+		invalid: '版本检查地址无效',
+		insecure: '版本检查地址必须使用 HTTPS',
+		notFound: '未在服务器找到版本发布记录'
+	}
+};
 
-function invalidFeedUrlMessage(kind: ReleaseFeedKind): string {
-	if (kind === 'ios') return 'about.update.ios.feedInvalid';
-	if (kind === 'android') return 'Android 版本检查地址无效';
-	return '版本检查地址无效';
-}
-
-function insecureFeedUrlMessage(kind: ReleaseFeedKind): string {
-	if (kind === 'ios') return 'about.update.ios.feedInsecure';
-	if (kind === 'android') return 'Android 版本检查地址必须使用 HTTPS';
-	return '版本检查地址必须使用 HTTPS';
-}
-
-function missingFeedRecordMessage(kind: ReleaseFeedKind): string {
-	if (kind === 'ios') return 'about.update.ios.feedNotFound';
-	return '未在服务器找到版本发布记录';
-}
+const IOS_REJECT_MESSAGES: Record<string, string> = {
+	bundle_mismatch: 'about.update.ios.bundleMismatch',
+	profile_unavailable: 'about.update.ios.unavailable',
+	os_too_old: 'about.update.ios.osTooOld'
+};
 
 export async function fetchLatestProjectRelease(
 	fetchFn: typeof fetch = fetch,
@@ -56,18 +59,13 @@ export async function fetchLatestProjectRelease(
 	const abortController = new AbortController();
 	const timeout = setTimeout(() => abortController.abort(), 8000);
 	try {
-		const targetUrl = `${versionUrl}?t=${Date.now()}`;
-		const response = await fetchFn(targetUrl, {
+		const response = await fetchFn(`${versionUrl}?t=${Date.now()}`, {
 			cache: 'no-store',
 			signal: abortController.signal
 		});
 
-		if (response.status === 404) {
-			return failure(AppError.notFound(missingFeedRecordMessage(kind)));
-		}
-		if (!response.ok) {
-			return failure(AppError.network(`检查更新失败 (HTTP ${response.status})`));
-		}
+		if (response.status === 404) return failure(AppError.notFound(FEED_MESSAGES[kind].notFound));
+		if (!response.ok) return failure(AppError.network(`检查更新失败 (HTTP ${response.status})`));
 
 		const data: unknown = await response.json();
 		if (kind === 'android') {
@@ -77,8 +75,9 @@ export async function fetchLatestProjectRelease(
 			if (
 				installed.version !== HOST_BUILD.version ||
 				installed.signingCertificateSha256 !== ANDROID_SIGNING_CERTIFICATE
-			)
+			) {
 				throw new Error('Installed Android identity does not match this build');
+			}
 			const entry = selectAndroidUpdate(
 				data,
 				HOST_BUILD.profileId,
@@ -117,13 +116,7 @@ export async function fetchLatestProjectRelease(
 				if (error instanceof IosUpdateRejected) {
 					return failure(
 						AppError.dataFormat(
-							error.code === 'bundle_mismatch'
-								? 'about.update.ios.bundleMismatch'
-								: error.code === 'profile_unavailable'
-									? 'about.update.ios.unavailable'
-									: error.code === 'os_too_old'
-										? 'about.update.ios.osTooOld'
-										: 'about.update.ios.invalidDescriptor'
+							IOS_REJECT_MESSAGES[error.code] ?? 'about.update.ios.invalidDescriptor'
 						)
 					);
 				}
@@ -168,33 +161,26 @@ export function createReleaseFeedAdapter(
 
 	return {
 		async fetchLatestRelease(): Promise<AppResult<Release>> {
-			if (!customFetchRelease && requireVersionUrl && !versionUrl?.trim()) {
-				return failure(AppError.network(missingFeedMessage(feedKind)));
-			}
 			if (!customFetchRelease && requireVersionUrl) {
+				if (!versionUrl?.trim()) return failure(AppError.network(FEED_MESSAGES[feedKind].missing));
 				try {
-					if (new URL(versionUrl!).protocol !== 'https:') {
-						return failure(AppError.dataFormat(insecureFeedUrlMessage(feedKind)));
+					if (new URL(versionUrl).protocol !== 'https:') {
+						return failure(AppError.dataFormat(FEED_MESSAGES[feedKind].insecure));
 					}
 				} catch {
-					return failure(AppError.dataFormat(invalidFeedUrlMessage(feedKind)));
+					return failure(AppError.dataFormat(FEED_MESSAGES[feedKind].invalid));
 				}
 			}
 			const remoteResult = customFetchRelease
 				? await customFetchRelease()
 				: await fetchLatestProjectRelease(fetchFn, versionUrl, feedKind);
-			if (remoteResult.ok) {
-				return remoteResult;
-			}
-			if (!allowLocalFallback) return remoteResult;
+			if (remoteResult.ok || !allowLocalFallback) return remoteResult;
 
 			// Fallback to local catalog when offline or remote unavailable
 			const localResult = await localCatalog.listReleases();
-			if (localResult.ok && localResult.value.length > 0) {
-				return success(localResult.value[0]);
-			}
-
-			return remoteResult;
+			return localResult.ok && localResult.value.length > 0
+				? success(localResult.value[0])
+				: remoteResult;
 		}
 	};
 }
