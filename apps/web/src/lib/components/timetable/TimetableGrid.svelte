@@ -13,7 +13,7 @@
 		type TimetableGridModel
 	} from '@chronos/core';
 	import type { CapsuleCornerStyle, CapsuleCorners, TimetableLayoutMode } from '@chronos/core';
-	import MiddleTruncateText from '@chronos/ui-kit/timetable-preview/MiddleTruncateText.svelte';
+	import CourseCapsuleContent from '@chronos/ui-kit/timetable-preview/CourseCapsuleContent.svelte';
 	import { capsuleCornerAttrs } from '@chronos/ui-kit/timetable/capsule-corners';
 	import { timetableDayColumnHeaderLabel, timetableMonthLabel } from '#lib/timetable/day-labels.ts';
 	import {
@@ -175,20 +175,11 @@
 	const solidBgClass = $derived(timetableSolidBgClass(hasDynamicBackground));
 	const isFitLayout = $derived(layoutMode === 'compact');
 	const capsuleLayoutReady = $derived(!isFitLayout || bodyViewportHeight > 0);
-	const rowHeightCss = $derived.by(() => {
-		if (!isFitLayout || bodyViewportHeight <= 0 || gridModel.displayedPeriodCount <= 0) {
-			return SCROLL_ROW_HEIGHT;
-		}
-		return `${bodyViewportHeight / gridModel.displayedPeriodCount}px`;
-	});
-	const rowHeightInPx = $derived.by(() => {
-		if (isFitLayout && bodyViewportHeight > 0 && gridModel.displayedPeriodCount > 0) {
-			return bodyViewportHeight / gridModel.displayedPeriodCount;
-		}
-		if (typeof window === 'undefined') return 88;
-		const rem = rootFontMetrics.pixels;
-		return 5.5 * rem;
-	});
+	const rowHeightCss = $derived(
+		!isFitLayout || bodyViewportHeight <= 0 || gridModel.displayedPeriodCount <= 0
+			? SCROLL_ROW_HEIGHT
+			: `${bodyViewportHeight / gridModel.displayedPeriodCount}px`
+	);
 
 	function scrollToCurrentPeriod(smooth = false): boolean {
 		if (isFitLayout || !isCurrentWeek || !scrollContainer || bodyViewportHeight <= 0) {
@@ -269,43 +260,41 @@
 		}
 	}
 
-	const bodyScrollAttach: Attachment = (node) => {
-		const element = node as HTMLDivElement;
-		scrollContainer = element;
-		const observer = new ResizeObserver(() => {
-			bodyViewportHeight = element.clientHeight;
-		});
-		$effect(() => {
-			if (!active) {
+	function attachResizeObserver(
+		update: (node: HTMLElement) => void,
+		onCleanup?: (node: HTMLElement) => void
+	): Attachment {
+		return (node) => {
+			const el = node as HTMLElement;
+			const observer = new ResizeObserver(() => update(el));
+			$effect(() => {
+				if (!active) {
+					observer.disconnect();
+					return;
+				}
+				update(el);
+				observer.observe(el);
+				return () => observer.disconnect();
+			});
+			return () => {
 				observer.disconnect();
-				return;
-			}
-			bodyViewportHeight = element.clientHeight;
-			observer.observe(element);
-			return () => observer.disconnect();
-		});
-		return () => {
-			observer.disconnect();
-			if (scrollContainer === element) scrollContainer = undefined;
+				onCleanup?.(el);
+			};
 		};
-	};
+	}
 
-	const gridBodyWidthAttach: Attachment = (node) => {
-		const update = () => {
-			gridBodyWidth = node.clientWidth;
-		};
-		const observer = new ResizeObserver(update);
-		$effect(() => {
-			if (!active) {
-				observer.disconnect();
-				return;
-			}
-			update();
-			observer.observe(node);
-			return () => observer.disconnect();
-		});
-		return () => observer.disconnect();
-	};
+	const bodyScrollAttach = attachResizeObserver(
+		(el) => {
+			scrollContainer = el as HTMLDivElement;
+			bodyViewportHeight = el.clientHeight;
+		},
+		(el) => {
+			if (scrollContainer === el) scrollContainer = undefined;
+		}
+	);
+	const gridBodyWidthAttach = attachResizeObserver((el) => {
+		gridBodyWidth = el.clientWidth;
+	});
 
 	function capturePointer(event: PointerEvent) {
 		const targetEl =
@@ -385,14 +374,19 @@
 			haptic.selection();
 		}
 
-		if (overDeleteZone) {
-			if (containerRect) {
-				const bottomThreshold = containerRect.bottom - 48;
-				if (event.clientY > bottomThreshold) {
-					const intensity = Math.min(1, (event.clientY - bottomThreshold) / 48);
-					scrollBy(Math.round(intensity * 12));
-				}
+		const autoScrollEdges = (allowTop: boolean) => {
+			if (!containerRect) return;
+			const topThreshold = containerRect.top + 48;
+			const bottomThreshold = containerRect.bottom - 48;
+			if (allowTop && event.clientY < topThreshold) {
+				scrollBy(-Math.round(Math.min(1, (topThreshold - event.clientY) / 48) * 12));
+			} else if (event.clientY > bottomThreshold) {
+				scrollBy(Math.round(Math.min(1, (event.clientY - bottomThreshold) / 48) * 12));
 			}
+		};
+
+		if (overDeleteZone) {
+			autoScrollEdges(false);
 			return didScroll;
 		}
 
@@ -402,23 +396,10 @@
 				visibleDays: gridModel.visibleDays,
 				displayedPeriodCount: gridModel.displayedPeriodCount
 			});
-			if (targetChanged && getHostPlatform().isNative) {
-				haptic.selection();
-			}
+			if (targetChanged && getHostPlatform().isNative) haptic.selection();
 		}
 
-		if (containerRect) {
-			const topThreshold = containerRect.top + 48;
-			const bottomThreshold = containerRect.bottom - 48;
-
-			if (event.clientY < topThreshold) {
-				const intensity = Math.min(1, (topThreshold - event.clientY) / 48);
-				scrollBy(-Math.round(intensity * 12));
-			} else if (event.clientY > bottomThreshold) {
-				const intensity = Math.min(1, (event.clientY - bottomThreshold) / 48);
-				scrollBy(Math.round(intensity * 12));
-			}
-		}
+		autoScrollEdges(true);
 		return didScroll;
 	}
 
@@ -662,10 +643,6 @@
 		currentPeriodIndex: effectivePeriodIndex
 	})}
 	{@const colors = placed.colors}
-	{@const scale = placed.scale}
-	{@const locationLines = placed.locationLines}
-	{@const locationMetrics = placed.locationMetrics}
-	{@const teacher = placed.teacher}
 	{@const handlers = interaction.createCourseCardHandlers(placed.course, {
 		onCourseClick: isEditing ? undefined : onCourseClick,
 		onLongPress: (_c, event) => {
@@ -699,7 +676,7 @@
 			? 'none'
 			: 'pan-y'}; -webkit-user-drag: none; user-select: none;"
 		aria-label={buildCourseCapsuleAriaLabel(placed.course, {
-			teacher,
+			teacher: placed.teacher,
 			isHolidayMuted: placed.displayModel.isHolidayMuted
 		})}
 		onpointerdown={(event) => {
@@ -725,41 +702,7 @@
 		ondragstart={(event) => event.preventDefault()}
 		oncontextmenu={(event) => event.preventDefault()}
 	>
-		{#if badgeText}
-			<span class="mb-0.5 flex w-full shrink-0 justify-center">
-				<span
-					class="max-w-full rounded-lg px-1.5 py-0.5 whitespace-nowrap"
-					style:background-color="color-mix(in srgb, currentColor 12%, transparent)"
-					style:color="color-mix(in srgb, currentColor 80%, transparent)"
-					style:font-size="{scale.badgePx}px"
-				>
-					{badgeText}
-				</span>
-			</span>
-		{/if}
-		<MiddleTruncateText
-			text={placed.course.name}
-			class="min-h-0 flex-1 leading-tight font-semibold"
-			style="font-size: {scale.titlePx}px"
-		/>
-		{#if locationLines.length > 0}
-			<div
-				class="mt-1.5 shrink-0 overflow-hidden leading-tight"
-				style="color: color-mix(in srgb, currentColor 80%, transparent); font-size: {locationMetrics.fontPx}px; height: {locationMetrics.heightPx}px"
-			>
-				{#each locationLines as line, lineIndex (`${lineIndex}:${line}`)}
-					<div class="truncate">{line}</div>
-				{/each}
-			</div>
-		{/if}
-		{#if teacher}
-			<div
-				class="mt-0.5 shrink-0 truncate leading-tight"
-				style="color: color-mix(in srgb, currentColor 80%, transparent); font-size: {scale.detailPx}px"
-			>
-				{teacher}
-			</div>
-		{/if}
+		<CourseCapsuleContent item={placed} {badgeText} />
 	</button>
 {/snippet}
 

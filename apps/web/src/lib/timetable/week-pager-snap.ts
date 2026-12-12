@@ -1,5 +1,5 @@
 import { isReducedMotionActive } from '@chronos/ui-kit';
-import { weekPagerPageWidth } from './week-pager-metrics';
+import { weekPagerPageWidth } from './week-navigation';
 
 const MAX_FINISH_MS = 120;
 const WHEEL_QUIET_MS = 48;

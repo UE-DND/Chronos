@@ -1,5 +1,5 @@
 import { createHorizontalGesture, isReducedMotionActive } from '@chronos/ui-kit';
-import { weekPagerPageWidth } from './week-pager-metrics';
+import { weekPagerPageWidth } from './week-navigation';
 
 const COMMIT_DISTANCE_RATIO = 0.23;
 const FLING_DISTANCE_PX = 24;

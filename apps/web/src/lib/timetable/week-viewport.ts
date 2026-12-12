@@ -24,23 +24,19 @@ export interface WeekViewportMaps {
 	weekCourseDisplayModels: Map<number, TimetableCourseDisplayModel[]>;
 }
 
-export interface WeekLayoutCache {
-	invalidateAll(): void;
-}
-
-class WeekLayoutCacheImpl implements WeekLayoutCache {
+export class WeekLayoutCache {
 	private cachedTimetable: ReadonlyTimetable | null = null;
 	private cachedToday = '';
 	private cachedExpandedKey = '';
 	private cachedHolidaysKey = '';
-	private readonly weekLayouts = new Map<number, TimetableWeekLayoutResult>();
+	readonly layouts = new Map<number, TimetableWeekLayoutResult>();
 
 	invalidateAll(): void {
 		this.cachedTimetable = null;
 		this.cachedToday = '';
 		this.cachedExpandedKey = '';
 		this.cachedHolidaysKey = '';
-		this.weekLayouts.clear();
+		this.layouts.clear();
 	}
 
 	syncScope(
@@ -50,37 +46,25 @@ class WeekLayoutCacheImpl implements WeekLayoutCache {
 		holidays: readonly CalendarHoliday[]
 	): void {
 		const holidaysKey = JSON.stringify(holidays);
-		const canReuse =
+		if (
 			timetable != null &&
 			timetable === this.cachedTimetable &&
 			todayIso === this.cachedToday &&
 			expandedKey === this.cachedExpandedKey &&
-			holidaysKey === this.cachedHolidaysKey;
-
-		if (canReuse) return;
-
-		this.weekLayouts.clear();
+			holidaysKey === this.cachedHolidaysKey
+		) {
+			return;
+		}
+		this.layouts.clear();
 		this.cachedTimetable = timetable;
 		this.cachedToday = todayIso;
 		this.cachedExpandedKey = expandedKey;
 		this.cachedHolidaysKey = holidaysKey;
 	}
-
-	getWeekLayout(week: number): TimetableWeekLayoutResult | undefined {
-		return this.weekLayouts.get(week);
-	}
-
-	setWeekLayout(week: number, layout: TimetableWeekLayoutResult): void {
-		this.weekLayouts.set(week, layout);
-	}
 }
 
 export function createWeekLayoutCache(): WeekLayoutCache {
-	return new WeekLayoutCacheImpl();
-}
-
-function expandedSlotKey(keys: ReadonlySet<string>): string {
-	return [...keys].sort().join('|');
+	return new WeekLayoutCache();
 }
 
 export function buildWeekViewport(
@@ -97,23 +81,19 @@ export function buildWeekViewport(
 		academicCalendarService = new AcademicCalendarService()
 	} = input;
 
-	const cacheImpl = cache as WeekLayoutCacheImpl;
-	cacheImpl.syncScope(timetable, todayIso, expandedSlotKey(expandedSlotKeys), holidays);
+	cache.syncScope(timetable, todayIso, [...expandedSlotKeys].sort().join('|'), holidays);
 
 	const weekLayouts = new Map<number, TimetableWeekLayoutResult>();
 	const weekGridModels = new Map<number, TimetableGridModel>();
 	const weekCourseDisplayModels = new Map<number, TimetableCourseDisplayModel[]>();
-
-	if (!timetable) {
-		return { weekLayouts, weekGridModels, weekCourseDisplayModels };
-	}
+	if (!timetable) return { weekLayouts, weekGridModels, weekCourseDisplayModels };
 
 	const { startWeek, endWeek } = timetable.academicConfig;
 	const minWeek = Math.max(startWeek, displayedWeek - viewportRadius);
 	const maxWeek = Math.min(endWeek, displayedWeek + viewportRadius);
 
 	for (let week = minWeek; week <= maxWeek; week += 1) {
-		let layout = cacheImpl.getWeekLayout(week);
+		let layout = cache.layouts.get(week);
 		if (!layout) {
 			layout = computeTimetableWeekLayout({
 				timetable,
@@ -123,12 +103,11 @@ export function buildWeekViewport(
 				expandedSlotKeys,
 				academicCalendarService
 			});
-			cacheImpl.setWeekLayout(week, layout);
+			cache.layouts.set(week, layout);
 		}
 		weekLayouts.set(week, layout);
 		weekGridModels.set(week, layout.gridModel);
 		weekCourseDisplayModels.set(week, layout.courseDisplayModels);
 	}
-
 	return { weekLayouts, weekGridModels, weekCourseDisplayModels };
 }

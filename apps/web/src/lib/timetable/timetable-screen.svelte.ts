@@ -21,7 +21,6 @@ import {
 	clampDisplayedWeek,
 	resolveDisplayedWeek,
 	slideIndexFromWeek,
-	weekFromSlideIndex,
 	WEEK_PAGER_NEIGHBOR_RADIUS
 } from './week-navigation';
 import { buildWeekViewport, createWeekLayoutCache } from './week-viewport';
@@ -222,32 +221,21 @@ function createTimetableScreen() {
 	function jumpToCurrentWeek() {
 		const timetable = currentTimetable();
 		if (!timetable) return;
-		interaction.exitEdit();
 		trackEvent('timetable_week_jump_current');
-		const today = shellRef?.controller.todayIso ?? '';
-		const academicWeek = calendarService.calculateAcademicWeek(today, timetable.academicConfig);
-		const { startWeek, endWeek } = academicBounds(timetable);
-		displayedWeekMemory = clampDisplayedWeek(academicWeek, startWeek, endWeek);
-		displayedWeekTimetableIdMemory = timetable.id;
-	}
-
-	function settlePagerAtSlide(slideIndex: number) {
-		const timetable = currentTimetable();
-		if (!timetable) return;
-		const { startWeek } = academicBounds(timetable);
-		setDisplayedWeek(weekFromSlideIndex(startWeek, slideIndex));
+		setDisplayedWeek(
+			calendarService.calculateAcademicWeek(
+				shellRef?.controller.todayIso ?? '',
+				timetable.academicConfig
+			)
+		);
 	}
 
 	function expandSlot(slotKey: string) {
-		if (!expandedSlots.has(slotKey)) {
-			expandedSlots.add(slotKey);
-		}
+		expandedSlots.add(slotKey);
 	}
 
 	function collapseSlot(slotKey: string) {
-		if (expandedSlots.has(slotKey)) {
-			expandedSlots.delete(slotKey);
-		}
+		expandedSlots.delete(slotKey);
 	}
 
 	function isSlotExpanded(slotKey: string): boolean {
@@ -307,7 +295,6 @@ function createTimetableScreen() {
 		destroy,
 		setDisplayedWeek,
 		jumpToCurrentWeek,
-		settlePagerAtSlide,
 		expandSlot,
 		collapseSlot,
 		isSlotExpanded,

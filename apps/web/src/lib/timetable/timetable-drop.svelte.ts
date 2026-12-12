@@ -5,7 +5,7 @@ import {
 	type CourseRearrangement,
 	type ReadonlyTimetable
 } from '@chronos/core';
-import type { TimetableDragSession } from './timetable-interaction-types';
+import type { TimetableDragSession } from './timetable-interaction.svelte';
 
 export function createTimetableDropController(options: {
 	getTimetable(): ReadonlyTimetable | null;

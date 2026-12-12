@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import type { Timetable } from '../../packages/core/src/domain/timetable';
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
-import { TIMETABLE_CLICK_GUARD_MS } from '../../apps/web/src/lib/timetable/timetable-interaction-types';
+import { TIMETABLE_CLICK_GUARD_MS } from '../../apps/web/src/lib/timetable/week-navigation.ts';
 
 const source: Timetable = {
 	...fixture,

@@ -1,12 +1,12 @@
 import {
 	pagerPreviewWeekFromScroll,
 	scrollOffsetFromWeek,
-	WEEK_PAGER_NEIGHBOR_RADIUS
+	WEEK_PAGER_NEIGHBOR_RADIUS,
+	weekPagerPageWidth
 } from './week-navigation';
 import { createWeekPagerSnap } from './week-pager-snap';
 import { createWeekPagerTouch } from './week-pager-touch';
-import { weekPagerPageWidth } from './week-pager-metrics';
-import { TIMETABLE_POINTER_THRESHOLD_PX } from './timetable-interaction-types';
+import { TIMETABLE_POINTER_THRESHOLD_PX } from './timetable-interaction.svelte';
 
 export interface WeekPagerContext {
 	timetableId: string | null;

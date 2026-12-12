@@ -1,13 +1,13 @@
 import type { ReadonlyTimetable } from '@chronos/core';
 
+/** Neighboring weeks to keep laid out and mounted around the live pager week. */
+export const WEEK_PAGER_NEIGHBOR_RADIUS = 3;
+export const TIMETABLE_CLICK_GUARD_MS = 120;
+
 export function buildWeekList(startWeek: number, endWeek: number): number[] {
 	const start = Math.min(startWeek, endWeek);
-	const end = Math.max(startWeek, endWeek);
-	const weeks: number[] = [];
-	for (let week = start; week <= end; week += 1) {
-		weeks.push(week);
-	}
-	return weeks;
+	const length = Math.max(startWeek, endWeek) - start + 1;
+	return Array.from({ length }, (_, i) => start + i);
 }
 
 export function clampDisplayedWeek(week: number, startWeek: number, endWeek: number): number {
@@ -21,35 +21,24 @@ export function resolveDisplayedWeek(
 	academicWeek: number
 ): number {
 	if (!timetable) return 1;
-	if (displayedWeekTimetableId !== timetable.id) {
-		return clampDisplayedWeek(
-			academicWeek,
-			timetable.academicConfig.startWeek,
-			timetable.academicConfig.endWeek
-		);
-	}
+	const target = displayedWeekTimetableId !== timetable.id ? academicWeek : displayedWeek;
 	return clampDisplayedWeek(
-		displayedWeek,
+		target,
 		timetable.academicConfig.startWeek,
 		timetable.academicConfig.endWeek
 	);
 }
 
 export function slideIndexFromWeek(startWeek: number, week: number, weekCount: number): number {
-	if (weekCount <= 0) return 0;
-	return Math.max(0, Math.min(week - startWeek, weekCount - 1));
+	return weekCount <= 0 ? 0 : Math.max(0, Math.min(week - startWeek, weekCount - 1));
 }
 
 export function weekFromSlideIndex(startWeek: number, slideIndex: number): number {
 	return startWeek + slideIndex;
 }
 
-/** Neighboring weeks to keep laid out and mounted around the live pager week. */
-export const WEEK_PAGER_NEIGHBOR_RADIUS = 3;
-
 export function scrollOffsetFromWeek(week: number, pageWidth: number, startWeek: number): number {
-	if (pageWidth <= 0) return 0;
-	return (week - startWeek) * pageWidth;
+	return pageWidth <= 0 ? 0 : (week - startWeek) * pageWidth;
 }
 
 export function pagerPreviewWeekFromScroll(
@@ -62,8 +51,7 @@ export function pagerPreviewWeekFromScroll(
 	const start = Math.min(startWeek, endWeek);
 	const end = Math.max(startWeek, endWeek);
 	const raw = start + scrollLeft / pageWidth;
-	if (!Number.isFinite(raw)) return null;
-	return Math.min(end, Math.max(start, raw));
+	return Number.isFinite(raw) ? Math.min(end, Math.max(start, raw)) : null;
 }
 
 export function committedWeekFromScroll(
@@ -73,8 +61,7 @@ export function committedWeekFromScroll(
 	endWeek: number
 ): number | null {
 	const preview = pagerPreviewWeekFromScroll(scrollLeft, pageWidth, startWeek, endWeek);
-	if (preview == null) return null;
-	return Math.round(preview);
+	return preview == null ? null : Math.round(preview);
 }
 
 export function shouldPaintPagerWeek(
@@ -83,9 +70,7 @@ export function shouldPaintPagerWeek(
 	paintAdjacent: boolean,
 	radius = 1
 ): boolean {
-	if (week === displayedWeek) return true;
-	if (!paintAdjacent) return false;
-	return Math.abs(week - displayedWeek) <= radius;
+	return week === displayedWeek || (paintAdjacent && Math.abs(week - displayedWeek) <= radius);
 }
 
 export function academicBounds(timetable: ReadonlyTimetable | null): {
@@ -96,4 +81,9 @@ export function academicBounds(timetable: ReadonlyTimetable | null): {
 		startWeek: timetable?.academicConfig.startWeek ?? 1,
 		endWeek: timetable?.academicConfig.endWeek ?? 1
 	};
+}
+
+/** The borderless pager's CSS width preserves subpixels and excludes ancestor transforms. */
+export function weekPagerPageWidth(node: HTMLElement): number {
+	return Number.parseFloat(getComputedStyle(node).width) || 0;
 }
