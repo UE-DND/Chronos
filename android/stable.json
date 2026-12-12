@@ -1,56 +1,56 @@
 {
 	"formatVersion": 1,
 	"release": {
-		"tagName": "v1.3.8",
-		"name": "Chronos 1.3.8",
-		"body": "## 优化\n\n- 统一宿主与插件界面的中英文文案及标点格式，提升界面表达一致性。\n- 精简核心、UI 组件与宿主运行时中的冗余检查逻辑，优化前端构建分包。\n\n## 修复\n\n- 修复 Android 应用后台更新恢复任务的调度延迟问题。\n- 修复底部弹层打开时视口高度未同步前的手柄测量偏差。",
-		"publishedAt": "2026-12-09"
+		"tagName": "v1.3.9",
+		"name": "Chronos 1.3.9",
+		"body": "## 优化\n\n- 统一课表预览、课程卡片与时间选择控件，精简今日课程、时钟、节假日等插件的界面实现。\n- 整合分享链接与二维码编解码实现，减少二维码图片生成时的中间数据分配。\n- 精简插件安装、离线更新和移动端更新流程的重复实现，统一 Android 与 iOS 发布产物的处理逻辑。\n\n## 插件兼容性\n\n- 插件配置表单不再支持 `timetable-preview` 和 `wallpaper-preview` 字段。使用这些字段的插件需更新配置定义；壁纸选择可改用 `file` 字段，自定义预览请使用插件界面组件。",
+		"publishedAt": "2026-12-12"
 	},
 	"packageId": "org.uednd.chronos",
-	"versionCode": 1003008,
+	"versionCode": 1003009,
 	"signingCertificateSha256": "22e59e404c8384fd31bb21c15e66960155350a7a82c8cdfe460e93c5423cb468",
 	"profiles": {
 		"chronos-default": {
 			"host": {
-				"version": "1.3.8",
-				"buildId": "ebe6bb1897fc16e3c4e90ffcdefaa4953a8b60963f9f96ae384c76efdfd4a6ec",
-				"sourceCommit": "53eb169c0bc90754d3dfaae41be976402ce2fe73",
+				"version": "1.3.9",
+				"buildId": "5a12ac3c1533693ce0f2a7cb00a4be59b36d70efd36e2ac474e214403ab87980",
+				"sourceCommit": "e7d293fd63f0c3159691b950c3b8fdebaa67939b",
 				"profileId": "chronos-default",
 				"deploymentId": "mobile",
 				"target": "mobile"
 			},
-			"apkUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.8/Chronos-default-1.3.8.apk",
-			"sha256": "cad7b98e9cdd9b77845585631add4825c9b1f70243787395ef8f1d5e82a585e9",
-			"sizeBytes": 2314000,
-			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.8/catalog.json"
+			"apkUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.9/Chronos-default-1.3.9.apk",
+			"sha256": "24c4f94040188817c53f71534321c9d25336aae508b1ec595319a4d77770c1eb",
+			"sizeBytes": 2301269,
+			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.9/catalog.json"
 		},
 		"chronos-cqut": {
 			"host": {
-				"version": "1.3.8",
-				"buildId": "ffeccb10248fad9312a540594b6f4069c57da1ea3dc229e40c2c5e202c471161",
-				"sourceCommit": "53eb169c0bc90754d3dfaae41be976402ce2fe73",
+				"version": "1.3.9",
+				"buildId": "fcb990aab0e1afa5362d2bbe39814a1d9ea3065b90d60773386239f672b99088",
+				"sourceCommit": "e7d293fd63f0c3159691b950c3b8fdebaa67939b",
 				"profileId": "chronos-cqut",
 				"deploymentId": "mobile",
 				"target": "mobile"
 			},
-			"apkUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.8/Chronos-cqut-1.3.8.apk",
-			"sha256": "82b0ba32a08940127a009e67d05604de3d87f80a99e526deb5dba566af96d8ee",
-			"sizeBytes": 2346241,
-			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.8/catalog.json"
+			"apkUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.9/Chronos-cqut-1.3.9.apk",
+			"sha256": "e821c64cd1a0d58dfe50fdee4d32aafc86973db441c4be089914c16de62c604e",
+			"sizeBytes": 2333304,
+			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.9/catalog.json"
 		},
 		"chronos-cqut-offline": {
 			"host": {
-				"version": "1.3.8",
-				"buildId": "c6accca8ea79e7413b6c0251934043c413dc070fa9af5d22b52b68975c2b48c3",
-				"sourceCommit": "53eb169c0bc90754d3dfaae41be976402ce2fe73",
+				"version": "1.3.9",
+				"buildId": "ab098403f71ad26bf1716b75db3029bb9e0681a28ef56f9ad3924d079a3a5245",
+				"sourceCommit": "e7d293fd63f0c3159691b950c3b8fdebaa67939b",
 				"profileId": "chronos-cqut-offline",
 				"deploymentId": "mobile",
 				"target": "mobile"
 			},
-			"apkUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.8/Chronos-cqut-offline-1.3.8.apk",
-			"sha256": "d98234e9a0650ed2602d29b4f477c46bcc23d125d39fa7e96c9381c62a699130",
-			"sizeBytes": 2311472,
-			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.8/catalog.json"
+			"apkUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.9/Chronos-cqut-offline-1.3.9.apk",
+			"sha256": "de1695a82b871747395010caf1b71c4144b20334b243d6b79911e2c4e9274792",
+			"sizeBytes": 2298423,
+			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.9/catalog.json"
 		}
 	}
 }

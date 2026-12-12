@@ -1,0 +1,57 @@
+{
+	"formatVersion": 1,
+	"release": {
+		"tagName": "v1.3.9",
+		"name": "Chronos 1.3.9",
+		"body": "## 优化\n\n- 统一课表预览、课程卡片与时间选择控件，精简今日课程、时钟、节假日等插件的界面实现。\n- 整合分享链接与二维码编解码实现，减少二维码图片生成时的中间数据分配。\n- 精简插件安装、离线更新和移动端更新流程的重复实现，统一 Android 与 iOS 发布产物的处理逻辑。\n\n## 插件兼容性\n\n- 插件配置表单不再支持 `timetable-preview` 和 `wallpaper-preview` 字段。使用这些字段的插件需更新配置定义；壁纸选择可改用 `file` 字段，自定义预览请使用插件界面组件。",
+		"publishedAt": "2026-12-12"
+	},
+	"bundleId": "org.uednd.chronos",
+	"profiles": {
+		"chronos-default": {
+			"host": {
+				"version": "1.3.9",
+				"buildId": "3e2695b52bad1fdbb3b8d24d419f4ab13e3b7ea9c8873f19a3d9556ffaec3310",
+				"sourceCommit": "e7d293fd63f0c3159691b950c3b8fdebaa67939b",
+				"profileId": "chronos-default",
+				"deploymentId": "mobile",
+				"target": "mobile"
+			},
+			"ipaUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.9/Chronos-default-1.3.9.ipa",
+			"sha256": "73548799a43c8537371c8e6ea4fe7226f00298e1a2e775a100b407ed3d0d119b",
+			"sizeBytes": 2225561,
+			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.9/catalog.json",
+			"minimumOsVersion": "17.4"
+		},
+		"chronos-cqut": {
+			"host": {
+				"version": "1.3.9",
+				"buildId": "4fcad576582e3ee966639e1591b383144c83a92e0a1067b48ec2115d8ef78f2b",
+				"sourceCommit": "e7d293fd63f0c3159691b950c3b8fdebaa67939b",
+				"profileId": "chronos-cqut",
+				"deploymentId": "mobile",
+				"target": "mobile"
+			},
+			"ipaUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.9/Chronos-cqut-1.3.9.ipa",
+			"sha256": "f87d942f9ab57e7bf23cc529bf5ef5ce8cfd6a15f2597f01cacfe1ad9f77b8f3",
+			"sizeBytes": 2258194,
+			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.9/catalog.json",
+			"minimumOsVersion": "17.4"
+		},
+		"chronos-cqut-offline": {
+			"host": {
+				"version": "1.3.9",
+				"buildId": "0d261bf82757d136b1793272a9508903d436b982a0d7bc247e4a84a4289ff014",
+				"sourceCommit": "e7d293fd63f0c3159691b950c3b8fdebaa67939b",
+				"profileId": "chronos-cqut-offline",
+				"deploymentId": "mobile",
+				"target": "mobile"
+			},
+			"ipaUrl": "https://github.com/UE-DND/Chronos/releases/download/v1.3.9/Chronos-cqut-offline-1.3.9.ipa",
+			"sha256": "38132d5f18fa9332b71633cc6d28931ac60017b3a94a697f33adb67732a06e4e",
+			"sizeBytes": 2223405,
+			"pluginCatalogUrl": "https://ue-dnd.github.io/Chronos/plugins/releases/1.3.9/catalog.json",
+			"minimumOsVersion": "17.4"
+		}
+	}
+}
