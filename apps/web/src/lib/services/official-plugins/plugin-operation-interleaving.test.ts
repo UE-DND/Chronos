@@ -1,100 +1,17 @@
-import { describe, expect, it, vi, beforeEach, afterEach, type Mock } from 'vite-plus/test';
-import {
-	ChronosEngine,
-	DEFAULT_USER_PREFERENCES,
-	type ChronosEnv,
-	type HttpRequestOptions,
-	type HttpResponse,
-	type PluginManifest
-} from '@chronos/core';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vite-plus/test';
+import { ChronosEngine, type PluginManifest } from '@chronos/core';
 import { OfficialPluginService } from './official-plugin-service';
 import { OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
 import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import { OfficialPluginInstallQueue } from './install-queue';
-
-type HttpMock = Mock<(url: string, options?: HttpRequestOptions) => Promise<HttpResponse>>;
-
-const SAMPLE_BUNDLE = `
-export default {
-  id: 'test-plugin',
-  name: function () { return 'Test'; },
-  version: '1.0.0',
-  apply: function (ctx) {
-    ctx.registerSlot('mine.item', {
-      id: 'test-item',
-      sectionId: 'app-support',
-      title: function () { return 'Test'; },
-      href: '/test',
-      order: 1
-    });
-  }
-};
-`;
-
-function httpResponse(overrides: Partial<HttpResponse> = {}): HttpResponse {
-	return {
-		status: 200,
-		statusText: 'OK',
-		headers: {},
-		ok: true,
-		text: async () => '',
-		json: async <T>() => undefined as T,
-		bytes: async () => new Uint8Array(),
-		...overrides
-	};
-}
-
-function createMockEnv(httpRequest: HttpMock = vi.fn()) {
-	const kv = new Map<string, unknown>();
-
-	const env: ChronosEnv = {
-		platform: 'node',
-		http: {
-			request: httpRequest
-		},
-		storage: {
-			getTimetable: async () => null,
-			listTimetables: async () => [],
-			saveTimetable: async () => {},
-			deleteTimetable: async () => {},
-			getActiveTimetableId: async () => null,
-			setActiveTimetableId: async () => {},
-			queryCourses: async () => [],
-			getPreferences: async () => ({ ...DEFAULT_USER_PREFERENCES }),
-			savePreferences: async () => {},
-			getPluginData: async <T>(pluginId: string, key: string): Promise<T | null> =>
-				(kv.get(`${pluginId}:${key}`) as T) ?? null,
-			setPluginData: async <T>(pluginId: string, key: string, val: T): Promise<void> => {
-				kv.set(`${pluginId}:${key}`, val);
-			},
-			deletePluginData: async (pluginId: string, key: string): Promise<void> => {
-				kv.delete(`${pluginId}:${key}`);
-			},
-			clearPluginData: async (pluginId: string): Promise<void> => {
-				for (const key of kv.keys()) {
-					if (key.startsWith(`${pluginId}:`)) kv.delete(key);
-				}
-			},
-			onChanged: () => ({ dispose: () => {} })
-		},
-		vault: {
-			isSupported: async () => false,
-			storeSecret: vi.fn(),
-			getSecret: vi.fn(),
-			removeSecret: vi.fn()
-		},
-		runtime: {
-			sha256: async (data: string) => {
-				const { createHash } = await import('node:crypto');
-				return createHash('sha256').update(data).digest('hex');
-			}
-		}
-	};
-
-	return { env, httpRequest };
-}
+import {
+	SAMPLE_PLUGIN_BUNDLE as SAMPLE_BUNDLE,
+	createOfficialPluginMockEnv as createMockEnv,
+	httpResponse,
+	type HttpMock
+} from '../../../test-mocks/official-plugin-fixtures';
 
 function createService(engine: ChronosEngine, hostVersion = '0.4.1'): OfficialPluginService {
 	const installedStore = createTestInstalledStore(engine);

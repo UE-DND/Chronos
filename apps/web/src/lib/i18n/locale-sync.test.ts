@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vite-plus/test';
 import { ChronosEngine } from '@chronos/core';
-import type { ChronosEnv } from '@chronos/core';
+import { createMockEnv } from '@chronos/core/test-utils';
 
 const { setParaglideLocale, getTextDirection } = vi.hoisted(() => ({
 	setParaglideLocale: vi.fn(),
@@ -20,43 +20,13 @@ import {
 	syncParaglideLocale
 } from '#lib/i18n/locale-sync.ts';
 
-function createTestEnv(): ChronosEnv {
-	return {
-		platform: 'web',
-		http: { request: vi.fn() },
-		storage: {
-			getTimetable: vi.fn().mockResolvedValue(null),
-			listTimetables: vi.fn().mockResolvedValue([]),
-			saveTimetable: vi.fn().mockResolvedValue(undefined),
-			deleteTimetable: vi.fn().mockResolvedValue(undefined),
-			getActiveTimetableId: vi.fn().mockResolvedValue(null),
-			setActiveTimetableId: vi.fn().mockResolvedValue(undefined),
-			queryCourses: vi.fn().mockResolvedValue([]),
-			getPreferences: vi.fn().mockResolvedValue({}),
-			savePreferences: vi.fn().mockResolvedValue(undefined),
-			getPluginData: vi.fn().mockResolvedValue(null),
-			setPluginData: vi.fn().mockResolvedValue(undefined),
-			deletePluginData: vi.fn().mockResolvedValue(undefined)
-		},
-		vault: {
-			isSupported: async () => false,
-			storeSecret: vi.fn(),
-			getSecret: vi.fn(),
-			removeSecret: vi.fn()
-		},
-		runtime: {
-			sha256: async () => ''
-		}
-	};
-}
-
 describe('locale-sync', () => {
 	let engine: ChronosEngine;
 	const originalNavigator = globalThis.navigator;
 
 	beforeEach(() => {
 		setParaglideLocale.mockClear();
-		engine = new ChronosEngine({ env: createTestEnv(), initialLocale: 'zh-cn' });
+		engine = new ChronosEngine({ env: createMockEnv().env, initialLocale: 'zh-cn' });
 	});
 
 	afterEach(() => {
@@ -116,10 +86,11 @@ describe('locale-sync', () => {
 	});
 
 	it('applySessionAppLocale updates engine without persisting preferences', async () => {
+		const savePreferences = vi.spyOn(engine.env.storage, 'savePreferences');
 		applySessionAppLocale(engine, 'en');
 		expect(engine.locale).toBe('en');
 		expect(setParaglideLocale).toHaveBeenCalledWith('en', { reload: false });
-		expect(engine.env.storage.savePreferences).not.toHaveBeenCalled();
+		expect(savePreferences).not.toHaveBeenCalled();
 	});
 
 	it('syncAppLocaleOnStartup follows the system language', () => {

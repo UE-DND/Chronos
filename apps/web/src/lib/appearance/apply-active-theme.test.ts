@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { ChronosEngine } from '@chronos/core';
+import { createMockEnv } from '@chronos/core/test-utils';
 import { m3DefaultTheme } from '@chronos/plugin-theme-m3';
 const YUMEMITA_THEME_ID = 'yumemita';
 import { applyActiveTheme } from './apply-active-theme';
@@ -34,62 +35,7 @@ function createFakeElement() {
 
 describe('applyActiveTheme', () => {
 	it('keeps plugin theme styling independent of the wallpaper', () => {
-		const engine = new ChronosEngine({
-			env: {
-				platform: 'web',
-				http: {
-					request: async () => ({
-						ok: false,
-						status: 500,
-						statusText: '',
-						headers: {},
-						text: async () => '',
-						json: async <T>() => ({}) as T,
-						bytes: async () => new Uint8Array()
-					})
-				},
-				storage: {
-					getTimetable: async () => null,
-					listTimetables: async () => [],
-					saveTimetable: async () => {},
-					deleteTimetable: async () => {},
-					getActiveTimetableId: async () => null,
-					setActiveTimetableId: async () => {},
-					queryCourses: async () => [],
-					getPreferences: async () => ({
-						schemaVersion: 1,
-						themeMode: 'auto',
-						fontSizeScale: 1,
-						wallpaperSource: 'theme',
-						wallpaperColorEnabled: false,
-						wallpaperMaskEnabled: true,
-
-						timetableLayoutMode: 'fixed',
-						capsuleCornerStyle: 'rounded',
-						hapticFeedbackEnabled: true,
-						prepareReminderMinutes: 30,
-						classNotificationsEnabled: false,
-						analyticsEnabled: true,
-						reduceMotionEnabled: false,
-						currentPeriodHighlightEnabled: true,
-						visualThemeId: 'm3-default'
-					}),
-					savePreferences: async () => {},
-					getPluginData: async () => null,
-					setPluginData: async () => {},
-					deletePluginData: async () => {}
-				},
-				vault: {
-					isSupported: async () => false,
-					storeSecret: async () => {},
-					getSecret: async () => null,
-					removeSecret: async () => {}
-				},
-				runtime: {
-					sha256: async () => ''
-				}
-			}
-		});
+		const engine = new ChronosEngine({ env: createMockEnv().env });
 		engine.themes.registerTheme(m3DefaultTheme);
 		const themeHandle = engine.themes.registerTheme({
 			...m3DefaultTheme,
@@ -115,62 +61,7 @@ describe('applyActiveTheme', () => {
 	});
 
 	it('applies className and workbench colors from ThemeContribution', () => {
-		const engine = new ChronosEngine({
-			env: {
-				platform: 'web',
-				http: {
-					request: async () => ({
-						ok: false,
-						status: 500,
-						statusText: '',
-						headers: {},
-						text: async () => '',
-						json: async <T>() => ({}) as T,
-						bytes: async () => new Uint8Array()
-					})
-				},
-				storage: {
-					getTimetable: async () => null,
-					listTimetables: async () => [],
-					saveTimetable: async () => {},
-					deleteTimetable: async () => {},
-					getActiveTimetableId: async () => null,
-					setActiveTimetableId: async () => {},
-					queryCourses: async () => [],
-					getPreferences: async () => ({
-						schemaVersion: 1,
-						themeMode: 'auto',
-						fontSizeScale: 1,
-						wallpaperSource: 'theme',
-						wallpaperColorEnabled: false,
-						wallpaperMaskEnabled: true,
-
-						timetableLayoutMode: 'fixed',
-						capsuleCornerStyle: 'rounded',
-						hapticFeedbackEnabled: true,
-						prepareReminderMinutes: 30,
-						classNotificationsEnabled: false,
-						analyticsEnabled: true,
-						reduceMotionEnabled: false,
-						currentPeriodHighlightEnabled: true,
-						visualThemeId: 'm3-default'
-					}),
-					savePreferences: async () => {},
-					getPluginData: async () => null,
-					setPluginData: async () => {},
-					deletePluginData: async () => {}
-				},
-				vault: {
-					isSupported: async () => false,
-					storeSecret: async () => {},
-					getSecret: async () => null,
-					removeSecret: async () => {}
-				},
-				runtime: {
-					sha256: async () => ''
-				}
-			}
-		});
+		const engine = new ChronosEngine({ env: createMockEnv().env });
 
 		engine.themes.registerTheme({
 			id: 'custom-theme',

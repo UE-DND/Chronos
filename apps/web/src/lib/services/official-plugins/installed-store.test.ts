@@ -1,49 +1,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vite-plus/test';
 import { ChronosEngine } from '@chronos/core';
-import type { ChronosEnv } from '@chronos/core';
-import { DEFAULT_USER_PREFERENCES } from '@chronos/core';
+import { createMockEnv } from '@chronos/core/test-utils';
 import {
 	emptyInstallationState,
 	OfficialPluginInstalledStore,
 	parseInstallationState
 } from './installed-store';
 import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
-
-function createMockEnv() {
-	const kv = new Map<string, unknown>();
-	const env: ChronosEnv = {
-		platform: 'node',
-		http: { request: vi.fn() },
-		storage: {
-			getTimetable: async () => null,
-			listTimetables: async () => [],
-			saveTimetable: async () => {},
-			deleteTimetable: async () => {},
-			getActiveTimetableId: async () => null,
-			setActiveTimetableId: async () => {},
-			queryCourses: async () => [],
-			getPreferences: async () => ({ ...DEFAULT_USER_PREFERENCES }),
-			savePreferences: async () => {},
-			getPluginData: async <T>(pluginId: string, key: string) =>
-				(kv.get(`${pluginId}:${key}`) as T) ?? null,
-			setPluginData: async <T>(pluginId: string, key: string, val: T) => {
-				kv.set(`${pluginId}:${key}`, val);
-			},
-			deletePluginData: async () => {},
-			onChanged: () => ({ dispose: () => {} })
-		},
-		vault: {
-			isSupported: async () => false,
-			storeSecret: vi.fn(),
-			getSecret: vi.fn(),
-			removeSecret: vi.fn()
-		},
-		runtime: {
-			sha256: async () => 'hash'
-		}
-	};
-	return { env, kv };
-}
 
 describe('OfficialPluginInstalledStore', () => {
 	let engine: ChronosEngine;

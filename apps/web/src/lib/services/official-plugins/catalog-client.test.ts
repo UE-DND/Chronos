@@ -1,55 +1,13 @@
-import { describe, expect, it, vi, beforeEach, type Mock } from 'vite-plus/test';
+import { describe, expect, it, vi, beforeEach } from 'vite-plus/test';
 import { ChronosEngine } from '@chronos/core';
-import type { ChronosEnv, HttpRequestOptions, HttpResponse } from '@chronos/core';
-import { DEFAULT_USER_PREFERENCES } from '@chronos/core';
 import { OfficialPluginCatalogClient } from './catalog-client';
+import {
+	createOfficialPluginMockEnv,
+	httpResponse,
+	type HttpMock
+} from '../../../test-mocks/official-plugin-fixtures';
 
-type HttpMock = Mock<(url: string, options?: HttpRequestOptions) => Promise<HttpResponse>>;
-
-function httpResponse(overrides: Partial<HttpResponse> = {}): HttpResponse {
-	return {
-		status: 200,
-		statusText: 'OK',
-		headers: {},
-		ok: true,
-		text: async () => '',
-		json: async <T>() => undefined as T,
-		bytes: async () => new Uint8Array(),
-		...overrides
-	};
-}
-
-function createMockEnv(httpRequest: HttpMock) {
-	const env: ChronosEnv = {
-		platform: 'node',
-		http: { request: httpRequest },
-		storage: {
-			getTimetable: async () => null,
-			listTimetables: async () => [],
-			saveTimetable: async () => {},
-			deleteTimetable: async () => {},
-			getActiveTimetableId: async () => null,
-			setActiveTimetableId: async () => {},
-			queryCourses: async () => [],
-			getPreferences: async () => ({ ...DEFAULT_USER_PREFERENCES }),
-			savePreferences: async () => {},
-			getPluginData: async () => null,
-			setPluginData: async () => {},
-			deletePluginData: async () => {},
-			onChanged: () => ({ dispose: () => {} })
-		},
-		vault: {
-			isSupported: async () => false,
-			storeSecret: vi.fn(),
-			getSecret: vi.fn(),
-			removeSecret: vi.fn()
-		},
-		runtime: {
-			sha256: async () => 'hash'
-		}
-	};
-	return env;
-}
+const createMockEnv = (httpRequest: HttpMock) => createOfficialPluginMockEnv(httpRequest).env;
 
 describe('OfficialPluginCatalogClient', () => {
 	let engine: ChronosEngine;

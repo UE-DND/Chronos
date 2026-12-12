@@ -1,10 +1,6 @@
 import { describe, it, expect, vi } from 'vite-plus/test';
-import {
-	ChronosEngine,
-	countDistinctCourseNames,
-	type ChronosEnv,
-	type UserPreferences
-} from '@chronos/core';
+import { ChronosEngine, countDistinctCourseNames } from '@chronos/core';
+import { createMockEnv as baseCreateMockEnv } from '@chronos/core/test-utils';
 import { parseHTML } from 'linkedom';
 import { cqutPlugin } from '../src/index';
 import { parseHtmlTimetable, finalizeHtmlPreview } from '../src/html-parser';
@@ -18,50 +14,11 @@ function customDocParser(html: string): Document {
 	return document as unknown as Document;
 }
 
-function createMockEnv(): ChronosEnv {
-	return {
-		platform: 'web',
-		http: { request: vi.fn() },
-		storage: {
-			getTimetable: vi.fn(async () => null),
-			listTimetables: vi.fn(async () => []),
-			saveTimetable: vi.fn(async () => {}),
-			deleteTimetable: vi.fn(async () => {}),
-			getActiveTimetableId: vi.fn(async () => null),
-			setActiveTimetableId: vi.fn(async () => {}),
-			queryCourses: vi.fn(async () => []),
-			getPreferences: vi.fn(async (): Promise<UserPreferences> => ({
-				schemaVersion: 1,
-				themeMode: 'auto',
-				fontSizeScale: 1,
-				wallpaperSource: 'theme',
-				wallpaperColorEnabled: false,
-				wallpaperMaskEnabled: true,
-				timetableLayoutMode: 'fixed',
-				capsuleCornerStyle: 'rounded',
-				hapticFeedbackEnabled: true,
-				prepareReminderMinutes: 30,
-				classNotificationsEnabled: false,
-				analyticsEnabled: true,
-				reduceMotionEnabled: false,
-				currentPeriodHighlightEnabled: true
-			})),
-			savePreferences: vi.fn(async () => {}),
-			getPluginData: vi.fn(async () => null),
-			setPluginData: vi.fn(async () => {}),
-			deletePluginData: vi.fn(async () => {})
-		},
-		vault: {
-			isSupported: vi.fn(async () => true),
-			storeSecret: vi.fn(async () => {}),
-			getSecret: vi.fn(async () => null),
-			removeSecret: vi.fn(async () => {})
-		},
-		runtime: {
-			sha256: vi.fn(async () => '')
-		}
-	};
-}
+const createMockEnv = () =>
+	baseCreateMockEnv({
+		vault: { isSupported: vi.fn(async () => true) },
+		runtime: { sha256: vi.fn(async () => '') }
+	}).env;
 
 const sampleHtml = `
 <!DOCTYPE html>

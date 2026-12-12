@@ -5,88 +5,20 @@ import {
 	createTimetable,
 	type ChronosContext,
 	type ChronosEnv,
-	type CourseBadge,
-	type Timetable,
-	type UserPreferences
+	type CourseBadge
 } from '@chronos/core';
+import { createMockEnv as baseCreateMockEnv } from '@chronos/core/test-utils';
 import { get } from 'svelte/store';
 import { ReactiveChronosController } from '../src/reactivity/engine-controller.svelte';
 import { createChronosUiView } from '../src/reactivity/chronos-ui-view';
 import { createPluginUiProps } from '../src/plugin-screen/plugin-ui-props';
 import { createEdgeBarActions } from '../src/plugin-screen/edge-bar-actions.svelte';
 
-function createMockEnv(): ChronosEnv {
-	const timetables = new Map<string, Timetable>();
-	let activeId: string | null = null;
-	let prefs: UserPreferences = {
-		schemaVersion: 1,
-		themeMode: 'auto',
-		fontSizeScale: 1,
-		wallpaperSource: 'theme',
-		wallpaperColorEnabled: false,
-		wallpaperMaskEnabled: true,
-		timetableLayoutMode: 'fixed',
-		capsuleCornerStyle: 'rounded',
-		hapticFeedbackEnabled: true,
-		prepareReminderMinutes: 30,
-		classNotificationsEnabled: false,
-		analyticsEnabled: true,
-		reduceMotionEnabled: false,
-		currentPeriodHighlightEnabled: true
-	};
-	const pluginData = new Map<string, unknown>();
-
-	return {
-		platform: 'web',
-		http: {
-			request: vi.fn()
-		},
-		storage: {
-			getTimetable: vi.fn(async (id: string) => timetables.get(id) ?? null),
-			listTimetables: vi.fn(async () =>
-				Array.from(timetables.values()).map((t) => ({
-					id: t.id,
-					name: t.name,
-					updatedAt: t.updatedAt
-				}))
-			),
-			saveTimetable: vi.fn(async (t: Timetable) => {
-				timetables.set(t.id, t);
-			}),
-			deleteTimetable: vi.fn(async (id: string) => {
-				timetables.delete(id);
-			}),
-			getActiveTimetableId: vi.fn(async () => activeId),
-			setActiveTimetableId: vi.fn(async (id: string) => {
-				activeId = id;
-			}),
-			queryCourses: vi.fn(async () => []),
-			getPreferences: vi.fn(async () => ({ ...prefs })),
-			savePreferences: vi.fn(async (p: Partial<UserPreferences>) => {
-				prefs = { ...prefs, ...p };
-			}),
-			getPluginData: vi.fn(async (pId: string, k: string) => {
-				const val = pluginData.get(`${pId}:${k}`);
-				return val !== undefined ? (val as never) : null;
-			}),
-			setPluginData: vi.fn(async <T>(pId: string, k: string, v: T) => {
-				pluginData.set(`${pId}:${k}`, v);
-			}),
-			deletePluginData: vi.fn(async (pId: string, k: string) => {
-				pluginData.delete(`${pId}:${k}`);
-			})
-		},
-		vault: {
-			isSupported: vi.fn(async () => true),
-			storeSecret: vi.fn(async () => {}),
-			getSecret: vi.fn(async () => null),
-			removeSecret: vi.fn(async () => {})
-		},
-		runtime: {
-			sha256: vi.fn(async () => 'mock-hash')
-		}
-	};
-}
+const createMockEnv = (): ChronosEnv =>
+	baseCreateMockEnv({
+		vault: { isSupported: vi.fn(async () => true) },
+		runtime: { sha256: vi.fn(async () => 'mock-hash') }
+	}).env;
 
 describe('ReactiveChronosController', () => {
 	let engine: ChronosEngine;
@@ -120,7 +52,7 @@ describe('ReactiveChronosController', () => {
 		const notify = vi.spyOn(controller, 'notify');
 		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const failure = new Error('List read failed');
-		vi.mocked(env.storage.listTimetables).mockRejectedValueOnce(failure);
+		vi.spyOn(env.storage, 'listTimetables').mockRejectedValueOnce(failure);
 		try {
 			const saved = await controller.createTimetable('Committed');
 			expect(controller.timetables).toContainEqual(

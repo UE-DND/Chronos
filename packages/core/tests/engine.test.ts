@@ -4,7 +4,8 @@ import { createTimetable } from '../src/domain/timetable';
 import type { Timetable } from '../src/domain/timetable';
 import { createCourse } from '../src/domain/course';
 import { DEFAULT_USER_PREFERENCES } from '../src/domain/preferences';
-import type { ChronosEnv, StorageChangeEvent } from '../src/types/env';
+import { createMockEnv as baseCreateMockEnv } from '../src/test-utils/create-mock-env';
+import type { ChronosEnv } from '../src/types/env';
 import type { ChronosContext, ChronosPlugin } from '../src/types/context';
 import { defineSchema } from '../src/schema/schema';
 import { IPluginHttpService, StorageClearError } from '../src/types/services';
@@ -18,11 +19,6 @@ function deferred<T>() {
 }
 
 function createMockEnv(options?: { holdList?: boolean }) {
-	const timetables = new Map<string, Timetable>();
-	let activeId: string | null = null;
-	let prefs = { ...DEFAULT_USER_PREFERENCES };
-	const kv = new Map<string, unknown>();
-	const listeners = new Set<(e: StorageChangeEvent) => void>();
 	let releaseList = () => {};
 	const listHeld = options?.holdList
 		? new Promise<void>((resolve) => {
@@ -30,75 +26,23 @@ function createMockEnv(options?: { holdList?: boolean }) {
 			})
 		: Promise.resolve();
 
-	const env: ChronosEnv = {
-		platform: 'node',
-		http: {
-			request: vi.fn()
-		},
-		storage: {
-			getTimetable: async (id: string) => timetables.get(id) ?? null,
-			listTimetables: async () => {
-				const snapshot = Array.from(timetables.values()).map((t) => ({
-					id: t.id,
-					name: t.name,
-					updatedAt: t.updatedAt
-				}));
-				await listHeld;
-				return snapshot;
-			},
-			saveTimetable: async (t: Timetable) => {
-				timetables.set(t.id, t);
-			},
-			deleteTimetable: async (id: string) => {
-				timetables.delete(id);
-			},
-			getActiveTimetableId: async () => activeId,
-			setActiveTimetableId: async (id: string) => {
-				activeId = id || null;
-			},
-			queryCourses: async () => [],
-			getPreferences: async () => prefs,
-			savePreferences: async (patch) => {
-				prefs = { ...prefs, ...patch };
-			},
-			getPluginData: async <T>(pluginId: string, key: string): Promise<T | null> =>
-				(kv.get(`${pluginId}:${key}`) as T) ?? null,
-			setPluginData: async <T>(pluginId: string, key: string, val: T): Promise<void> => {
-				kv.set(`${pluginId}:${key}`, val);
-			},
-			deletePluginData: async (pluginId: string, key: string): Promise<void> => {
-				kv.delete(`${pluginId}:${key}`);
-			},
-			clearPluginData: async () => {},
-			onChanged: (l: (e: StorageChangeEvent) => void) => {
-				listeners.add(l);
-				return { dispose: () => listeners.delete(l) };
-			},
-			clearAllData: async () => {
-				timetables.clear();
-				activeId = null;
-				prefs = { ...DEFAULT_USER_PREFERENCES };
-				kv.clear();
-			}
-		} as ChronosEnv['storage'] & { clearAllData: () => Promise<void> },
-		vault: {
-			isSupported: async () => false,
-			storeSecret: vi.fn(),
-			getSecret: vi.fn(),
-			removeSecret: vi.fn()
-		},
-		runtime: {
-			sha256: async () => 'hash'
-		}
+	const mock = baseCreateMockEnv({ platform: 'node', clearAllData: true });
+	mock.env.storage.listTimetables = async () => {
+		const snapshot = Array.from(mock.timetables.values()).map((t) => ({
+			id: t.id,
+			name: t.name,
+			updatedAt: t.updatedAt
+		}));
+		await listHeld;
+		return snapshot;
 	};
-
 	return {
-		env,
-		timetables,
+		env: mock.env as ChronosEnv & {
+			storage: ChronosEnv['storage'] & { clearAllData: () => Promise<void> };
+		},
+		timetables: mock.timetables,
 		releaseList,
-		triggerStorageChange: async (e: StorageChangeEvent) => {
-			await Promise.all([...listeners].map((l) => Promise.resolve(l(e))));
-		}
+		triggerStorageChange: mock.triggerStorageChangeAsync
 	};
 }
 

@@ -1,12 +1,6 @@
 import { describe, it, expect, vi } from 'vite-plus/test';
-import {
-	ChronosEngine,
-	ImportSlotError,
-	type ChronosEnv,
-	type HttpResponse,
-	type Timetable,
-	type UserPreferences
-} from '@chronos/core';
+import { ChronosEngine, ImportSlotError, type ChronosEnv, type HttpResponse } from '@chronos/core';
+import { createMockEnv as baseCreateMockEnv, makeHttpResponse } from '@chronos/core/test-utils';
 import { cqutPlugin, parseCqutScheduleData, CQUT_DEFAULT_CAMPUS_PERIOD_TIMES } from '../src/index';
 import { SOURCE_CQUT_MESSAGES } from '../src/messages';
 
@@ -14,31 +8,7 @@ const t = (key: string) =>
 	SOURCE_CQUT_MESSAGES['zh-cn'][key as keyof (typeof SOURCE_CQUT_MESSAGES)['zh-cn']];
 
 function createMockEnv(httpResponse?: HttpResponse): ChronosEnv {
-	const timetables = new Map<string, Timetable>();
-	let activeId: string | null = null;
-	const prefs: UserPreferences = {
-		schemaVersion: 1,
-		themeMode: 'auto',
-		fontSizeScale: 1,
-		wallpaperSource: 'theme',
-		wallpaperColorEnabled: false,
-		wallpaperMaskEnabled: true,
-		timetableLayoutMode: 'fixed',
-		capsuleCornerStyle: 'rounded',
-		hapticFeedbackEnabled: true,
-		prepareReminderMinutes: 30,
-		classNotificationsEnabled: false,
-		analyticsEnabled: true,
-		reduceMotionEnabled: false,
-		currentPeriodHighlightEnabled: true
-	};
-	const pluginData = new Map<string, unknown>();
-
-	const defaultResponse: HttpResponse = {
-		status: 200,
-		statusText: 'OK',
-		ok: true,
-		headers: {},
+	const defaultResponse = makeHttpResponse({
 		text: async () => JSON.stringify({ studentName: '张三' }),
 		json: async <T = unknown>() =>
 			({
@@ -64,50 +34,18 @@ function createMockEnv(httpResponse?: HttpResponse): ChronosEnv {
 						}
 					]
 				}
-			}) as T,
-		bytes: async () => new Uint8Array()
-	};
+			}) as T
+	});
 
-	return {
-		platform: 'web',
+	return baseCreateMockEnv({
 		http: {
 			supportsPluginServer: () => true,
 			request: vi.fn(async () => httpResponse ?? defaultResponse),
 			proxy: vi.fn(async () => httpResponse ?? defaultResponse)
 		},
-		storage: {
-			getTimetable: vi.fn(async (id: string) => timetables.get(id) ?? null),
-			listTimetables: vi.fn(async () => []),
-			saveTimetable: vi.fn(async () => {}),
-			deleteTimetable: vi.fn(async () => {}),
-			getActiveTimetableId: vi.fn(async () => activeId),
-			setActiveTimetableId: vi.fn(async (id: string) => {
-				activeId = id;
-			}),
-			queryCourses: vi.fn(async () => []),
-			getPreferences: vi.fn(async (): Promise<UserPreferences> => ({ ...prefs })),
-			savePreferences: vi.fn(async () => {}),
-			getPluginData: vi.fn(async (pId: string, k: string) => {
-				const val = pluginData.get(`${pId}:${k}`);
-				return val !== undefined ? (val as never) : null;
-			}),
-			setPluginData: vi.fn(async <T>(pId: string, k: string, v: T) => {
-				pluginData.set(`${pId}:${k}`, v);
-			}),
-			deletePluginData: vi.fn(async (pId: string, k: string) => {
-				pluginData.delete(`${pId}:${k}`);
-			})
-		},
-		vault: {
-			isSupported: vi.fn(async () => true),
-			storeSecret: vi.fn(async () => {}),
-			getSecret: vi.fn(async () => null),
-			removeSecret: vi.fn(async () => {})
-		},
-		runtime: {
-			sha256: vi.fn(async () => 'hash')
-		}
-	};
+		vault: { isSupported: vi.fn(async () => true) },
+		runtime: { sha256: vi.fn(async () => 'hash') }
+	}).env;
 }
 
 describe('cqutPlugin', () => {

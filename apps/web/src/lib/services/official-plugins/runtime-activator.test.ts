@@ -1,27 +1,10 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vite-plus/test';
 import { ChronosEngine, IPluginHttpService } from '@chronos/core';
-import type { ChronosEnv } from '@chronos/core';
-import { DEFAULT_USER_PREFERENCES } from '@chronos/core';
+import { createMockEnv } from '@chronos/core/test-utils';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import type { ImageRepository } from '#lib/storage/image-repository.ts';
 import type { InstalledOfficialPluginRecord } from './official-plugin-types';
-
-const SAMPLE_BUNDLE = `
-export default {
-  id: 'test-plugin',
-  name: function () { return 'Test'; },
-  version: '1.0.0',
-  apply: function (ctx) {
-    ctx.registerSlot('mine.item', {
-      id: 'test-item',
-      sectionId: 'app-support',
-      title: function () { return 'Test'; },
-      href: '/test',
-      order: 1
-    });
-  }
-};
-`;
+import { SAMPLE_PLUGIN_BUNDLE as SAMPLE_BUNDLE } from '../../../test-mocks/official-plugin-fixtures';
 
 const THEME_COLORS_JSON = JSON.stringify({
 	id: 'theme-test',
@@ -32,38 +15,6 @@ const THEME_COLORS_JSON = JSON.stringify({
 	}
 });
 
-function createMockEnv() {
-	const env: ChronosEnv = {
-		platform: 'node',
-		http: { request: vi.fn() },
-		storage: {
-			getTimetable: async () => null,
-			listTimetables: async () => [],
-			saveTimetable: async () => {},
-			deleteTimetable: async () => {},
-			getActiveTimetableId: async () => null,
-			setActiveTimetableId: async () => {},
-			queryCourses: async () => [],
-			getPreferences: async () => ({ ...DEFAULT_USER_PREFERENCES }),
-			savePreferences: async () => {},
-			getPluginData: async () => null,
-			setPluginData: async () => {},
-			deletePluginData: async () => {},
-			onChanged: () => ({ dispose: () => {} })
-		},
-		vault: {
-			isSupported: async () => false,
-			storeSecret: vi.fn(),
-			getSecret: vi.fn(),
-			removeSecret: vi.fn()
-		},
-		runtime: {
-			sha256: async () => 'hash'
-		}
-	};
-	return env;
-}
-
 describe('OfficialPluginRuntimeActivator', () => {
 	let engine: ChronosEngine;
 	let activator: OfficialPluginRuntimeActivator;
@@ -71,7 +22,10 @@ describe('OfficialPluginRuntimeActivator', () => {
 
 	beforeEach(async () => {
 		installed = new Set();
-		engine = new ChronosEngine({ env: createMockEnv(), onNotification: vi.fn() });
+		engine = new ChronosEngine({
+			env: createMockEnv({ platform: 'node' }).env,
+			onNotification: vi.fn()
+		});
 		await engine.init();
 		activator = new OfficialPluginRuntimeActivator(engine, (id) =>
 			installed.has(id)
@@ -152,7 +106,7 @@ describe('OfficialPluginRuntimeActivator', () => {
 		async (source) => {
 			const wallpaper = new Blob(['cached wallpaper']);
 			const hash = 'a'.repeat(64);
-			const env = createMockEnv();
+			const { env } = createMockEnv({ platform: 'node' });
 			env.runtime.sha256 = async () => hash;
 			const hybridEngine = new ChronosEngine({ env });
 			const getImage = vi.fn().mockResolvedValue(wallpaper);
