@@ -2,9 +2,6 @@
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import SecondaryPageShell from '#lib/components/SecondaryPageShell.svelte';
 	import PluginsScreen from '#lib/components/plugins/PluginsScreen.svelte';
-	import { getAppController } from '#lib/services/app-engine.ts';
-
-	const controller = getAppController();
 </script>
 
 <SecondaryPageShell

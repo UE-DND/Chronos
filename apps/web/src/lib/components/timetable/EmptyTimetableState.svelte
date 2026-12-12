@@ -5,9 +5,6 @@
 	import { trackEvent } from '#lib/client/analytics.ts';
 	import { onboardingController } from '#lib/client/onboarding.svelte.ts';
 	import Button from '#lib/components/ui/Button.svelte';
-	import { getAppController } from '#lib/services/app-engine.ts';
-
-	const controller = getAppController();
 
 	function handleImportClick() {
 		trackEvent('empty_import_click');

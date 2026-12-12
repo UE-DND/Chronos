@@ -7,10 +7,8 @@
 	import SecondaryPageShell from '#lib/components/SecondaryPageShell.svelte';
 	import CourseEditorScreen from '#lib/components/timetable/CourseEditorScreen.svelte';
 	import { createCourseEditor } from '#lib/timetable/course-editor.svelte.ts';
-	import { getAppController } from '#lib/services/app-engine.ts';
 
 	const shell = getContext<AppShellController>('appShell');
-	const controller = getAppController();
 	const courseId = $derived(page.url.searchParams.get('courseId'));
 	const pageTitle = $derived(hostT(courseId ? 'route.courseEdit' : 'route.courseAdd'));
 

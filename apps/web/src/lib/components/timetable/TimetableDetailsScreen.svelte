@@ -8,15 +8,12 @@
 	import type { EdgeBarAction } from '@chronos/ui-kit';
 	import { Check, Refresh } from '#lib/icons/index.ts';
 	import { validatePeriodTimes } from '@chronos/core';
-	import { getAppController } from '#lib/services/app-engine.ts';
 
 	let {
 		editor
 	}: {
 		editor: TimetableDetailsController;
 	} = $props();
-
-	const controller = getAppController();
 
 	const periodsBlocked = $derived(
 		editor.draft ? validatePeriodTimes(editor.draft.academicConfig.periodTimes).length > 0 : false

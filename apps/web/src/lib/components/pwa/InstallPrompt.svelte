@@ -5,9 +5,6 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import { pwaInstallController } from '#lib/client/pwa-install.svelte.ts';
-	import { getAppController } from '#lib/services/app-engine.ts';
-
-	const controller = getAppController();
 
 	function goToInstallPage() {
 		programmaticClose = true;

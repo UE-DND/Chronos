@@ -4,13 +4,10 @@
 	import Card from '#lib/components/ui/Card.svelte';
 	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import { pwaInstallController } from '#lib/client/pwa-install.svelte.ts';
-	import { getAppController } from '#lib/services/app-engine.ts';
 
 	import { CheckCircleFill, IosShareFill, RocketLaunchFill } from '#lib/icons/index.ts';
 
 	let { inOnboarding = false }: { inOnboarding?: boolean } = $props();
-
-	const controller = getAppController();
 
 	async function handleInstallAction() {
 		if (pwaInstallController.canPrompt) {

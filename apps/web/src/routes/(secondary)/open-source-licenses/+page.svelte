@@ -4,9 +4,6 @@
 	import SecondaryPageShell from '#lib/components/SecondaryPageShell.svelte';
 	import MineSection from '#lib/components/mine/MineSection.svelte';
 	import MineRow from '#lib/components/mine/MineRow.svelte';
-	import { getAppController } from '#lib/services/app-engine.ts';
-
-	const controller = getAppController();
 </script>
 
 <SecondaryPageShell

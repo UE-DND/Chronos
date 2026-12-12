@@ -150,6 +150,58 @@
 	}
 </script>
 
+{#snippet statItem(label: string, value: string)}
+	<div class="flex min-w-0 flex-col gap-0.5">
+		<dt class="text-body-small text-supporting text-on-surface-variant">{label}</dt>
+		<dd class="text-body-large font-sans font-semibold text-on-surface tabular-nums">{value}</dd>
+	</div>
+{/snippet}
+
+{#snippet modeOption(
+	mode: ImportMode,
+	idSuffix: string,
+	selected: boolean,
+	disabled: boolean,
+	iconToneClass: string,
+	Icon: typeof Add,
+	title: string,
+	desc: string
+)}
+	<label
+		aria-disabled={disabled || undefined}
+		class={[
+			'relative flex min-h-16 w-full items-center gap-3.5 px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand',
+			disabled ? 'cursor-not-allowed opacity-45' : 'ui-row-state cursor-pointer'
+		]}
+	>
+		<span class={['ui-leading-icon', iconToneClass]} aria-hidden="true">
+			<Icon />
+		</span>
+		<span class="flex min-w-0 flex-1 flex-col justify-center text-left">
+			<span
+				id="{instanceId}-mode-{idSuffix}-label"
+				class="confirm-mode-title text-body-large break-words text-on-surface"
+			>
+				{title}
+			</span>
+			<span
+				id="{instanceId}-mode-{idSuffix}-desc"
+				class="text-body-small text-supporting mt-0.5 break-words text-on-surface-variant"
+			>
+				{desc}
+			</span>
+		</span>
+		<Radio
+			name="import-mode"
+			checked={selected}
+			{disabled}
+			aria-labelledby="{instanceId}-mode-{idSuffix}-label"
+			aria-describedby="{instanceId}-mode-{idSuffix}-desc"
+			onchange={(event) => handleImportModeChange(mode, event)}
+		/>
+	</label>
+{/snippet}
+
 {#snippet validationHint(message: string)}
 	<div
 		role="status"
@@ -180,31 +232,13 @@
 				<dl
 					class="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-3 rounded-inset bg-surface-variant/75 px-3.5 py-2.5 dark:bg-surface-container-high/60"
 				>
-					<div class="flex min-w-0 flex-col gap-0.5">
-						<dt class="text-body-small text-supporting text-on-surface-variant">
-							{hostT('transfer.confirm.stats.courses')}
-						</dt>
-						<dd class="text-body-large font-sans font-semibold text-on-surface tabular-nums">
-							{hostT('transfer.confirm.stats.courseCountValue', { count: displayedCourseCount })}
-						</dd>
-					</div>
-					<div class="flex min-w-0 flex-col gap-0.5">
-						<dt class="text-body-small text-supporting text-on-surface-variant">
-							{hostT('transfer.confirm.stats.weeks')}
-						</dt>
-						<dd class="text-body-large font-sans font-semibold text-on-surface tabular-nums">
-							{weekRangeLabel}
-						</dd>
-					</div>
+					{@render statItem(
+						hostT('transfer.confirm.stats.courses'),
+						hostT('transfer.confirm.stats.courseCountValue', { count: displayedCourseCount })
+					)}
+					{@render statItem(hostT('transfer.confirm.stats.weeks'), weekRangeLabel)}
 					{#if termStartLabel}
-						<div class="flex min-w-0 flex-col gap-0.5">
-							<dt class="text-body-small text-supporting text-on-surface-variant">
-								{hostT('transfer.confirm.stats.termStart')}
-							</dt>
-							<dd class="text-body-large font-sans font-semibold text-on-surface tabular-nums">
-								{termStartLabel}
-							</dd>
-						</div>
+						{@render statItem(hostT('transfer.confirm.stats.termStart'), termStartLabel)}
 					{/if}
 				</dl>
 
@@ -261,83 +295,30 @@
 			</h3>
 
 			<div class="ui-section-surface" role="radiogroup" aria-labelledby="{instanceId}-mode-heading">
-				<label
-					class="ui-row-state relative flex min-h-16 w-full cursor-pointer items-center gap-3.5 px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand"
-				>
-					<span
-						class={['ui-leading-icon', !isOverwriteMode ? 'tone-primary' : 'tone-neutral']}
-						aria-hidden="true"
-					>
-						<Add />
-					</span>
-					<span class="flex min-w-0 flex-1 flex-col justify-center text-left">
-						<span
-							id="{instanceId}-mode-new-label"
-							class="confirm-mode-title text-body-large break-words text-on-surface"
-						>
-							{hostT('transfer.confirm.mode.asNew')}
-						</span>
-						<span
-							id="{instanceId}-mode-new-desc"
-							class="text-body-small text-supporting mt-0.5 break-words text-on-surface-variant"
-						>
-							{hostT('transfer.confirm.mode.asNewDesc')}
-						</span>
-					</span>
-					<Radio
-						name="import-mode"
-						checked={!isOverwriteMode}
-						aria-labelledby="{instanceId}-mode-new-label"
-						aria-describedby="{instanceId}-mode-new-desc"
-						onchange={(event) => handleImportModeChange(ImportMode.AS_NEW, event)}
-					/>
-				</label>
-
-				<label
-					aria-disabled={!canOverwrite || undefined}
-					class={[
-						'relative flex min-h-16 w-full items-center gap-3.5 px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand',
-						canOverwrite ? 'ui-row-state cursor-pointer' : 'cursor-not-allowed opacity-45'
-					]}
-				>
-					<span
-						class={[
-							'ui-leading-icon',
-							isOverwriteMode
-								? 'bg-error-container-subtle text-on-error-container-subtle'
-								: 'tone-neutral'
-						]}
-						aria-hidden="true"
-					>
-						<Refresh />
-					</span>
-					<span class="flex min-w-0 flex-1 flex-col justify-center text-left">
-						<span
-							id="{instanceId}-mode-overwrite-label"
-							class="confirm-mode-title text-body-large break-words text-on-surface"
-						>
-							{hostT('transfer.confirm.mode.overwrite')}
-						</span>
-						<span
-							id="{instanceId}-mode-overwrite-desc"
-							class="text-body-small text-supporting mt-0.5 break-words text-on-surface-variant"
-						>
-							{currentTimetableName
-								? hostT('transfer.confirm.mode.currentDesc', {
-										name: currentTimetableName
-									})
-								: hostT('transfer.confirm.noOverwrite')}
-						</span>
-					</span>
-					<Radio
-						name="import-mode"
-						checked={isOverwriteMode}
-						disabled={!canOverwrite}
-						aria-labelledby="{instanceId}-mode-overwrite-label"
-						aria-describedby="{instanceId}-mode-overwrite-desc"
-						onchange={(event) => handleImportModeChange(ImportMode.OVERWRITE_CURRENT, event)}
-					/>
-				</label>
+				{@render modeOption(
+					ImportMode.AS_NEW,
+					'new',
+					!isOverwriteMode,
+					false,
+					!isOverwriteMode ? 'tone-primary' : 'tone-neutral',
+					Add,
+					hostT('transfer.confirm.mode.asNew'),
+					hostT('transfer.confirm.mode.asNewDesc')
+				)}
+				{@render modeOption(
+					ImportMode.OVERWRITE_CURRENT,
+					'overwrite',
+					isOverwriteMode,
+					!canOverwrite,
+					isOverwriteMode
+						? 'bg-error-container-subtle text-on-error-container-subtle'
+						: 'tone-neutral',
+					Refresh,
+					hostT('transfer.confirm.mode.overwrite'),
+					currentTimetableName
+						? hostT('transfer.confirm.mode.currentDesc', { name: currentTimetableName })
+						: hostT('transfer.confirm.noOverwrite')
+				)}
 			</div>
 
 			{#if isOverwriteMode && currentTimetableName}

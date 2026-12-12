@@ -110,6 +110,15 @@
 	}
 </script>
 
+{#snippet sectionHeading(title: string, count: number)}
+	<div class="flex items-center justify-between px-1">
+		<h3 class="text-label-large font-command font-medium text-on-surface">{title}</h3>
+		<span class="text-label-small text-supporting text-on-surface-variant">
+			{hostT('plugins.builtin.count', { count })}
+		</span>
+	</div>
+{/snippet}
+
 {#snippet tabHeader()}
 	<div class="mx-auto w-full max-w-lg">
 		<SegmentedControl
@@ -145,14 +154,10 @@
 			{/if}
 			{#if screen.state.activeInstallTasks.length > 0}
 				<section class="ui-section">
-					<div class="flex items-center justify-between px-1">
-						<h3 class="text-label-large font-command font-medium text-on-surface">
-							{hostT('plugins.installing.heading')}
-						</h3>
-						<span class="text-label-small text-supporting text-on-surface-variant">
-							{hostT('plugins.builtin.count', { count: screen.state.activeInstallTasks.length })}
-						</span>
-					</div>
+					{@render sectionHeading(
+						hostT('plugins.installing.heading'),
+						screen.state.activeInstallTasks.length
+					)}
 					<div class="ui-section-surface [&>*+*]:border-t [&>*+*]:border-border/40">
 						{#each screen.state.activeInstallTasks as task (task.pluginId)}
 							{@const manifest = task.manifest}
@@ -190,16 +195,10 @@
 			{/if}
 
 			<section class="ui-section">
-				<div class="flex items-center justify-between px-1">
-					<h3 class="text-label-large font-command font-medium text-on-surface">
-						{hostT('plugins.installed.heading')}
-					</h3>
-					<span class="text-label-small text-supporting text-on-surface-variant"
-						>{hostT('plugins.builtin.count', {
-							count: screen.state.installedRecords.length
-						})}</span
-					>
-				</div>
+				{@render sectionHeading(
+					hostT('plugins.installed.heading'),
+					screen.state.installedRecords.length
+				)}
 
 				{#if screen.state.installedRecords.length === 0}
 					<div

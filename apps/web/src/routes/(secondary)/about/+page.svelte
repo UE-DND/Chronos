@@ -4,10 +4,8 @@
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import SecondaryPageShell from '#lib/components/SecondaryPageShell.svelte';
 	import AboutScreen from '#lib/components/about/AboutScreen.svelte';
-	import { getAppController } from '#lib/services/app-engine.ts';
 
 	const shell = getContext<AppShellController>('appShell');
-	const controller = getAppController();
 </script>
 
 <SecondaryPageShell title={hostT('route.about')} backFallback={{ kind: 'shell', tab: 'mine' }}>
