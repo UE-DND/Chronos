@@ -24,3 +24,11 @@ export function scopedStorage(storage: Storage, prefix = storageNamespace.prefix
 }
 export const appLocalStorage = () => scopedStorage(localStorage);
 export const appSessionStorage = () => scopedStorage(sessionStorage);
+
+/** Remove all keys in a Web Storage object that start with the given prefix. */
+export function clearKeysWithPrefix(storage: Storage, prefix: string): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(
+		(key): key is string => key !== null && key.startsWith(prefix)
+	);
+	for (const key of keys) storage.removeItem(key);
+}

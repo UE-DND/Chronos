@@ -32,3 +32,27 @@ export function mergeAbortSignals(signals: AbortSignal[]): {
 	}
 	return { signal: controller.signal, dispose };
 }
+
+/** Creates a combined timeout + caller AbortSignal with explicit cleanup. */
+export function createRequestSignal(options?: {
+	timeoutMs?: number;
+	signal?: AbortSignal;
+	timeoutReason?: unknown;
+}): { signal?: AbortSignal; dispose(): void } {
+	const controller = options?.timeoutMs ? new AbortController() : undefined;
+	const timeoutId =
+		options?.timeoutMs && controller
+			? setTimeout(() => controller.abort(options.timeoutReason), options.timeoutMs)
+			: undefined;
+	const signals = [options?.signal, controller?.signal].filter(
+		(s): s is AbortSignal => s !== undefined
+	);
+	const merged = signals.length > 0 ? mergeAbortSignals(signals) : undefined;
+	return {
+		signal: merged?.signal,
+		dispose() {
+			if (timeoutId !== undefined) clearTimeout(timeoutId);
+			merged?.dispose();
+		}
+	};
+}

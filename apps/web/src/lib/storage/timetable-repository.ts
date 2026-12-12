@@ -1,6 +1,6 @@
 import type { Course, CourseQueryFilter, CourseQueryHit, Timetable } from '@chronos/core';
 import { countDistinctCourseNames, matchesCourseQuery } from '@chronos/core';
-import type { ChronosDB } from '#lib/storage/db.ts';
+import { estimateJsonRowsBytes, type ChronosDB } from '#lib/storage/db.ts';
 import {
 	courseFromRow,
 	courseToRow,
@@ -156,15 +156,6 @@ export class TimetableRepository {
 			this.database.timetables.toArray(),
 			this.database.courses.toArray()
 		]);
-
-		const encoder = new TextEncoder();
-		let total = 0;
-		for (const row of timetables) {
-			total += encoder.encode(JSON.stringify(row)).length;
-		}
-		for (const row of courses) {
-			total += encoder.encode(JSON.stringify(row)).length;
-		}
-		return total;
+		return estimateJsonRowsBytes(timetables) + estimateJsonRowsBytes(courses);
 	}
 }

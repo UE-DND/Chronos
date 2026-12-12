@@ -7,7 +7,7 @@ import type {
 	HttpResponse,
 	IHttpService
 } from '@chronos/core';
-import { mergeAbortSignals } from '#lib/utils/abort-signal.ts';
+import { createRequestSignal } from '#lib/utils/abort-signal.ts';
 import { deploymentHasServerPlugins } from '#lib/boot/plugin-proxy-meta.generated.ts';
 
 const base = resolve('').replace(/\/$/, '');
@@ -199,46 +199,29 @@ export class WebHttpProxyProvider implements IHttpService {
 	}
 
 	async request(url: string, options?: HttpRequestOptions): Promise<HttpResponse> {
-		const controller = options?.timeoutMs ? new AbortController() : undefined;
-		const timeoutId =
-			options?.timeoutMs && controller
-				? setTimeout(
-						() => controller.abort(new DOMException('Request timed out', 'TimeoutError')),
-						options.timeoutMs
-					)
-				: undefined;
-		const finishRequest = () => {
-			if (timeoutId !== undefined) clearTimeout(timeoutId);
-			mergedSignal?.dispose();
-		};
-		const abortSignals = [options?.signal, controller?.signal].filter(
-			(signal): signal is AbortSignal => signal !== undefined
-		);
-		const mergedSignal = abortSignals.length > 0 ? mergeAbortSignals(abortSignals) : undefined;
-		const requestSignal = mergedSignal?.signal;
+		const req = createRequestSignal({
+			timeoutMs: options?.timeoutMs,
+			signal: options?.signal,
+			timeoutReason: new DOMException('Request timed out', 'TimeoutError')
+		});
+		const requestSignal = req.signal;
 
 		try {
-			if (options?.bypassCors && !deploymentHasServerPlugins()) {
-				throw new Error('Server-side proxy is not available in this build');
-			}
-
-			if (options?.bypassCors) assertProxyDestinationAllowed(url, this.allowedDomains);
-
-			const headers = new Headers(options?.headers);
-
-			let body: BodyInit | undefined;
-			if (options?.body) {
-				if (typeof options.body === 'string') {
-					body = options.body;
-				} else {
-					body = options.body as unknown as Uint8Array<ArrayBuffer>;
+			if (options?.bypassCors) {
+				if (!deploymentHasServerPlugins()) {
+					throw new Error('Server-side proxy is not available in this build');
 				}
+				assertProxyDestinationAllowed(url, this.allowedDomains);
 			}
 
 			const response = await fetch(resolveRequestUrl(url), {
 				method: options?.method ?? 'GET',
-				headers,
-				body,
+				headers: new Headers(options?.headers),
+				body: options?.body
+					? typeof options.body === 'string'
+						? options.body
+						: (options.body as unknown as Uint8Array<ArrayBuffer>)
+					: undefined,
 				cache: options?.cache,
 				signal: requestSignal
 			});
@@ -247,7 +230,7 @@ export class WebHttpProxyProvider implements IHttpService {
 			response.headers.forEach((val, key) => {
 				responseHeaders[key] = val;
 			});
-			if (!response.body) finishRequest();
+			if (!response.body) req.dispose();
 			// fetch resolves at headers; the same deadline must also cover body consumption.
 			const consume = async <T>(read: () => Promise<T>): Promise<T> => {
 				try {
@@ -257,7 +240,7 @@ export class WebHttpProxyProvider implements IHttpService {
 					// Browsers may reject a timed-out body with AbortError; preserve the cause.
 					throw requestSignal?.aborted ? requestSignal.reason : error;
 				} finally {
-					finishRequest();
+					req.dispose();
 				}
 			};
 
@@ -271,7 +254,7 @@ export class WebHttpProxyProvider implements IHttpService {
 				bytes: (onProgress) => consume(() => readResponseBytes(response, onProgress))
 			};
 		} catch (error) {
-			finishRequest();
+			req.dispose();
 			throw requestSignal?.aborted ? requestSignal.reason : error;
 		}
 	}

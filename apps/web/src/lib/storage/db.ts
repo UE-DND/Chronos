@@ -78,3 +78,10 @@ export class ChronosDB extends Dexie {
 }
 
 export const db = new ChronosDB();
+
+const utf8Encoder = new TextEncoder();
+export function estimateJsonRowsBytes(rows: readonly unknown[]): number {
+	let total = 0;
+	for (const row of rows) total += utf8Encoder.encode(JSON.stringify(row)).length;
+	return total;
+}

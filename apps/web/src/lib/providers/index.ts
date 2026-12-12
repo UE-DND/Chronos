@@ -8,20 +8,37 @@ import type { ChronosDB } from '#lib/storage/db.ts';
 import { DexieStorageProvider } from './dexie-storage';
 import { WebHttpProxyProvider } from './web-http';
 import { PluginProxyHttpAdapter } from './plugin-proxy-http';
-import { WebRuntimeProvider } from './web-runtime';
-import { WebAnalyticsProvider } from './web-analytics';
 import { WebErrorCaptureProvider } from './web-error-capture';
 import { PUBLIC_CHRONOS_SHARE_IMPORT_URL } from '$app/env/public';
+import { captureAnalyticsEvent } from '#lib/client/analytics.ts';
+import type {
+	IAnalyticsService,
+	ICoursePresentationService,
+	IHostNavigation,
+	IHttpService,
+	IRuntimeService,
+	PlatformType
+} from '@chronos/core';
 
-import type { PlatformType } from '@chronos/core';
+/** Web runtime port: SHA-256 via Web Crypto. */
+export class WebRuntimeProvider implements IRuntimeService {
+	readonly platform = 'web' as const;
 
-export {
-	DexieStorageProvider,
-	WebHttpProxyProvider,
-	PluginProxyHttpAdapter,
-	WebRuntimeProvider,
-	WebAnalyticsProvider
-};
+	async sha256(data: string | Uint8Array): Promise<string> {
+		const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+		const hashBuffer = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer);
+		return Array.from(new Uint8Array(hashBuffer), (b) => b.toString(16).padStart(2, '0')).join('');
+	}
+}
+
+/** Bridges custom engine and plugin telemetry events to Firebase Analytics. */
+export class WebAnalyticsProvider implements IAnalyticsService {
+	track(event: string, properties?: Record<string, unknown>): void {
+		captureAnalyticsEvent(event, properties);
+	}
+}
+
+export { DexieStorageProvider, WebHttpProxyProvider, PluginProxyHttpAdapter };
 
 export interface WebProviderOptions {
 	database?: ChronosDB;
@@ -29,23 +46,17 @@ export interface WebProviderOptions {
 	allowedDomains?: string[];
 	enablePluginProxy?: boolean;
 	platform?: PlatformType;
-	wrapHttpService?: (
-		inner: import('@chronos/core').IHttpService
-	) => import('@chronos/core').IHttpService;
-	navigation?: import('@chronos/core').IHostNavigation;
-	coursePresentation?: import('@chronos/core').ICoursePresentationService;
+	wrapHttpService?: (inner: IHttpService) => IHttpService;
+	navigation?: IHostNavigation;
+	coursePresentation?: ICoursePresentationService;
 }
 
-/**
- * Creates an instance of all Web standard providers.
- */
+/** Creates an instance of all Web standard providers. */
 export function createWebProviders(options?: WebProviderOptions) {
 	const baseHttp = new WebHttpProxyProvider(options?.allowedDomains);
-	let http: import('@chronos/core').IHttpService =
+	let http: IHttpService =
 		options?.enablePluginProxy === true ? new PluginProxyHttpAdapter(baseHttp) : baseHttp;
-	if (options?.wrapHttpService) {
-		http = options.wrapHttpService(http);
-	}
+	if (options?.wrapHttpService) http = options.wrapHttpService(http);
 
 	const profile = resolveActiveProfile();
 	const denied = profile.deniedPluginServerActions;
@@ -61,7 +72,7 @@ export function createWebProviders(options?: WebProviderOptions) {
 				hostVersion: HOST_BUILD.version,
 				hostBuildId: HOST_BUILD.buildId
 			},
-			options?.platform === undefined || options.platform === 'web'
+			options?.platform === undefined || options?.platform === 'web'
 				? createPersistentStorageRequest(
 						typeof navigator !== 'undefined' ? navigator.storage : undefined,
 						options?.localStorage === undefined
@@ -79,9 +90,7 @@ export function createWebProviders(options?: WebProviderOptions) {
 	};
 }
 
-/**
- * Creates a ChronosEnv facade populated with Web providers.
- */
+/** Creates a ChronosEnv facade populated with Web providers. */
 export function createWebChronosEnv(options?: WebProviderOptions) {
 	const providers = createWebProviders(options);
 	return {
@@ -96,11 +105,7 @@ export function createWebChronosEnv(options?: WebProviderOptions) {
 					: new URL(resolve('s'), window.location.origin).href;
 			}
 		},
-		http: providers.http,
-		storage: providers.storage,
-		runtime: providers.runtime,
-		analytics: providers.analytics,
-		errorCapture: providers.errorCapture,
+		...providers,
 		...(options?.navigation ? { navigation: options.navigation } : {}),
 		...(options?.coursePresentation ? { coursePresentation: options.coursePresentation } : {})
 	};

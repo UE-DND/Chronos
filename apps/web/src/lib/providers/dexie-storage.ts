@@ -1,6 +1,7 @@
 import {
 	appLocalStorage,
 	appSessionStorage,
+	clearKeysWithPrefix,
 	storageNamespace
 } from '#lib/storage/storage-namespace.ts';
 import { StorageClearError } from '@chronos/core';
@@ -20,7 +21,7 @@ import type {
 	CourseQueryHit,
 	PluginStorageScope
 } from '@chronos/core';
-import { db, type ChronosDB } from '#lib/storage/db.ts';
+import { db, estimateJsonRowsBytes, type ChronosDB } from '#lib/storage/db.ts';
 import { clearAppCaches } from '#lib/storage/cache-storage.ts';
 import { PreferencesStore } from '#lib/storage/preferences-store.ts';
 import { TimetableRepository } from '#lib/storage/timetable-repository.ts';
@@ -29,7 +30,6 @@ import {
 	INSTALLED_STORAGE_KEY,
 	OFFICIAL_PLUGINS_PLUGIN_ID
 } from '#lib/services/official-plugins/official-plugin-types.ts';
-import { clearKeysWithPrefix } from '#lib/storage/storage-key-utils.ts';
 
 interface TimetableChangeMessage {
 	type: 'timetable' | 'pluginData';
@@ -156,6 +156,12 @@ export class DexieStorageProvider implements IStorageService {
 		return this.timetables.queryCourses(filter);
 	}
 
+	private requestPersistenceSafely(): void {
+		void this.requestPersistence?.().catch((error) => {
+			console.warn('[DexieStorageProvider] Persistence request failed:', error);
+		});
+	}
+
 	async saveTimetable(
 		timetable: Timetable,
 		options?: { requireExisting?: boolean }
@@ -163,9 +169,7 @@ export class DexieStorageProvider implements IStorageService {
 		await this.withStorageNotify({ type: 'timetable', key: timetable.id }, () =>
 			this.timetables.saveTimetable(timetable, options)
 		);
-		void this.requestPersistence?.().catch((error) => {
-			console.warn('[DexieStorageProvider] Persistence request failed:', error);
-		});
+		this.requestPersistenceSafely();
 	}
 
 	async deleteTimetable(id: string): Promise<void> {
@@ -178,9 +182,7 @@ export class DexieStorageProvider implements IStorageService {
 		const timetable = await this.withStorageNotify({ type: 'timetable', key: id }, () =>
 			this.timetables.mutateTimetable(id, change)
 		);
-		void this.requestPersistence?.().catch((error) => {
-			console.warn('[DexieStorageProvider] Persistence request failed:', error);
-		});
+		this.requestPersistenceSafely();
 		return timetable;
 	}
 
@@ -298,16 +300,13 @@ export class DexieStorageProvider implements IStorageService {
 	}
 
 	async estimateStorageBytes(): Promise<number> {
-		const [timetableBytes, pluginBytes, imageBytes] = await Promise.all([
+		const [timetableBytes, pluginBytes, imageBytes, resources] = await Promise.all([
 			this.timetables.estimateBytes(),
 			this.pluginKv.estimateBytes(),
-			this.images.estimateBytes()
+			this.images.estimateBytes(),
+			this.database.pluginResources.toArray()
 		]);
-		const resourceBytes = (await this.database.pluginResources.toArray()).reduce(
-			(total, row) => total + new TextEncoder().encode(JSON.stringify(row)).length,
-			0
-		);
-		return timetableBytes + pluginBytes + imageBytes + resourceBytes;
+		return timetableBytes + pluginBytes + imageBytes + estimateJsonRowsBytes(resources);
 	}
 
 	dispose(): void {

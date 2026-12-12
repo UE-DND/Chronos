@@ -1,4 +1,4 @@
-import type { AcademicConfig, ImportMetadata, PeriodTime, TimetableViewPrefs } from '@chronos/core';
+import type { AcademicConfig, PeriodTime, TimetableViewPrefs } from '@chronos/core';
 import type { TimetableConfig, TimetableImportMetadata } from '#lib/models/timetable.ts';
 
 const SCHEMA_VERSION = 1;
@@ -9,111 +9,62 @@ export function encodeTimetableConfig(
 	viewPrefs: TimetableViewPrefs,
 	customMetadata?: Record<string, unknown>
 ): string {
-	const config = {
+	return JSON.stringify({
 		schemaVersion: SCHEMA_VERSION,
 		academicConfig,
 		importMetadata,
 		viewPrefs,
 		...(customMetadata ? { customMetadata } : {})
-	};
-	return JSON.stringify(config);
+	});
 }
+
+function asRecord(v: unknown): Record<string, unknown> {
+	if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('expected object');
+	return v as Record<string, unknown>;
+}
+const asInt = (v: unknown): number => {
+	if (typeof v === 'number' && Number.isInteger(v)) return v;
+	throw new Error('expected integer');
+};
+const asStr = (v: unknown): string => {
+	if (typeof v === 'string') return v;
+	throw new Error('expected string');
+};
+const asBool = (v: unknown): boolean => {
+	if (typeof v === 'boolean') return v;
+	throw new Error('expected boolean');
+};
 
 export function decodeTimetableConfig(configJson: string): TimetableConfig {
-	return decodeParsedConfig(JSON.parse(configJson));
-}
-
-function decodeParsedConfig(raw: unknown): TimetableConfig {
-	const record = asRecord(raw);
+	const record = asRecord(JSON.parse(configJson));
 	if (record.schemaVersion !== SCHEMA_VERSION) throw new Error('unsupported timetable schema');
-	const importMetadata = slimImportMetadata(decodeImportMetadata(record.importMetadata));
-	const customMetadata = decodeCustomMetadata(record.customMetadata);
+	const ac = asRecord(record.academicConfig);
+	if (!Array.isArray(ac.periodTimes)) throw new Error('expected array');
+	const periodTimes: PeriodTime[] = ac.periodTimes.map((raw) => {
+		const p = asRecord(raw);
+		return { index: asInt(p.index), startTime: asStr(p.startTime), endTime: asStr(p.endTime) };
+	});
+	const im = asRecord(record.importMetadata);
+	const rawCampusId = im.campusId === undefined ? undefined : asStr(im.campusId);
+	const source = asStr(im.source).trim() || 'UNKNOWN';
+	const campusId = rawCampusId?.trim();
+	const vp = asRecord(record.viewPrefs);
+	const customMetadata =
+		record.customMetadata === undefined ? undefined : asRecord(record.customMetadata);
 	return {
 		schemaVersion: SCHEMA_VERSION,
-		academicConfig: decodeAcademicConfig(record.academicConfig),
-		importMetadata,
-		viewPrefs: decodeViewPrefs(record.viewPrefs),
+		academicConfig: {
+			termStartDate: asStr(ac.termStartDate),
+			startWeek: asInt(ac.startWeek),
+			endWeek: asInt(ac.endWeek),
+			periodTimes
+		},
+		importMetadata: campusId ? { source, campusId } : { source },
+		viewPrefs: {
+			showSaturday: asBool(vp.showSaturday),
+			showSunday: asBool(vp.showSunday),
+			showNonCurrentWeekCourses: asBool(vp.showNonCurrentWeekCourses)
+		},
 		...(customMetadata ? { customMetadata } : {})
 	};
-}
-
-function decodeAcademicConfig(raw: unknown): AcademicConfig {
-	const record = asRecord(raw);
-	return {
-		termStartDate: asString(record.termStartDate),
-		startWeek: asInt(record.startWeek),
-		endWeek: asInt(record.endWeek),
-		periodTimes: asArray(record.periodTimes).map(decodePeriodTime)
-	};
-}
-
-function decodePeriodTime(raw: unknown): PeriodTime {
-	const record = asRecord(raw);
-	return {
-		index: asInt(record.index),
-		startTime: asString(record.startTime),
-		endTime: asString(record.endTime)
-	};
-}
-
-function decodeViewPrefs(raw: unknown): TimetableViewPrefs {
-	const record = asRecord(raw);
-	return {
-		showSaturday: asBoolean(record.showSaturday),
-		showSunday: asBoolean(record.showSunday),
-		showNonCurrentWeekCourses: asBoolean(record.showNonCurrentWeekCourses)
-	};
-}
-
-function decodeImportMetadata(raw: unknown): { source: string; campusId?: string } {
-	const record = asRecord(raw);
-	const campusId = optionalString(record.campusId);
-	return {
-		source: asString(record.source),
-		...(campusId === undefined ? {} : { campusId })
-	};
-}
-
-function decodeCustomMetadata(raw: unknown): Record<string, unknown> | undefined {
-	if (raw === undefined) return undefined;
-	return asRecord(raw);
-}
-
-function slimImportMetadata(raw: { source: string; campusId?: string }): ImportMetadata {
-	const source = raw.source.trim() || 'UNKNOWN';
-	const campusId = raw.campusId?.trim();
-	return campusId ? { source, campusId } : { source };
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-		throw new Error('expected object');
-	}
-	return value as Record<string, unknown>;
-}
-
-function asArray(value: unknown): unknown[] {
-	if (!Array.isArray(value)) throw new Error('expected array');
-	return value;
-}
-
-function asInt(value: unknown): number {
-	if (typeof value === 'number' && Number.isInteger(value)) return value;
-	throw new Error('expected integer');
-}
-
-function asString(value: unknown): string {
-	if (typeof value === 'string') return value;
-	throw new Error('expected string');
-}
-
-function asBoolean(value: unknown): boolean {
-	if (typeof value === 'boolean') return value;
-	throw new Error('expected boolean');
-}
-
-function optionalString(value: unknown): string | undefined {
-	if (value === undefined) return undefined;
-	if (typeof value === 'string') return value;
-	throw new Error('expected string');
 }
