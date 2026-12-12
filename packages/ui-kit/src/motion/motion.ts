@@ -1,30 +1,23 @@
 import { createStorageNamespace, PREFERENCE_STORAGE_KEYS } from '@chronos/core';
 
-const REDUCE_MOTION_STORAGE_KEY = PREFERENCE_STORAGE_KEYS.reduceMotionEnabled;
 export const REDUCE_MOTION_CLASS = 'reduce-motion';
 
-/**
- * Check if reduce-motion is enabled by user preference.
- */
-export function isReduceMotionEnabled(): boolean {
-	if (typeof window === 'undefined') return false;
+export function readStoredPreferenceRaw(storageKey: string): string | null | undefined {
+	if (typeof window === 'undefined') return undefined;
 	try {
-		const raw = localStorage.getItem(
-			createStorageNamespace(
-				typeof document !== 'undefined'
-					? (document.documentElement?.dataset?.chronosBase ?? '')
-					: ''
-			).key(REDUCE_MOTION_STORAGE_KEY)
-		);
-		return raw === '1' || raw === 'true';
+		const base =
+			typeof document !== 'undefined' ? (document.documentElement?.dataset?.chronosBase ?? '') : '';
+		return localStorage.getItem(createStorageNamespace(base).key(storageKey));
 	} catch {
-		return false;
+		return null;
 	}
 }
 
-/**
- * Check if the OS prefers reduced motion.
- */
+export function isReduceMotionEnabled(): boolean {
+	const raw = readStoredPreferenceRaw(PREFERENCE_STORAGE_KEYS.reduceMotionEnabled);
+	return raw === '1' || raw === 'true';
+}
+
 export function systemPrefersReducedMotion(): boolean {
 	if (typeof window === 'undefined') return false;
 	try {
@@ -34,18 +27,11 @@ export function systemPrefersReducedMotion(): boolean {
 	}
 }
 
-/**
- * True when user preference or OS setting requests reduced motion.
- */
 export function isReducedMotionActive(): boolean {
 	return isReduceMotionEnabled() || systemPrefersReducedMotion();
 }
 
-/**
- * Toggle the reduce-motion class on the document root.
- */
 export function applyReduceMotionClass(enabled: boolean, target?: HTMLElement): void {
 	if (typeof document === 'undefined') return;
-	const root = target ?? document.documentElement;
-	root.classList.toggle(REDUCE_MOTION_CLASS, enabled);
+	(target ?? document.documentElement).classList.toggle(REDUCE_MOTION_CLASS, enabled);
 }

@@ -4,8 +4,7 @@ import {
 	getNativeHapticBridge,
 	haptic,
 	isHapticFeedbackEnabled,
-	isVibrationSupported,
-	triggerVibrate
+	isVibrationSupported
 } from './haptic';
 
 const mockLocalStorage = new Map<string, string>();
@@ -116,21 +115,11 @@ describe('haptic feedback service', () => {
 		expect(isHapticFeedbackEnabled()).toBe(false);
 	});
 
-	it('triggers vibration when supported and enabled', () => {
-		const mockVibrate = stubNavigatorVibrate(vi.fn(() => true))!;
-		enableHaptic();
-
-		const result = triggerVibrate(10);
-		expect(result).toBe(true);
-		expect(mockVibrate).toHaveBeenCalledWith(10);
-	});
-
 	it('does not trigger vibration when disabled by user', () => {
 		const mockVibrate = stubNavigatorVibrate(vi.fn(() => true))!;
 		disableHaptic();
 
-		const result = triggerVibrate(10);
-		expect(result).toBe(false);
+		expect(haptic.light()).toBe(false);
 		expect(mockVibrate).not.toHaveBeenCalled();
 	});
 
@@ -208,21 +197,6 @@ describe('haptic feedback service', () => {
 		expect(mockVibrate).not.toHaveBeenCalled();
 	});
 
-	it('maps triggerVibrate durations to impact styles when bridge is present', async () => {
-		stubNavigatorVibrate(vi.fn(() => true));
-		const callNative = vi.fn(async () => undefined);
-		installNativeBridge(callNative);
-		enableHaptic();
-
-		triggerVibrate(25);
-		triggerVibrate(50);
-		triggerVibrate(80);
-		await vi.waitFor(() => expect(callNative).toHaveBeenCalledTimes(3));
-		expect(callNative).toHaveBeenNthCalledWith(1, 'haptic', 'impact', { style: 'light' });
-		expect(callNative).toHaveBeenNthCalledWith(2, 'haptic', 'impact', { style: 'medium' });
-		expect(callNative).toHaveBeenNthCalledWith(3, 'haptic', 'impact', { style: 'heavy' });
-	});
-
 	it('suppresses vibrate when navigator.userActivation.hasBeenActive is false', () => {
 		const mockVibrate = stubNavigatorVibrate(
 			vi.fn(() => true),
@@ -231,9 +205,6 @@ describe('haptic feedback service', () => {
 		enableHaptic();
 
 		expect(haptic.heavy()).toBe(false);
-		expect(mockVibrate).not.toHaveBeenCalled();
-
-		expect(triggerVibrate(80)).toBe(false);
 		expect(mockVibrate).not.toHaveBeenCalled();
 
 		expect(haptic.cancel()).toBe(false);

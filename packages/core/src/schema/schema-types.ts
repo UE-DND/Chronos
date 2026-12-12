@@ -9,9 +9,7 @@ export type SchemaType =
 	| 'file'
 	| 'date'
 	| 'array'
-	| 'object'
-	| 'timetable-preview'
-	| 'wallpaper-preview';
+	| 'object';
 
 export interface SelectOption {
 	label: LocalizedText;

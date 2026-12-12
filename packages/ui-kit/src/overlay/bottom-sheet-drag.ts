@@ -22,10 +22,5 @@ export function shouldDismissSheet(
 }
 
 export function overlayOpacityFromDrag(offsetPx: number, sheetHeightPx: number): number {
-	if (sheetHeightPx <= 0) return 1;
-	return Math.max(0, 1 - offsetPx / sheetHeightPx);
-}
-
-export function needsSnapBackAnimation(offsetPx: number): boolean {
-	return offsetPx > 0;
+	return sheetHeightPx <= 0 ? 1 : Math.max(0, 1 - offsetPx / sheetHeightPx);
 }

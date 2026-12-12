@@ -10,14 +10,6 @@ export type TimetablePresentationSnapshot = {
 
 export type TimetablePresentationSource = Readable<TimetablePresentationSnapshot>;
 
-export function resolveDisplayedWeek(
-	presentation: TimetablePresentationSnapshot | undefined,
-	academicWeek: number | null | undefined,
-	activeWeek: number | null | undefined = null
-): number {
-	return presentation?.displayedWeek ?? activeWeek ?? academicWeek ?? 1;
-}
-
 export function resolveCoursePalette(
 	presentation: TimetablePresentationSnapshot | undefined
 ): readonly CoursePaletteEntry[] {

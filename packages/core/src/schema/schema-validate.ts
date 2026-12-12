@@ -17,10 +17,6 @@ export function extractDefaultValues<T extends object>(schema: ConfigSchema<T>):
 				case 'select':
 					result[key] = field.options?.[0]?.value ?? '';
 					break;
-				case 'wallpaper-preview':
-				case 'timetable-preview':
-					result[key] = null;
-					break;
 				case 'string':
 				case 'password':
 				case 'file':
@@ -98,12 +94,9 @@ export function validateConfig<T extends object>(
 				}
 				break;
 			case 'file':
-			case 'wallpaper-preview':
 				if (typeof val !== 'string' && !(val instanceof Uint8Array)) {
 					errors[key] = 'Value must be a string or binary file';
 				}
-				break;
-			case 'timetable-preview':
 				break;
 		}
 

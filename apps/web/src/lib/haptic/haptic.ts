@@ -3,6 +3,5 @@ export {
 	getNativeHapticBridge,
 	haptic,
 	isHapticFeedbackEnabled,
-	isVibrationSupported,
-	triggerVibrate
+	isVibrationSupported
 } from '@chronos/ui-kit';

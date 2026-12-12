@@ -6,8 +6,6 @@
 	import Checkbox from './inputs/Checkbox.svelte';
 	import SelectField from './inputs/SelectField.svelte';
 	import FileField from './inputs/FileField.svelte';
-	import TimetablePreviewField from './inputs/TimetablePreviewField.svelte';
-	import WallpaperPreviewField from './inputs/WallpaperPreviewField.svelte';
 	import DateField from '../form/DateField.svelte';
 	import RadioGroupField from '../form/RadioGroupField.svelte';
 	import type { DateFieldLabels } from '../form/date-field-utils';
@@ -40,10 +38,7 @@
 	const resolvedDateFieldLocale = $derived(dateFieldLocale ?? appLocaleToBcp47(ui?.current.locale));
 
 	function updateField(key: string, nextValue: unknown) {
-		const next = {
-			...resolvedValue,
-			[key]: nextValue
-		};
+		const next = { ...resolvedValue, [key]: nextValue };
 		value = next;
 		onValueChange?.(next);
 	}
@@ -52,89 +47,72 @@
 <div class="flex flex-col gap-4">
 	{#each entries as [key, field] (key)}
 		{#if !field.hidden}
-			{#if field.type === 'string'}
+			{@const label = resolveLocalizedText(field.title)}
+			{@const description = resolveLocalizedText(field.description)}
+			{#if field.type === 'string' || field.type === 'password' || field.type === 'number'}
 				<TextField
 					id="field-{key}"
-					label={resolveLocalizedText(field.title)}
+					type={field.type === 'string' ? 'text' : field.type}
+					{label}
 					placeholder={resolveLocalizedText(field.placeholder)}
-					description={resolveLocalizedText(field.description)}
+					{description}
 					required={field.required}
 					{disabled}
-					value={resolvedValue[key] as string}
-					oninput={(e) => updateField(key, e.currentTarget.value)}
-				/>
-			{:else if field.type === 'password'}
-				<TextField
-					id="field-{key}"
-					type="password"
-					label={resolveLocalizedText(field.title)}
-					placeholder={resolveLocalizedText(field.placeholder)}
-					description={resolveLocalizedText(field.description)}
-					required={field.required}
-					{disabled}
-					value={resolvedValue[key] as string}
-					oninput={(e) => updateField(key, e.currentTarget.value)}
-				/>
-			{:else if field.type === 'number'}
-				<TextField
-					id="field-{key}"
-					type="number"
-					label={resolveLocalizedText(field.title)}
-					placeholder={resolveLocalizedText(field.placeholder)}
-					description={resolveLocalizedText(field.description)}
-					required={field.required}
-					{disabled}
-					value={resolvedValue[key] as number}
+					value={resolvedValue[key] as string | number}
 					oninput={(e) =>
 						updateField(
 							key,
-							e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value)
+							field.type === 'number'
+								? e.currentTarget.value === ''
+									? undefined
+									: Number(e.currentTarget.value)
+								: e.currentTarget.value
 						)}
 				/>
 			{:else if field.type === 'boolean'}
 				<Checkbox
 					id="field-{key}"
-					label={resolveLocalizedText(field.title)}
-					description={resolveLocalizedText(field.description)}
+					{label}
+					{description}
 					{disabled}
 					checked={Boolean(resolvedValue[key])}
 					onchange={(e) => updateField(key, e.currentTarget.checked)}
 				/>
-			{:else if field.type === 'select' && field.presentation === 'radio'}
-				<RadioGroupField
-					id="field-{key}"
-					name="field-{key}"
-					label={resolveLocalizedText(field.title)}
-					description={resolveLocalizedText(field.description)}
-					required={field.required}
-					options={(field.options || []).map((opt) => ({
-						label: resolveLocalizedText(opt.label),
-						value: opt.value
-					}))}
-					{disabled}
-					value={resolvedValue[key] as string | number}
-					onValueChange={(nextValue) => updateField(key, nextValue)}
-				/>
 			{:else if field.type === 'select'}
-				<SelectField
-					id="field-{key}"
-					label={resolveLocalizedText(field.title)}
-					description={resolveLocalizedText(field.description)}
-					required={field.required}
-					options={(field.options || []).map((opt) => ({
-						label: resolveLocalizedText(opt.label),
-						value: opt.value
-					}))}
-					{disabled}
-					value={resolvedValue[key] as string | number}
-					onValueChange={(nextValue) => updateField(key, nextValue)}
-				/>
+				{@const options = (field.options || []).map((opt) => ({
+					label: resolveLocalizedText(opt.label),
+					value: opt.value
+				}))}
+				{#if field.presentation === 'radio'}
+					<RadioGroupField
+						id="field-{key}"
+						name="field-{key}"
+						{label}
+						{description}
+						required={field.required}
+						{options}
+						{disabled}
+						value={resolvedValue[key] as string | number}
+						onValueChange={(nextValue) => updateField(key, nextValue)}
+					/>
+				{:else}
+					<SelectField
+						id="field-{key}"
+						{label}
+						{description}
+						required={field.required}
+						{options}
+						{disabled}
+						value={resolvedValue[key] as string | number}
+						onValueChange={(nextValue) => updateField(key, nextValue)}
+					/>
+				{/if}
 			{:else if field.type === 'file'}
 				<FileField
 					id="field-{key}"
-					label={resolveLocalizedText(field.title)}
+					{label}
 					accept={field.accept}
-					description={resolveLocalizedText(field.description)}
+					{description}
 					required={field.required}
 					{disabled}
 					value={resolvedValue[key]}
@@ -144,8 +122,8 @@
 				<DateField
 					historyPort={controller?.overlayHistoryPort}
 					id="field-{key}"
-					label={resolveLocalizedText(field.title)}
-					description={resolveLocalizedText(field.description)}
+					{label}
+					{description}
 					required={field.required}
 					variant="section"
 					value={typeof resolvedValue[key] === 'string' ? resolvedValue[key] : ''}
@@ -153,24 +131,6 @@
 					locale={resolvedDateFieldLocale}
 					{disabled}
 					onValueChange={(nextValue) => updateField(key, nextValue)}
-				/>
-			{:else if field.type === 'timetable-preview'}
-				<TimetablePreviewField
-					{controller}
-					label={resolveLocalizedText(field.title)}
-					description={resolveLocalizedText(field.description)}
-				/>
-			{:else if field.type === 'wallpaper-preview'}
-				<WallpaperPreviewField
-					id="field-{key}"
-					label={resolveLocalizedText(field.title)}
-					description={resolveLocalizedText(field.description)}
-					accept={field.accept}
-					required={field.required}
-					{disabled}
-					value={resolvedValue[key]}
-					{controller}
-					onValueChange={(val) => updateField(key, val)}
 				/>
 			{/if}
 		{/if}

@@ -35,7 +35,6 @@ export {
 	clampDragOffset,
 	DISMISS_FALLBACK_THRESHOLD_PX,
 	DISMISS_THRESHOLD_RATIO,
-	needsSnapBackAnimation,
 	overlayOpacityFromDrag,
 	shouldDismissSheet
 } from './overlay/bottom-sheet-drag';
@@ -106,7 +105,6 @@ export { PREVIEW_PAINT_READY_CONTEXT } from './timetable-preview/preview-paint-r
 export {
 	TIMETABLE_PRESENTATION_CONTEXT,
 	resolveCoursePalette,
-	resolveDisplayedWeek,
 	type TimetablePresentationSnapshot,
 	type TimetablePresentationSource
 } from './timetable-preview/timetable-presentation';
@@ -118,4 +116,3 @@ export * from './haptic/haptic';
 export * from './motion/motion';
 export * from './motion/gesture-motion';
 export * from './timetable/capsule-corners';
-export * from './utils/fit-width-font.svelte';

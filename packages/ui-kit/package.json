@@ -28,11 +28,6 @@
 			"types": "./src/timetable/capsule-corners.ts",
 			"import": "./src/timetable/capsule-corners.ts",
 			"default": "./src/timetable/capsule-corners.ts"
-		},
-		"./utils/fit-width-font.svelte": {
-			"types": "./src/utils/fit-width-font.svelte.ts",
-			"import": "./src/utils/fit-width-font.svelte.ts",
-			"default": "./src/utils/fit-width-font.svelte.ts"
 		}
 	},
 	"dependencies": {
