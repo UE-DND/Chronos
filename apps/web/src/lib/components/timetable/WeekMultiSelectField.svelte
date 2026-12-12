@@ -6,7 +6,7 @@
 		resolveWeekDragSelectionMode,
 		type WeekDragSelectionMode
 	} from '#lib/timetable/week-drag-selection.ts';
-	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
+	import SheetPickerField from '#lib/components/ui/SheetPickerField.svelte';
 
 	interface WeekDragSession {
 		pointerId: number;
@@ -124,41 +124,16 @@
 	onpointercancel={finishWeekDrag}
 />
 
-<div class="ui-form-field">
-	<button
-		type="button"
-		id="{fieldId}-label"
-		class="ui-field-label cursor-pointer border-0 bg-transparent p-0 text-left"
-		onclick={openPicker}
-	>
-		{label}
-		{#if required}<span class="ml-0.5 text-error">*</span>{/if}
-	</button>
-	<button
-		type="button"
-		id={fieldId}
-		class="ui-form-field-input ui-date-field-input"
-		aria-labelledby="{fieldId}-label"
-		aria-haspopup="dialog"
-		aria-expanded={open}
-		onclick={openPicker}
-	>
-		<span
-			class="ui-date-field-value text-body-large truncate text-left {value.length > 0
-				? 'text-on-surface'
-				: 'text-on-surface-variant'}"
-		>
-			{displayValue}
-		</span>
-		<span class="ui-date-field-trigger" aria-hidden="true">
-			<svg class="size-5" viewBox="0 0 24 24" fill="currentColor">
-				<path d="m7 10 5 5 5-5z" />
-			</svg>
-		</span>
-	</button>
-</div>
-
-<BottomSheet bind:open title={label}>
+<SheetPickerField
+	{label}
+	id={fieldId}
+	{displayValue}
+	hasValue={value.length > 0}
+	bind:open
+	{required}
+	onOpen={openPicker}
+	onConfirm={confirmSelection}
+>
 	<div
 		{@attach weekGridAttach}
 		class="grid touch-none grid-cols-5 gap-2.5 px-4 pt-2 pb-3 select-none"
@@ -195,21 +170,4 @@
 			</button>
 		{/each}
 	</div>
-
-	{#snippet footer()}
-		<button
-			type="button"
-			class="text-label-large h-11 rounded-full px-5 text-on-surface-variant hover:bg-on-surface/5 active:bg-on-surface/10"
-			onclick={() => (open = false)}
-		>
-			{hostT('common.cancel')}
-		</button>
-		<button
-			type="button"
-			class="text-label-large h-11 rounded-full bg-brand px-6 text-on-primary active:opacity-90"
-			onclick={confirmSelection}
-		>
-			{hostT('common.confirm')}
-		</button>
-	{/snippet}
-</BottomSheet>
+</SheetPickerField>

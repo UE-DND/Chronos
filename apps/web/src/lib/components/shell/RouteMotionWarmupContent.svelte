@@ -2,7 +2,7 @@
 	import TopAppBar from '#lib/components/TopAppBar.svelte';
 	import { ArrowBack } from '#lib/icons/index.ts';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
-	import Radio from '#lib/components/ui/Radio.svelte';
+	import { Radio } from '@chronos/ui-kit';
 	import Switch from '#lib/components/ui/Switch.svelte';
 	import MineSection from '#lib/components/mine/MineSection.svelte';
 	import MineRow from '#lib/components/mine/MineRow.svelte';

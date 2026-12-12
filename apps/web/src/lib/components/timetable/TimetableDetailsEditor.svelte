@@ -43,7 +43,6 @@
 				value={totalWeeks}
 				min={1}
 				max={totalWeeksMax}
-				embedded
 				onchange={(total) => {
 					draft.academicConfig.endWeek = draft.academicConfig.startWeek + total - 1;
 				}}

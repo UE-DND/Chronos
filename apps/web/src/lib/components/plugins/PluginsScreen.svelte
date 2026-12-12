@@ -5,7 +5,7 @@
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import type { ConfigSchema } from '@chronos/core';
 	import { resolveLocaleMapText } from '@chronos/core';
-	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
+	import { SegmentedControl } from '@chronos/ui-kit';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';

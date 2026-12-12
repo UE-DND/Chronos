@@ -25,8 +25,7 @@
 	const screenState = $derived(screen.state);
 	const shell = getContext<AppShellController>('appShell');
 
-	import { getWallpaperBitmap } from '#lib/wallpaper/wallpaper-theme.ts';
-	import { observeAdaptiveWallpaperText } from '#lib/wallpaper/adaptive-text.ts';
+	import { attachAdaptiveWallpaperText } from '#lib/wallpaper/adaptive-text.ts';
 
 	const coursePalette = $derived(shell.appearance.coursePalette);
 	const hasWallpaper = $derived(shell.state.hasWallpaper);
@@ -40,24 +39,9 @@
 
 	$effect(() => {
 		if (!hasWallpaper || wallpaperMaskEnabled || !wallpaperUri || !containerEl) return;
-		const container = containerEl;
-		const dark = isDark;
-		const ac = new AbortController();
-		let stopObserving = () => {};
-		const start = window.setTimeout(() => {
-			getWallpaperBitmap(wallpaperUri, ac.signal)
-				.then((bitmap) => {
-					if (!ac.signal.aborted)
-						stopObserving = observeAdaptiveWallpaperText(container, bitmap, dark);
-				})
-				.catch(() => {});
-		}, 0);
-
-		return () => {
-			window.clearTimeout(start);
-			ac.abort();
-			stopObserving();
-		};
+		return attachAdaptiveWallpaperText(containerEl, wallpaperUri, isDark, undefined, {
+			defer: true
+		});
 	});
 
 	const pendingWeekDelete = $derived(screen.pendingWeekDelete);

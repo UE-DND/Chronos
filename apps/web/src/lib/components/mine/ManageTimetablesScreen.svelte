@@ -7,7 +7,7 @@
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import FormScreenLayout from '#lib/components/ui/FormScreenLayout.svelte';
 	import type { EdgeBarAction } from '@chronos/ui-kit';
-	import SelectableOption from '#lib/components/ui/SelectableOption.svelte';
+	import { SelectableOption } from '@chronos/ui-kit';
 	import { DeleteFill } from '#lib/icons/index.ts';
 	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 

@@ -6,7 +6,7 @@
 	import { COURSE_REMARK_MAX_LENGTH } from '@chronos/core';
 	import Button from '#lib/components/ui/Button.svelte';
 	import FormCard from '#lib/components/ui/FormCard.svelte';
-	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
+	import { SegmentedControl } from '@chronos/ui-kit';
 	import TextField from '#lib/components/ui/TextField.svelte';
 	import WheelRangeField from '#lib/components/ui/WheelRangeField.svelte';
 	import WheelSelectField from '#lib/components/ui/WheelSelectField.svelte';

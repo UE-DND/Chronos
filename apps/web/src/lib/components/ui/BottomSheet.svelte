@@ -1,6 +1,6 @@
 <script lang="ts">
+	import type { ComponentProps } from 'svelte';
 	import { BottomSheet as UiBottomSheet } from '@chronos/ui-kit';
-	import type { Snippet } from 'svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import { getOverlayHistoryPort } from '#lib/navigation/nav-coordinator.ts';
 
@@ -9,50 +9,16 @@
 
 	let {
 		open = $bindable(false),
-		title = '',
-		description = '',
-		showHandle = true,
 		dragDismissAria,
-		manageHistory = true,
 		overlayId,
-		actions,
-		children,
-		footer,
-		onOpenChange,
-		onOpenChangeComplete
-	}: {
-		open?: boolean;
-		title?: string;
-		description?: string;
-		showHandle?: boolean;
-		dragDismissAria?: string;
-		manageHistory?: boolean;
-		overlayId?: string;
-		actions?: Snippet;
-		children?: Snippet;
-		footer?: Snippet;
-		onOpenChange?: (open: boolean) => void;
-		onOpenChangeComplete?: (open: boolean) => void;
-	} = $props();
-
-	const resolvedDragDismissAria = $derived(
-		dragDismissAria ?? hostT('ui.bottomSheet.dragDismissAria')
-	);
-	const resolvedOverlayId = $derived(overlayId ?? `bottom-sheet-${instanceId}`);
+		...rest
+	}: Omit<ComponentProps<typeof UiBottomSheet>, 'historyPort'> = $props();
 </script>
 
 <UiBottomSheet
 	bind:open
-	{title}
-	{description}
-	{showHandle}
-	dragDismissAria={resolvedDragDismissAria}
-	{manageHistory}
-	overlayId={resolvedOverlayId}
+	dragDismissAria={dragDismissAria ?? hostT('ui.bottomSheet.dragDismissAria')}
+	overlayId={overlayId ?? `bottom-sheet-${instanceId}`}
 	{historyPort}
-	{actions}
-	{children}
-	{footer}
-	{onOpenChange}
-	{onOpenChangeComplete}
+	{...rest}
 />

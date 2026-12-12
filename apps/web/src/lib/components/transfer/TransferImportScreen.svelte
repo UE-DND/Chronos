@@ -4,7 +4,7 @@
 	import { resolveLocalizedText } from '@chronos/core';
 	import { trackEvent } from '#lib/client/analytics.ts';
 	import type { TransferStateController } from '#lib/transfer/transfer-state.svelte.ts';
-	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
+	import { SegmentedControl } from '@chronos/ui-kit';
 	import { snackbar } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import { focusSegmentByKey } from '@chronos/ui-kit/components/segmented-control.ts';

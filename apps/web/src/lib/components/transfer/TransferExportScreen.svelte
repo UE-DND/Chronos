@@ -8,7 +8,7 @@
 		type ExportActionSlotContribution
 	} from '@chronos/core';
 	import Button from '#lib/components/ui/Button.svelte';
-	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
+	import { SegmentedControl } from '@chronos/ui-kit';
 	import { snackbar, snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import {
 		copyTextWithFallback,

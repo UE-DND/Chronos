@@ -4,10 +4,8 @@
 	 * Use inside `SecondaryPageShell` with `flush`.
 	 */
 	import type { Snippet } from 'svelte';
-	import ActionBottomBar from '#lib/components/ui/ActionBottomBar.svelte';
 	import EdgeBarActionButtons from '#lib/components/ui/EdgeBarActionButtons.svelte';
-	import { getEdgeBarActions, type EdgeBarAction } from '@chronos/ui-kit';
-	import { appShellScroll } from '@chronos/ui-kit';
+	import { appShellScroll, getEdgeBarActions, type EdgeBarAction } from '@chronos/ui-kit';
 
 	let {
 		children,
@@ -45,17 +43,17 @@
 		</div>
 	</div>
 
-	{#if actions?.length}
+	{#if actions?.length || footer}
 		<div class="form-bottom-actions">
-			<ActionBottomBar>
-				<EdgeBarActionButtons {actions} orientation="horizontal" />
-			</ActionBottomBar>
-		</div>
-	{:else if footer}
-		<div class="form-bottom-actions">
-			<ActionBottomBar>
-				{@render footer()}
-			</ActionBottomBar>
+			<div class="bottom-bar relative z-10 w-full">
+				<div class="mx-auto flex h-full w-full max-w-lg items-center">
+					{#if actions?.length}
+						<EdgeBarActionButtons {actions} orientation="horizontal" />
+					{:else}
+						{@render footer?.()}
+					{/if}
+				</div>
+			</div>
 		</div>
 	{/if}
 </div>

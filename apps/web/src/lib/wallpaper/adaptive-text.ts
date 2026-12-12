@@ -1,5 +1,5 @@
 import { createAdaptiveTextToneSelector, type AdaptiveTextTone } from '@chronos/core';
-import type { DecodedWallpaperBitmap } from './wallpaper-theme';
+import { getWallpaperBitmap, type DecodedWallpaperBitmap } from './wallpaper-theme';
 
 interface WallpaperTextGeometry {
 	/** Local background viewport; defaults to the shell wallpaper. */
@@ -121,5 +121,33 @@ export function observeAdaptiveWallpaperText(
 		container.removeEventListener('scroll', schedule, true);
 		window.removeEventListener('resize', schedule);
 		for (const element of styled) clearTone(element);
+	};
+}
+
+/** Load a wallpaper bitmap and observe adaptive text tone on `container` until cleanup. */
+export function attachAdaptiveWallpaperText(
+	container: HTMLElement,
+	wallpaperUri: string,
+	isDark: boolean,
+	geometry?: WallpaperTextGeometry,
+	options?: { defer?: boolean }
+): () => void {
+	const ac = new AbortController();
+	let stop = () => {};
+	const start = () => {
+		void getWallpaperBitmap(wallpaperUri, ac.signal)
+			.then((bitmap) => {
+				if (!ac.signal.aborted) {
+					stop = observeAdaptiveWallpaperText(container, bitmap, isDark, geometry);
+				}
+			})
+			.catch(() => {});
+	};
+	const timer = options?.defer ? window.setTimeout(start, 0) : null;
+	if (timer === null) start();
+	return () => {
+		if (timer !== null) window.clearTimeout(timer);
+		ac.abort();
+		stop();
 	};
 }

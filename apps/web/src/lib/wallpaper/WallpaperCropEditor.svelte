@@ -1,15 +1,12 @@
 <script lang="ts">
-	import type { ChronosUiController } from '@chronos/ui-kit';
+	import { COURSE_PALETTE_ENTRIES } from '@chronos/core';
 	import {
-		AcademicCalendarService,
-		computeTimetableWeekLayout,
-		COURSE_PALETTE_ENTRIES
-	} from '@chronos/core';
-	import {
-		TimetablePreviewGrid,
+		TimetableLivePreview,
+		type ChronosUiController,
 		type EdgeBarAction,
 		type EdgeBarActionsController
 	} from '@chronos/ui-kit';
+	import EdgeBarActionButtons from '#lib/components/ui/EdgeBarActionButtons.svelte';
 	import {
 		clampTransform,
 		computeCoverScale,
@@ -20,8 +17,7 @@
 		zoomAtPoint,
 		type CropTransform
 	} from './crop-image';
-	import { getWallpaperBitmap } from './wallpaper-theme';
-	import { observeAdaptiveWallpaperText } from './adaptive-text';
+	import { attachAdaptiveWallpaperText } from './adaptive-text';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import type { HostMessageKey } from '#lib/i18n/host-messages.ts';
 
@@ -45,42 +41,7 @@
 	const cancelLabel = $derived(pt('screen.action.cancel'));
 	const confirmLabel = $derived(pt('screen.action.confirmCrop'));
 
-	const calendarService = new AcademicCalendarService();
-	const hostTranslate = (key: string, params?: Record<string, unknown>) =>
-		controller.translatePlugin('host-ui', key, params);
-
 	const timetable = $derived(controller.currentTimetable);
-	const today = $derived(controller.todayIso);
-	const academicWeek = $derived(
-		timetable ? calendarService.calculateAcademicWeek(today, timetable.academicConfig) : null
-	);
-	const displayedWeek = $derived(controller.activeWeek);
-	const isCurrentWeek = $derived(displayedWeek === (academicWeek ?? controller.activeWeek));
-	const periodHighlightEnabled = $derived(controller.userPreferences.currentPeriodHighlightEnabled);
-	const currentPeriodIndex = $derived(controller.currentPeriodIndex);
-	const layoutMode = $derived(controller.userPreferences.timetableLayoutMode);
-	const capsuleCornerStyle = $derived(controller.userPreferences.capsuleCornerStyle);
-	const paletteCourses = $derived(timetable?.courses ?? []);
-	const courseBadges = $derived(controller.courseBadges);
-
-	const preview = $derived(
-		timetable
-			? computeTimetableWeekLayout({
-					timetable,
-					holidays: controller.resolveHolidays(timetable),
-					displayedWeek,
-					todayIso: today,
-					academicCalendarService: calendarService,
-					coursePalette: COURSE_PALETTE_ENTRIES,
-					paletteCourses,
-					layoutMode,
-					capsuleCornerStyle
-				})
-			: null
-	);
-	const gridModel = $derived(preview?.gridModel ?? null);
-	const courseDisplayModels = $derived(preview?.courseDisplayModels ?? []);
-
 	const wallpaperMaskEnabled = $derived(controller.userPreferences.wallpaperMaskEnabled);
 	let previewImageEl = $state<HTMLImageElement>();
 	let initialized = $state(false);
@@ -207,24 +168,10 @@
 	$effect(() => {
 		if (wallpaperMaskEnabled || !initialized || !previewUrl || !viewportEl || !previewImageEl)
 			return;
-		const container = viewportEl;
-		const image = previewImageEl;
-		const dark = isDark;
-		const ac = new AbortController();
-		let stop = () => {};
-		void getWallpaperBitmap(previewUrl, ac.signal)
-			.then((bitmap) => {
-				if (!ac.signal.aborted)
-					stop = observeAdaptiveWallpaperText(container, bitmap, dark, {
-						wallpaper: container,
-						image
-					});
-			})
-			.catch(() => {});
-		return () => {
-			ac.abort();
-			stop();
-		};
+		return attachAdaptiveWallpaperText(viewportEl, previewUrl, isDark, {
+			wallpaper: viewportEl,
+			image: previewImageEl
+		});
 	});
 
 	function applyTransform(next: CropTransform) {
@@ -388,23 +335,14 @@
 			/>
 		{/if}
 
-		{#if timetable && gridModel}
+		{#if timetable}
 			<div class="pointer-events-none absolute inset-0">
-				<TimetablePreviewGrid
-					{displayedWeek}
-					{gridModel}
-					{courseDisplayModels}
-					coursePalette={COURSE_PALETTE_ENTRIES}
-					{paletteCourses}
+				<TimetableLivePreview
+					{controller}
 					hasDynamicBackground={true}
-					{layoutMode}
-					{capsuleCornerStyle}
+					renderWallpaper={false}
+					coursePalette={COURSE_PALETTE_ENTRIES}
 					interactive={false}
-					{isCurrentWeek}
-					{currentPeriodIndex}
-					{periodHighlightEnabled}
-					{courseBadges}
-					{hostTranslate}
 				/>
 			</div>
 		{/if}
@@ -417,23 +355,8 @@
 	</div>
 
 	<div class="bottom-bar wallpaper-bottom-actions">
-		<div class="mx-auto flex h-full w-full max-w-lg items-center gap-3">
-			<button
-				type="button"
-				class="ui-btn ui-btn-outlined flex-1"
-				disabled={confirming}
-				onclick={onCancel}
-			>
-				{cancelLabel}
-			</button>
-			<button
-				type="button"
-				class="ui-btn ui-btn-filled flex-1"
-				disabled={confirming || !cropReady}
-				onclick={confirmCrop}
-			>
-				{confirmLabel}
-			</button>
+		<div class="mx-auto flex h-full w-full max-w-lg items-center">
+			<EdgeBarActionButtons {actions} orientation="horizontal" />
 		</div>
 	</div>
 </div>

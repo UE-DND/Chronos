@@ -1,55 +1,24 @@
 <script lang="ts">
+	import type { ComponentProps } from 'svelte';
 	import { getOverlayHistoryPort } from '#lib/navigation/index.ts';
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import { createHostDateFieldLabels } from '#lib/components/ui/host-form-labels.ts';
-	import {
-		DateField as UiDateField,
-		appLocaleToBcp47,
-		type DateFieldLabels
-	} from '@chronos/ui-kit';
+	import { DateField as UiDateField, appLocaleToBcp47 } from '@chronos/ui-kit';
 
 	let {
-		label,
 		value = $bindable(''),
-		id,
-		class: className = '',
-		onValueChange,
-		disabled = false,
-		min,
-		max,
-		calendarLabel = label,
 		labels,
-		locale
-	}: {
-		label: string;
-		value?: string;
-		id?: string;
-		class?: string;
-		onValueChange?: (value: string) => void;
-		disabled?: boolean;
-		min?: string;
-		max?: string;
-		calendarLabel?: string;
-		labels?: DateFieldLabels;
-		locale?: string;
-	} = $props();
+		locale,
+		...rest
+	}: Omit<ComponentProps<typeof UiDateField>, 'historyPort'> = $props();
 
 	const controller = getAppController();
-	const resolvedLocale = $derived(locale ?? appLocaleToBcp47(controller.locale));
-	const resolvedLabels = $derived<DateFieldLabels>(labels ?? createHostDateFieldLabels());
 </script>
 
 <UiDateField
 	historyPort={getOverlayHistoryPort()}
-	{label}
 	bind:value
-	{id}
-	class={className}
-	{onValueChange}
-	{disabled}
-	{min}
-	{max}
-	{calendarLabel}
-	labels={resolvedLabels}
-	locale={resolvedLocale}
+	labels={labels ?? createHostDateFieldLabels()}
+	locale={locale ?? appLocaleToBcp47(controller.locale)}
+	{...rest}
 />

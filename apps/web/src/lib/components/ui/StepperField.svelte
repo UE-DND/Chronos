@@ -8,7 +8,6 @@
 		value = $bindable(0),
 		min = 0,
 		max = 100,
-		embedded = false,
 		onchange,
 		class: className = ''
 	}: {
@@ -16,39 +15,24 @@
 		value?: number;
 		min?: number;
 		max?: number;
-		embedded?: boolean;
 		onchange?: (value: number) => void;
 		class?: string;
 	} = $props();
 
-	const decreaseAriaLabel = $derived(hostT('ui.stepper.decrease', { label }));
-	const increaseAriaLabel = $derived(hostT('ui.stepper.increase', { label }));
-
-	function clamp(next: number) {
-		return Math.min(Math.max(next, min), max);
-	}
-
 	function step(delta: number) {
-		const next = clamp(value + delta);
+		const next = Math.min(Math.max(value + delta, min), max);
 		value = next;
 		onchange?.(next);
 	}
 </script>
 
-<div
-	class={[
-		embedded
-			? 'ui-form-field ui-form-field--embedded'
-			: 'flex items-center justify-between rounded-lg border border-outline px-3 py-2 dark:border-outline-variant',
-		className
-	]}
->
-	<span class={embedded ? 'ui-field-label' : 'text-body-medium'}>{label}</span>
+<div class={['ui-form-field ui-form-field--embedded', className]}>
+	<span class="ui-field-label">{label}</span>
 	<div class="flex items-center gap-1">
 		<IconButton
 			variant="tonal"
 			size="sm"
-			ariaLabel={decreaseAriaLabel}
+			ariaLabel={hostT('ui.stepper.decrease', { label })}
 			disabled={value <= min}
 			onclick={() => step(-1)}
 		>
@@ -58,7 +42,7 @@
 		<IconButton
 			variant="tonal"
 			size="sm"
-			ariaLabel={increaseAriaLabel}
+			ariaLabel={hostT('ui.stepper.increase', { label })}
 			disabled={value >= max}
 			onclick={() => step(1)}
 		>

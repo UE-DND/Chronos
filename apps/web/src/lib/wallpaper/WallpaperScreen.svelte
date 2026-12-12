@@ -1,14 +1,8 @@
 <script lang="ts">
 	import { trackEvent } from '#lib/client/analytics.ts';
-	import type { ChronosUiController } from '@chronos/ui-kit';
-	import {
-		TimetableLivePreview,
-		getEdgeBarActions,
-		type EdgeBarAction,
-		type EdgeBarActionsController
-	} from '@chronos/ui-kit';
-	import { getWallpaperBitmap } from './wallpaper-theme';
-	import { observeAdaptiveWallpaperText } from './adaptive-text';
+	import { TimetableLivePreview, getEdgeBarActions, type EdgeBarAction } from '@chronos/ui-kit';
+	import EdgeBarActionButtons from '#lib/components/ui/EdgeBarActionButtons.svelte';
+	import { attachAdaptiveWallpaperText } from './adaptive-text';
 	import WallpaperCropEditor from './WallpaperCropEditor.svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import type { HostMessageKey } from '#lib/i18n/host-messages.ts';
@@ -59,20 +53,9 @@
 
 	$effect(() => {
 		if (wallpaperMaskEnabled || !wallpaperUri || !previewEl) return;
-		const container = previewEl;
-		const dark = shell.state.isDark;
-		const ac = new AbortController();
-		let stop = () => {};
-		void getWallpaperBitmap(wallpaperUri, ac.signal)
-			.then((bitmap) => {
-				if (!ac.signal.aborted)
-					stop = observeAdaptiveWallpaperText(container, bitmap, dark, { wallpaper: container });
-			})
-			.catch(() => {});
-		return () => {
-			ac.abort();
-			stop();
-		};
+		return attachAdaptiveWallpaperText(previewEl, wallpaperUri, shell.state.isDark, {
+			wallpaper: previewEl
+		});
 	});
 
 	function onPickWallpaper() {
@@ -162,15 +145,8 @@
 
 	{#if !cropSource}
 		<div class="bottom-bar wallpaper-bottom-actions">
-			<div class="mx-auto flex h-full w-full max-w-lg items-center gap-3">
-				{#if hasCustom}
-					<button type="button" class="ui-btn ui-btn-outlined flex-1" onclick={clearWallpaper}>
-						{clearLabel}
-					</button>
-				{/if}
-				<button type="button" class="ui-btn ui-btn-filled flex-1" onclick={onPickWallpaper}>
-					{pickLabel}
-				</button>
+			<div class="mx-auto flex h-full w-full max-w-lg items-center">
+				<EdgeBarActionButtons {actions} orientation="horizontal" />
 			</div>
 		</div>
 	{/if}

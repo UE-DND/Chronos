@@ -9,7 +9,7 @@
 		type TransferStateController
 	} from '#lib/transfer/transfer-state.svelte.ts';
 	import FormScreenLayout from '#lib/components/ui/FormScreenLayout.svelte';
-	import Radio from '#lib/components/ui/Radio.svelte';
+	import { Radio } from '@chronos/ui-kit';
 	import { snackbar, snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import { Add, DownloadFill, InfoFill, Refresh } from '#lib/icons/index.ts';
