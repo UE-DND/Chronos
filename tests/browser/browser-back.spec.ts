@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true });
 
@@ -93,13 +94,8 @@ for (const device of [
 }
 
 test('nested history and deep-link fallback preserve the shell until the final return', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto('/Chronos/open-source-licenses');
 	await page.locator('.secondary-page a[href$="/open-source-licenses/project"]').click();
 	await expect(page).toHaveURL(/\/open-source-licenses\/project$/);

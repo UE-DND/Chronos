@@ -1,15 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.use({ viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true });
 
-test('keeps inactive shell panels hidden after plugin utilities load', async ({
-	page,
-	request
-}) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+test('keeps inactive shell panels hidden after plugin utilities load', async ({ page }) => {
 	await page.goto('/Chronos/');
 	const mineTab = page.getByRole('tab', { name: '我的', exact: true });
 	const timetableTab = page.getByRole('tab', { name: '课表', exact: true });

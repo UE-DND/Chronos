@@ -1,15 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 test('ignores grabs during compositor closing, then restores focus and history once', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto('/Chronos/feedback-settings');
 	const row = page.getByRole('button', { name: /提醒时间/ });
 	await row.click();

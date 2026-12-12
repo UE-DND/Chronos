@@ -1,5 +1,6 @@
 import { captureOptionalScreenshot } from './screenshot';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type Page } from '@playwright/test';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import type { Timetable } from '../../packages/core/src/domain/timetable';
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec';
@@ -26,14 +27,7 @@ const source: Timetable = {
 };
 const payload = await encodeSharePayload(source);
 
-test('date labels initialize the current value and discard cancelled drafts', async ({
-	page,
-	request
-}) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+test('date labels initialize the current value and discard cancelled drafts', async ({ page }) => {
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 	await expect(page.locator('.timetable-week-pager')).toBeVisible();
@@ -71,13 +65,8 @@ test('date labels initialize the current value and discard cancelled drafts', as
 });
 
 test('period buttons expose period times and validation errors in accessible names', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 	await expect(page.locator('.timetable-week-pager')).toBeVisible();

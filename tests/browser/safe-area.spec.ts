@@ -1,5 +1,6 @@
 import { captureOptionalScreenshot } from './screenshot';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, routeLocalMarket } from './fixtures';
+import { type Page } from '@playwright/test';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
 import type { Timetable } from '../../packages/core/src/domain/timetable';
@@ -152,14 +153,7 @@ test.describe('iOS landscape rail', () => {
 	}
 });
 
-test('sheet stays docked while its handle is pulled upwards', async ({
-	page,
-	request
-}, testInfo) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+test('sheet stays docked while its handle is pulled upwards', async ({ page }, testInfo) => {
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 	await expect(page).toHaveURL(/\/Chronos\/$/);
@@ -202,13 +196,8 @@ test('sheet stays docked while its handle is pulled upwards', async ({
 });
 
 test('dialog keeps its input and footer reachable in a short viewport with safe areas', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto('/Chronos/plugins');
 	await page.getByRole('tab', { name: '插件市场', exact: true }).click();
 	await page.getByRole('button', { name: '从链接安装', exact: true }).click();
@@ -245,13 +234,8 @@ test('dialog keeps its input and footer reachable in a short viewport with safe 
 });
 
 test('landscape sheet preserves the bottom safe area for its footer and scrollable content', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 	await expect(page).toHaveURL(/\/Chronos\/$/);
@@ -293,19 +277,9 @@ test('landscape sheet preserves the bottom safe area for its footer and scrollab
 
 test('clock summary below the host toolbar does not add the native top inset again', async ({
 	page,
-	context,
-	request
+	context
 }, testInfo) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
-	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-		const url = new URL(route.request().url());
-		const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-		const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-		await route.fulfill({ response });
-	});
+	await routeLocalMarket(context);
 	await page.goto('/Chronos/plugins');
 	await page.getByRole('tab', { name: '插件市场', exact: true }).click();
 	const row = page
@@ -341,13 +315,8 @@ test('clock summary below the host toolbar does not add the native top inset aga
 });
 
 test('native safe areas move between edges on rotation even when WebView env values are stale', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	const cdp = await page.context().newCDPSession(page);
 	// Keep the browser's portrait values stale while native WindowInsets change.
 	await cdp.send('Emulation.setSafeAreaInsetsOverride', {
@@ -389,13 +358,8 @@ test('native safe areas move between edges on rotation even when WebView env val
 });
 
 test('landscape timetable and secondary pages avoid the status bar, cutout and gesture bar together', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto(`/Chronos/s#${payload}`);
 	await expect(page.getByRole('heading', { name: timetable.name })).toBeVisible();
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
@@ -443,13 +407,8 @@ test('landscape timetable and secondary pages avoid the status bar, cutout and g
 });
 
 test('empty timetable keeps its content and import action reachable in a short landscape viewport', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.setViewportSize({ width: 932, height: 280 });
 	await page.goto('/Chronos/');
 	await setNativeInsets(page, 24, 0, 16, 32);
@@ -472,18 +431,20 @@ test('empty timetable keeps its content and import action reachable in a short l
 	await expect(page).toHaveURL(/\/Chronos\/transfer\/import$/);
 });
 
-test('onboarding footer avoids the system gesture area in landscape', async ({ page, request }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.setViewportSize({ width: 568, height: 320 });
-	await page.goto('/Chronos/');
-	await setNativeInsets(page, 24, 32, 32, 59);
-	const onboarding = page.getByRole('dialog');
-	const next = onboarding.getByRole('button', { name: '下一步', exact: true });
-	await expect(next).toBeVisible();
-	const bounds = (await next.boundingBox())!;
-	expect(bounds.x).toBeGreaterThanOrEqual(59);
-	expect(bounds.x + bounds.width).toBeLessThanOrEqual(568 - 32);
-	expect(bounds.y + bounds.height).toBeLessThanOrEqual(320 - 32);
-	await next.click();
-	await expect(onboarding.getByRole('checkbox')).toBeVisible();
+test.describe('onboarding safe area', () => {
+	test.use({ skipOnboardingSeen: true });
+	test('onboarding footer avoids the system gesture area in landscape', async ({ page }) => {
+		await page.setViewportSize({ width: 568, height: 320 });
+		await page.goto('/Chronos/');
+		await setNativeInsets(page, 24, 32, 32, 59);
+		const onboarding = page.getByRole('dialog');
+		const next = onboarding.getByRole('button', { name: '下一步', exact: true });
+		await expect(next).toBeVisible();
+		const bounds = (await next.boundingBox())!;
+		expect(bounds.x).toBeGreaterThanOrEqual(59);
+		expect(bounds.x + bounds.width).toBeLessThanOrEqual(568 - 32);
+		expect(bounds.y + bounds.height).toBeLessThanOrEqual(320 - 32);
+		await next.click();
+		await expect(onboarding.getByRole('checkbox')).toBeVisible();
+	});
 });

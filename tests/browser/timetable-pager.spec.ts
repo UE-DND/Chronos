@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type APIRequestContext, type Page } from '@playwright/test';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
 import type { Timetable } from '../../packages/core/src/domain/timetable';
@@ -46,10 +47,6 @@ async function importTimetable(
 	source = timetable as Timetable
 ) {
 	const sharePayload = source === timetable ? payload : await encodeSharePayload(source);
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto('/Chronos/');
 	await page.goto(`/Chronos/s#${sharePayload}`);
 	await expect(page.getByRole('heading', { name: source.name })).toBeVisible();

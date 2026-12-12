@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type APIRequestContext, type Page } from '@playwright/test';
 
 declare global {
 	interface Window {
@@ -116,20 +117,15 @@ test.describe('native reduced motion', () => {
 	});
 });
 
-async function openSnapshotMine(page: Page, request: APIRequestContext) {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+async function openSnapshotMine(page: Page) {
 	await page.goto('/Chronos/');
 	await page.getByRole('tab', { name: '我的', exact: true }).click();
 }
 
 test('a paused snapshot entry is canceled by back without stale classes or a frozen shell', async ({
-	page,
-	request
+	page
 }) => {
-	await openSnapshotMine(page, request);
+	await openSnapshotMine(page);
 	await page.addStyleTag({
 		content:
 			':root.nav-forward::view-transition-old(*), :root.nav-forward::view-transition-new(*) { animation-play-state: paused !important; }'
@@ -159,10 +155,9 @@ test('a paused snapshot entry is canceled by back without stale classes or a fro
 });
 
 test('a failed destination snapshot settles on the committed page and still allows returning', async ({
-	page,
-	request
+	page
 }) => {
-	await openSnapshotMine(page, request);
+	await openSnapshotMine(page);
 	// The destination now has two elements with the same snapshot name.
 	await page.addStyleTag({
 		content: '.shell-root { view-transition-name: page-root !important; }'

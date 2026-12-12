@@ -1,5 +1,6 @@
 import { captureOptionalScreenshot } from './screenshot';
-import { chromium, expect, test } from '@playwright/test';
+import { chromium } from '@playwright/test';
+import { expect, test, routeLocalMarket } from './fixtures';
 import { PREFERENCE_STORAGE_KEYS } from './storage-keys';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
@@ -8,15 +9,7 @@ import type { Timetable } from '../../packages/core/src/domain/timetable';
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 for (const input of ['mouse', 'touch'] as const) {
-	test(`${input} only changes font size by dragging the thumb`, async ({
-		page,
-		context,
-		request
-	}) => {
-		await request.post('/__e2e/deploy?build=old');
-		await page.addInitScript(() =>
-			localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-		);
+	test(`${input} only changes font size by dragging the thumb`, async ({ page, context }) => {
 		await page.goto('/Chronos/display-settings');
 		const slider = page.getByRole('slider');
 		await expect(slider).toHaveValue('1');
@@ -73,11 +66,7 @@ for (const locale of ['zh-CN', 'en-US']) {
 			locale === 'zh-CN'
 				? 'four steps preview, persist, reload and synchronize across windows'
 				: 'English font labels and maximum text size fit the settings page';
-		test(title, async ({ page, context, request }, testInfo) => {
-			await request.post('/__e2e/deploy?build=old');
-			await page.addInitScript(() =>
-				localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-			);
+		test(title, async ({ page, context }, testInfo) => {
 			await page.goto('/Chronos/display-settings');
 			const slider = page.getByRole('slider', {
 				name: locale === 'zh-CN' ? '字体大小' : 'Font size'
@@ -151,13 +140,8 @@ for (const locale of ['zh-CN', 'en-US']) {
 }
 
 test('font step changes use medium native haptics once and honor the feedback preference', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto('/Chronos/display-settings');
 	await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
 	await page.evaluate(() => {
@@ -198,14 +182,7 @@ test('font step changes use medium native haptics once and honor the feedback pr
 	expect(await calls()).toEqual([medium, medium, medium]);
 });
 
-test('large course text retains compact layout and full details', async ({
-	page,
-	request
-}, testInfo) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+test('large course text retains compact layout and full details', async ({ page }, testInfo) => {
 	const source = structuredClone(timetable) as Timetable;
 	for (const course of source.courses) course.name += ' · 一段用于验证大字号换行的完整课程名称';
 	const payload = await encodeSharePayload(source);
@@ -270,13 +247,8 @@ test('large course text retains compact layout and full details', async ({
 });
 
 test('failed saves restore the saved step, and clearing data restores standard text', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto('/Chronos/display-settings');
 	await page.evaluate((key) => {
 		const setItem = Object.getOwnPropertyDescriptor(Storage.prototype, 'setItem')!
@@ -347,12 +319,7 @@ test('maximum text size fits the Arknights theme in portrait and landscape', asy
 		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1');
 		localStorage.setItem('chronos:/Chronos:chronos_preferences:font_size_scale', '1.3');
 	});
-	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-		const url = new URL(route.request().url());
-		const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-		const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-		await route.fulfill({ response });
-	});
+	await routeLocalMarket(context);
 	const source = structuredClone(timetable) as Timetable;
 	for (const course of source.courses) course.name += ' · 大字号预览中的完整课程名称';
 	const payload = await encodeSharePayload(source);

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import type { Timetable } from '../../packages/core/src/domain/timetable';
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
@@ -35,14 +35,9 @@ const largePayload = await encodeSharePayload(largeTimetable);
 const existingPayload = await encodeSharePayload({ ...fixture, name: '现有课表 A' } as Timetable);
 
 test('collapses long course capsule lists and disables overwrite when no timetable exists', async ({
-	page,
-	request
+	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 
 	await page.goto(`/Chronos/s#${largePayload}`);
 	await expect(page.getByRole('heading', { name: largeTimetable.name, exact: true })).toBeVisible();
@@ -70,14 +65,9 @@ test('collapses long course capsule lists and disables overwrite when no timetab
 });
 
 test('shows overwrite caution notice and danger CTA when switching to overwrite mode', async ({
-	page,
-	request
+	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 
 	await page.goto(`/Chronos/s#${existingPayload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();

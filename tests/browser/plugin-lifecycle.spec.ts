@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, routeLocalMarket } from './fixtures';
+import { type Page } from '@playwright/test';
 import { PREFERENCE_STORAGE_KEYS } from './storage-keys';
 import type { PluginInstallationState } from '../../apps/web/src/lib/services/official-plugins/installed-store';
 
@@ -78,17 +79,8 @@ async function preferredTheme(page: Page) {
 	return page.evaluate((key) => localStorage.getItem(key), PREFERENCE_STORAGE_KEYS.visualThemeId);
 }
 
-test.beforeEach(async ({ page, request, context }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
-	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-		const url = new URL(route.request().url());
-		const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-		const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-		await route.fulfill({ response });
-	});
+test.beforeEach(async ({ context }) => {
+	await routeLocalMarket(context);
 });
 
 test('rejects a host-reserved theme id without downloading assets or changing installations', async ({

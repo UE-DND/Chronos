@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, routeLocalMarket } from './fixtures';
+import { type Page } from '@playwright/test';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import type { Timetable } from '../../packages/core/src/domain/timetable';
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
@@ -50,12 +51,7 @@ test('QR PNG download and file import preserve whole-semester weeks after reload
 	await page.addInitScript(() =>
 		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
 	);
-	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-		const url = new URL(route.request().url());
-		const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-		const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-		await route.fulfill({ response });
-	});
+	await routeLocalMarket(context);
 	await page.goto(`/Chronos/s#${payload}`);
 	await expect(page.getByRole('heading', { name: timetable.name })).toBeVisible();
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();

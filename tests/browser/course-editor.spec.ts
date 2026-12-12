@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
 import type { Timetable } from '../../packages/core/src/domain/timetable';
@@ -9,14 +9,7 @@ for (const width of [430, 1280]) {
 	test.describe(`course editor startup at ${width}px`, () => {
 		test.use({ viewport: { width, height: 932 } });
 
-		test('reloads an existing course and saves edits back to the timetable', async ({
-			page,
-			request
-		}) => {
-			await request.post('/__e2e/deploy?build=old');
-			await page.addInitScript(() =>
-				localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-			);
+		test('reloads an existing course and saves edits back to the timetable', async ({ page }) => {
 			await page.goto('/Chronos/');
 			await page.goto(`/Chronos/s#${payload}`);
 			await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
@@ -70,11 +63,7 @@ for (const width of [430, 1280]) {
 		});
 
 		if (width === 430) {
-			test('shows a missing course after startup with no timetable', async ({ page, request }) => {
-				await request.post('/__e2e/deploy?build=old');
-				await page.addInitScript(() =>
-					localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-				);
+			test('shows a missing course after startup with no timetable', async ({ page }) => {
 				await page.goto('/Chronos/');
 				await page.goto('/Chronos/timetable/course-editor?courseId=missing-course');
 				await expect(page.getByText('未找到课程', { exact: true })).toBeVisible();
@@ -83,13 +72,8 @@ for (const width of [430, 1280]) {
 		}
 
 		test('commits clicked and keyboard wheel choices before scrolling settles', async ({
-			page,
-			request
+			page
 		}) => {
-			await request.post('/__e2e/deploy?build=old');
-			await page.addInitScript(() =>
-				localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-			);
 			await page.goto(`/Chronos/s#${payload}`);
 			await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 			await expect(page.locator('.timetable-week-pager')).toBeVisible();

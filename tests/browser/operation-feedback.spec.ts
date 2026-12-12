@@ -1,5 +1,6 @@
 import { captureOptionalScreenshot } from './screenshot';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type Page } from '@playwright/test';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
 import type { Timetable } from '../../packages/core/src/domain/timetable';
@@ -324,13 +325,8 @@ for (const viewport of [
 	test.describe(`pending actions at ${viewport.width}px`, () => {
 		test.use({ viewport });
 		test('course save stays busy until persistence finishes and reports failure', async ({
-			page,
-			request
+			page
 		}, testInfo) => {
-			await request.post('/__e2e/deploy?build=old');
-			await page.addInitScript(() =>
-				localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-			);
 			await page.goto(`/Chronos/s#${payload}`);
 			await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 			await expect(page.locator('.timetable-week-pager')).toBeVisible();
@@ -395,13 +391,8 @@ for (const viewport of [
 }
 
 test('timetable details save displays progress and recovers after a write failure', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 	await expect(page.locator('.timetable-week-pager')).toBeVisible();
@@ -431,13 +422,8 @@ test('timetable details save displays progress and recovers after a write failur
 });
 
 test('course deletion displays progress and leaves a failed operation retryable', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
 	await expect(page.locator('.timetable-week-pager')).toBeVisible();
@@ -463,13 +449,8 @@ test('course deletion displays progress and leaves a failed operation retryable'
 });
 
 test('timetable switching and deletion show progress and recover from storage errors', async ({
-	page,
-	request
+	page
 }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
 	for (const source of [timetable, { ...timetable, name: '第二课表' }]) {
 		await page.goto(`/Chronos/s#${await encodeSharePayload(source as Timetable)}`);
 		await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();

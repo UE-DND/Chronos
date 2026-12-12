@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type Page } from '@playwright/test';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
 import type { Timetable } from '../../packages/core/src/domain/timetable';
@@ -56,13 +57,6 @@ async function choose(page: Page) {
 	await page.locator('input[type=file]').setInputFiles(await imageFile(page));
 	await expect(confirm(page)).toBeEnabled();
 }
-
-test.beforeEach(async ({ page, request }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
-});
 
 for (const viewport of [
 	{ width: 390, height: 844 },

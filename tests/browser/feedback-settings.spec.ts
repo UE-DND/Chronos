@@ -1,13 +1,9 @@
 import { captureOptionalScreenshot } from './screenshot';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.use({ viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true });
 
-test('opening the reminder sheet preserves focus already inside it', async ({ page, request }) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+test('opening the reminder sheet preserves focus already inside it', async ({ page }) => {
 	await page.goto('/Chronos/feedback-settings');
 	await page.evaluate(() => {
 		// Focus the wheel as it mounts, before the sheet's autofocus frame.
@@ -48,13 +44,8 @@ for (const labels of [
 	test.describe(labels.locale, () => {
 		test.use({ locale: labels.locale === 'en' ? 'en-US' : 'zh-CN' });
 		test(`preparation wheel confirms and cancels in ${labels.locale}`, async ({
-			page,
-			request
+			page
 		}, testInfo) => {
-			await request.post('/__e2e/deploy?build=old');
-			await page.addInitScript(() =>
-				localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-			);
 			await page.goto('/Chronos/feedback-settings');
 			await expect(page.getByRole('heading', { name: labels.heading, exact: true })).toBeVisible();
 			const row = page.getByRole('button', { name: new RegExp(labels.title) });

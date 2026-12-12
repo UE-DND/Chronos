@@ -1,5 +1,5 @@
 import { captureOptionalScreenshot } from './screenshot';
-import { test, expect } from '@playwright/test';
+import { test, expect, routeLocalMarket } from './fixtures';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec';
 
@@ -16,21 +16,11 @@ for (const viewport of [
 ]) {
 	test(`ArKnights menu background and theme lifecycle at ${viewport.width}px`, async ({
 		page,
-		context,
-		request
+		context
 	}) => {
 		await page.setViewportSize(viewport);
 		await page.clock.setFixedTime(new Date('2026-03-02T09:00:00+08:00'));
-		await request.post('/__e2e/deploy?build=old');
-		await page.addInitScript(() =>
-			localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-		);
-		await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-			const url = new URL(route.request().url());
-			const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-			const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-			await route.fulfill({ response });
-		});
+		await routeLocalMarket(context);
 		await page.goto('/Chronos/plugins');
 		await page.getByRole('tab', { name: '插件市场', exact: true }).click();
 		for (const name of ['Arknights', '重庆理工大学']) {

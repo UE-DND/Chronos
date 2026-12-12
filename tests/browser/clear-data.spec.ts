@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, routeLocalMarket } from './fixtures';
+import { type Page } from '@playwright/test';
 import type { PluginInstallationState } from '../../apps/web/src/lib/services/official-plugins/installed-store';
 import { createTimetable } from '../../packages/core/src/domain/timetable.ts';
 import { encodeTimetableConfig } from '../../apps/web/src/lib/storage/timetable-config-codec.ts';
@@ -137,12 +138,7 @@ test.beforeEach(async ({ page, request, context }) => {
 			return clear.call(this);
 		};
 	});
-	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-		const url = new URL(route.request().url());
-		const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-		const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-		await route.fulfill({ response });
-	});
+	await routeLocalMarket(context);
 	await page.goto('/Chronos/about');
 	await expect
 		.poll(async () =>

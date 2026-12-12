@@ -1,12 +1,9 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type Locator, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 430, height: 640 }, isMobile: true, hasTouch: true });
 
-async function openMine(page: Page, request: APIRequestContext) {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() =>
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1')
-	);
+async function openMine(page: Page) {
 	await page.goto('/Chronos/');
 	await page.getByRole('tab', { name: '我的', exact: true }).click();
 	const scroll = page.locator('.shell-tab-panel:not([hidden]) .app-scroll-y');
@@ -27,11 +24,8 @@ function scrollState(scroll: Locator) {
 	}));
 }
 
-test('Mine keeps its scroll viewport in place during a boundary reversal', async ({
-	page,
-	request
-}) => {
-	const scroll = await openMine(page, request);
+test('Mine keeps its scroll viewport in place during a boundary reversal', async ({ page }) => {
+	const scroll = await openMine(page);
 	await scroll.evaluate((node) => (node.scrollTop = 0));
 	const initial = await scrollState(scroll);
 	expect(initial.overscrollBehaviorY).toBe('contain');
@@ -62,10 +56,9 @@ test('Mine keeps its scroll viewport in place during a boundary reversal', async
 });
 
 test('Mine can scroll back from a bottom boundary pull without shifting its viewport', async ({
-	page,
-	request
+	page
 }) => {
-	const scroll = await openMine(page, request);
+	const scroll = await openMine(page);
 	await scroll.evaluate((node) => (node.scrollTop = node.scrollHeight - node.clientHeight));
 	const initial = await scrollState(scroll);
 	const cdp = await page.context().newCDPSession(page);
@@ -95,8 +88,8 @@ test('Mine can scroll back from a bottom boundary pull without shifting its view
 	}
 });
 
-test('secondary pages use the same native scroll boundary setting', async ({ page, request }) => {
-	await openMine(page, request);
+test('secondary pages use the same native scroll boundary setting', async ({ page }) => {
+	await openMine(page);
 	await page.getByText('显示设置', { exact: true }).click();
 	const scroll = page.locator('.secondary-scroll').first();
 	await expect(scroll).toBeVisible();
