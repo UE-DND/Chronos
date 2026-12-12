@@ -1,4 +1,4 @@
-import type { Course, PeriodTime } from '@chronos/core';
+import type { PeriodTime } from '@chronos/core';
 
 export const CQUT_CAMPUSES = {
 	liangjiang: { apiName: '两江校区' },
@@ -6,66 +6,47 @@ export const CQUT_CAMPUSES = {
 } as const;
 
 export type CqutCampusId = keyof typeof CQUT_CAMPUSES;
-
 export const CQUT_CAMPUS_IDS = Object.keys(CQUT_CAMPUSES) as CqutCampusId[];
-
 export const DEFAULT_CQUT_CAMPUS_ID: CqutCampusId = 'liangjiang';
 
+const toPeriods = (slots: readonly (readonly [string, string])[]): PeriodTime[] =>
+	slots.map(([startTime, endTime], i) => ({ index: i + 1, startTime, endTime }));
+
 export const CQUT_DEFAULT_CAMPUS_PERIOD_TIMES: Record<CqutCampusId, PeriodTime[]> = {
-	huaxi: [
-		{ index: 1, startTime: '08:20', endTime: '09:05' },
-		{ index: 2, startTime: '09:15', endTime: '10:00' },
-		{ index: 3, startTime: '10:20', endTime: '11:05' },
-		{ index: 4, startTime: '11:15', endTime: '12:00' },
-		{ index: 5, startTime: '14:00', endTime: '14:45' },
-		{ index: 6, startTime: '14:55', endTime: '15:40' },
-		{ index: 7, startTime: '16:00', endTime: '16:45' },
-		{ index: 8, startTime: '16:55', endTime: '17:40' },
-		{ index: 9, startTime: '19:00', endTime: '19:45' },
-		{ index: 10, startTime: '19:50', endTime: '20:35' }
-	],
-	liangjiang: [
-		{ index: 1, startTime: '08:30', endTime: '09:15' },
-		{ index: 2, startTime: '09:25', endTime: '10:10' },
-		{ index: 3, startTime: '10:30', endTime: '11:15' },
-		{ index: 4, startTime: '11:25', endTime: '12:10' },
-		{ index: 5, startTime: '14:20', endTime: '15:05' },
-		{ index: 6, startTime: '15:15', endTime: '16:00' },
-		{ index: 7, startTime: '16:20', endTime: '17:05' },
-		{ index: 8, startTime: '17:15', endTime: '18:00' },
-		{ index: 9, startTime: '19:00', endTime: '19:45' },
-		{ index: 10, startTime: '19:50', endTime: '20:35' }
-	]
+	huaxi: toPeriods([
+		['08:20', '09:05'],
+		['09:15', '10:00'],
+		['10:20', '11:05'],
+		['11:15', '12:00'],
+		['14:00', '14:45'],
+		['14:55', '15:40'],
+		['16:00', '16:45'],
+		['16:55', '17:40'],
+		['19:00', '19:45'],
+		['19:50', '20:35']
+	]),
+	liangjiang: toPeriods([
+		['08:30', '09:15'],
+		['09:25', '10:10'],
+		['10:30', '11:15'],
+		['11:25', '12:10'],
+		['14:20', '15:05'],
+		['15:15', '16:00'],
+		['16:20', '17:05'],
+		['17:15', '18:00'],
+		['19:00', '19:45'],
+		['19:50', '20:35']
+	])
 };
 
-export function getCampusApiName(id: CqutCampusId): string {
-	return CQUT_CAMPUSES[id].apiName;
-}
-
-export function isCqutCampusId(value: string): value is CqutCampusId {
-	return value in CQUT_CAMPUSES;
-}
+export const getCampusApiName = (id: CqutCampusId): string => CQUT_CAMPUSES[id].apiName;
+export const isCqutCampusId = (value: string): value is CqutCampusId => value in CQUT_CAMPUSES;
 
 export function resolveCampusIdFromApiName(value: string | null | undefined): CqutCampusId {
 	const trimmed = value?.trim();
 	if (!trimmed) return DEFAULT_CQUT_CAMPUS_ID;
 	if (isCqutCampusId(trimmed)) return trimmed;
-
-	const byApi = CQUT_CAMPUS_IDS.find((id) => CQUT_CAMPUSES[id].apiName === trimmed);
-	return byApi ?? DEFAULT_CQUT_CAMPUS_ID;
-}
-
-export function inferCampusIdFromCourses(courses: Course[]): CqutCampusId {
-	let huaxiCount = 0;
-	let liangjiangCount = 0;
-
-	for (const course of courses) {
-		const location = course.location;
-		if (location.includes('花溪')) huaxiCount += 1;
-		if (location.includes('两江')) liangjiangCount += 1;
-	}
-
-	if (huaxiCount > liangjiangCount) return 'huaxi';
-	if (liangjiangCount > huaxiCount) return 'liangjiang';
-	return DEFAULT_CQUT_CAMPUS_ID;
+	return (
+		CQUT_CAMPUS_IDS.find((id) => CQUT_CAMPUSES[id].apiName === trimmed) ?? DEFAULT_CQUT_CAMPUS_ID
+	);
 }

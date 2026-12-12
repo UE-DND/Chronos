@@ -75,8 +75,28 @@ export async function requestStep(
 
 	const acceptable =
 		options.acceptStatus?.(response.status) ?? (response.status >= 200 && response.status < 300);
-	if (!acceptable) {
-		return failure(AppError.network(`${step}失败：HTTP ${response.status}`));
+	return acceptable
+		? success(response)
+		: failure(AppError.network(`${step}失败：HTTP ${response.status}`));
+}
+
+export async function requestJsonStep(
+	session: CqutSession,
+	url: string,
+	init: { method?: string; headers?: Record<string, string>; body?: string },
+	options: HttpRequestOptions,
+	step: string,
+	invalidFormatMessage: string
+): Promise<AppResult<unknown>> {
+	const responseResult = await requestStep(session, url, init, options, step);
+	if (!responseResult.ok) return responseResult;
+	try {
+		return success(await responseResult.value.json());
+	} catch (error) {
+		return failure(
+			error instanceof SyntaxError
+				? AppError.dataFormat(invalidFormatMessage, error)
+				: toUpstreamNetworkError(error, step, options.signal)
+		);
 	}
-	return success(response);
 }

@@ -1,4 +1,5 @@
 import { AppError, failure, success, type AppResult, type PeriodTime } from '@chronos/core';
+import { z } from 'zod';
 import {
 	CQUT_CAMPUS_IDS,
 	getCampusApiName,
@@ -7,25 +8,23 @@ import {
 } from '../campus-period-times';
 import { GET_CAMPUS_TIME_INFO_URL, GET_USER_INFO_URL, JSON_MEDIA_TYPE } from './config';
 import type { CqutSession } from './cqut-session';
-import { requestStep } from './http-client';
-import { toUpstreamNetworkError } from './upstream-error';
+import { requestJsonStep } from './http-client';
 
-interface CampusTimeInfoRow {
-	campusName: string;
-	sessionNum: number;
-	startTime: string;
-	endTime: string;
-}
+const campusTimeRowsSchema = z.array(
+	z.object({
+		campusName: z.string(),
+		sessionNum: z.number(),
+		startTime: z.string(),
+		endTime: z.string()
+	})
+);
 
-function mapCampusTimeInfoToPeriodTimes(rows: CampusTimeInfoRow[]): PeriodTime[] {
-	return [...rows]
-		.sort((left, right) => left.sessionNum - right.sessionNum)
-		.map((row) => ({
-			index: row.sessionNum,
-			startTime: row.startTime,
-			endTime: row.endTime
-		}));
-}
+const userCampusSchema = z.object({
+	data: z
+		.object({ userCustomSetting: z.object({ campusName: z.string().optional() }).optional() })
+		.optional(),
+	userCustomSetting: z.object({ campusName: z.string().optional() }).optional()
+});
 
 export interface CampusTimeFetchOverrides {
 	getUserInfoUrl?: string;
@@ -42,31 +41,21 @@ export async function fetchUserCampusName(
 	signal?: AbortSignal,
 	overrides?: CampusTimeFetchOverrides
 ): Promise<AppResult<CqutCampusId>> {
-	const responseResult = await requestStep(
+	const json = await requestJsonStep(
 		session,
 		overrides?.getUserInfoUrl ?? GET_USER_INFO_URL,
-		{
-			method: 'POST',
-			headers: { 'Content-Type': JSON_MEDIA_TYPE },
-			body: '{}'
-		},
+		{ method: 'POST', headers: { 'Content-Type': JSON_MEDIA_TYPE }, body: '{}' },
 		{ signal },
-		'获取用户校区信息'
+		'获取用户校区信息',
+		'用户信息响应格式错误'
 	);
-	if (!responseResult.ok) return responseResult;
-
-	let parsed: unknown;
-	try {
-		parsed = await responseResult.value.json();
-	} catch (error) {
-		return failure(
-			error instanceof SyntaxError
-				? AppError.dataFormat('用户信息响应格式错误', error)
-				: toUpstreamNetworkError(error, '获取用户校区信息', signal)
-		);
-	}
-
-	const campusName = extractUserCampusName(parsed);
+	if (!json.ok) return json;
+	const parsed = userCampusSchema.safeParse(json.value);
+	const campusName = parsed.success
+		? (parsed.data.data?.userCustomSetting?.campusName ??
+			parsed.data.userCustomSetting?.campusName ??
+			null)
+		: null;
 	return success(resolveCampusIdFromApiName(campusName));
 }
 
@@ -76,7 +65,7 @@ export async function fetchCampusTimeInfo(
 	signal?: AbortSignal,
 	overrides?: CampusTimeFetchOverrides
 ): Promise<AppResult<PeriodTime[]>> {
-	const responseResult = await requestStep(
+	const json = await requestJsonStep(
 		session,
 		overrides?.getCampusTimeInfoUrl ?? GET_CAMPUS_TIME_INFO_URL,
 		{
@@ -85,30 +74,18 @@ export async function fetchCampusTimeInfo(
 			body: JSON.stringify({ campusName: getCampusApiName(campusId) })
 		},
 		{ signal },
-		'获取校区节次时间'
+		'获取校区节次时间',
+		'校区节次时间响应格式错误'
 	);
-	if (!responseResult.ok) return responseResult;
-
-	let parsed: unknown;
-	try {
-		parsed = await responseResult.value.json();
-	} catch (error) {
-		return failure(
-			error instanceof SyntaxError
-				? AppError.dataFormat('校区节次时间响应格式错误', error)
-				: toUpstreamNetworkError(error, '获取校区节次时间', signal)
-		);
-	}
-
-	const rows = parseCampusTimeInfoRows(parsed);
-	if (!rows.ok) return rows;
-
-	const periods = mapCampusTimeInfoToPeriodTimes(rows.value);
-	if (periods.length === 0) {
-		return failure(AppError.dataFormat('校区节次时间为空'));
-	}
-
-	return success(periods);
+	if (!json.ok) return json;
+	const parsed = campusTimeRowsSchema.safeParse(json.value);
+	if (!parsed.success) return failure(AppError.dataFormat('校区节次时间响应格式错误'));
+	if (parsed.data.length === 0) return failure(AppError.dataFormat('校区节次时间为空'));
+	return success(
+		[...parsed.data]
+			.sort((a, b) => a.sessionNum - b.sessionNum)
+			.map(({ sessionNum: index, startTime, endTime }) => ({ index, startTime, endTime }))
+	);
 }
 
 export async function fetchCampusTimesForImport(
@@ -117,72 +94,15 @@ export async function fetchCampusTimesForImport(
 ): Promise<AppResult<CampusTimesForImport>> {
 	const campusIdResult = await fetchUserCampusName(session, signal);
 	if (!campusIdResult.ok) return campusIdResult;
-
-	const campusResults = await Promise.all(
-		CQUT_CAMPUS_IDS.map(async (campusId) => {
-			const result = await fetchCampusTimeInfo(session, campusId, signal);
-			return { campusId, result };
-		})
+	const results = await Promise.all(
+		CQUT_CAMPUS_IDS.map(
+			async (campusId) => [campusId, await fetchCampusTimeInfo(session, campusId, signal)] as const
+		)
 	);
-
 	const campusPeriodTimes = {} as Record<CqutCampusId, PeriodTime[]>;
-	for (const { campusId, result } of campusResults) {
+	for (const [campusId, result] of results) {
 		if (!result.ok) return result;
 		campusPeriodTimes[campusId] = result.value;
 	}
-
-	return success({
-		campusId: campusIdResult.value,
-		campusPeriodTimes
-	});
-}
-
-function extractUserCampusName(value: unknown): string | null {
-	if (!value || typeof value !== 'object') return null;
-
-	const root = value as Record<string, unknown>;
-	const data = root.data;
-	if (data && typeof data === 'object') {
-		const fromData = readCampusNameFromSettings(
-			(data as Record<string, unknown>).userCustomSetting
-		);
-		if (fromData) return fromData;
-	}
-
-	return readCampusNameFromSettings(root.userCustomSetting);
-}
-
-function readCampusNameFromSettings(value: unknown): string | null {
-	if (!value || typeof value !== 'object') return null;
-	const campusName = (value as Record<string, unknown>).campusName;
-	return typeof campusName === 'string' ? campusName : null;
-}
-
-function parseCampusTimeInfoRows(value: unknown): AppResult<CampusTimeInfoRow[]> {
-	if (!Array.isArray(value)) {
-		return failure(AppError.dataFormat('校区节次时间响应格式错误'));
-	}
-
-	const rows: CampusTimeInfoRow[] = [];
-	for (const item of value) {
-		if (!item || typeof item !== 'object') {
-			return failure(AppError.dataFormat('校区节次时间响应格式错误'));
-		}
-		const row = item as Record<string, unknown>;
-		const sessionNum = row.sessionNum;
-		const startTime = row.startTime;
-		const endTime = row.endTime;
-		const campusName = row.campusName;
-		if (
-			typeof sessionNum !== 'number' ||
-			typeof startTime !== 'string' ||
-			typeof endTime !== 'string' ||
-			typeof campusName !== 'string'
-		) {
-			return failure(AppError.dataFormat('校区节次时间响应格式错误'));
-		}
-		rows.push({ campusName, sessionNum, startTime, endTime });
-	}
-
-	return success(rows);
+	return success({ campusId: campusIdResult.value, campusPeriodTimes });
 }

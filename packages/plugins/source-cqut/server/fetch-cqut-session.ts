@@ -14,12 +14,17 @@ function requestUrl(value: string, base?: string): URL {
 	return url;
 }
 
-/** Native Workers fetch, with a private cookie jar and explicit redirect handling. */
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Native Workers/Node fetch, with a private cookie jar and explicit redirect handling. */
 export class FetchCqutSession implements CqutSession {
 	readonly jar: CookieJar;
 	private readonly lifetime = new AbortController();
 
-	constructor(jar?: CookieJar) {
+	constructor(
+		jar?: CookieJar,
+		private readonly fetchFn: FetchLike = (url, init) => fetch(url, init)
+	) {
 		this.jar = jar ?? new CookieJar();
 	}
 
@@ -49,7 +54,7 @@ export class FetchCqutSession implements CqutSession {
 
 			const cookie = this.jar.cookieHeader(url.href);
 			if (cookie) headers.set('cookie', cookie);
-			const response = await fetch(url.href, {
+			const response = await this.fetchFn(url.href, {
 				method,
 				headers: new Headers(headers),
 				body,

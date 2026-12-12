@@ -1,29 +1,6 @@
 import { AppError } from '@chronos/core';
 import { isCasError } from '@cqut-openproject/cas-sdk';
 
-function getCause(error: unknown): unknown {
-	if (error && typeof error === 'object' && 'cause' in error) {
-		return (error as { cause?: unknown }).cause;
-	}
-	return undefined;
-}
-
-function getErrorCode(error: unknown): string | undefined {
-	if (error && typeof error === 'object' && 'code' in error) {
-		const code = (error as { code?: unknown }).code;
-		return typeof code === 'string' ? code : undefined;
-	}
-	return undefined;
-}
-
-function isDomAbortOrTimeout(error: unknown): boolean {
-	if (error && typeof error === 'object' && 'name' in error) {
-		const name = (error as { name?: unknown }).name;
-		return name === 'AbortError' || name === 'TimeoutError';
-	}
-	return false;
-}
-
 const TRANSIENT_NETWORK_CODES = new Set([
 	'UND_ERR_CONNECT_TIMEOUT',
 	'UND_ERR_SOCKET',
@@ -46,77 +23,69 @@ const NETWORK_CODES = new Set([
 	'DEPTH_ZERO_SELF_SIGNED_CERT'
 ]);
 
+const FETCH_TYPE_ERROR_MESSAGES = new Set([
+	'fetch failed',
+	'Failed to fetch',
+	'Network request failed',
+	'Load failed',
+	'terminated'
+]);
+
+const asRecord = (e: unknown): Record<string, unknown> | undefined =>
+	e && typeof e === 'object' ? (e as Record<string, unknown>) : undefined;
+
+function* errorChain(error: unknown): Generator<Record<string, unknown>> {
+	const seen = new Set<unknown>();
+	for (let rec = asRecord(error); rec && !seen.has(rec); rec = asRecord(rec.cause)) {
+		seen.add(rec);
+		yield rec;
+	}
+}
+
 export function isKnownNetworkError(error: unknown): boolean {
-	if (isDomAbortOrTimeout(error)) return true;
-	const code = getErrorCode(error);
-	if (code && NETWORK_CODES.has(code)) return true;
-	if (error instanceof TypeError) {
-		if (
-			![
-				'fetch failed',
-				'Failed to fetch',
-				'Network request failed',
-				'Load failed',
-				'terminated'
-			].includes(error.message)
-		)
-			return false;
-		const cause = getCause(error);
-		return cause ? isKnownNetworkError(cause) : error.message !== 'terminated';
+	const rec = asRecord(error);
+	if (!rec) return false;
+	if (rec.name === 'AbortError' || rec.name === 'TimeoutError') return true;
+	if (typeof rec.code === 'string' && NETWORK_CODES.has(rec.code)) return true;
+	if (error instanceof TypeError && FETCH_TYPE_ERROR_MESSAGES.has(error.message)) {
+		return rec.cause ? isKnownNetworkError(rec.cause) : error.message !== 'terminated';
 	}
 	return false;
 }
 
 export function isTransientNetworkError(error: unknown): boolean {
 	if (!isKnownNetworkError(error)) return false;
-	if (isDomAbortOrTimeout(error)) {
-		const name = (error as { name?: unknown }).name;
-		return name === 'TimeoutError';
+	for (const rec of errorChain(error)) {
+		if (rec.name === 'TimeoutError') return true;
+		if (typeof rec.code === 'string' && TRANSIENT_NETWORK_CODES.has(rec.code)) return true;
 	}
-
-	const code = getErrorCode(error);
-	if (code && TRANSIENT_NETWORK_CODES.has(code)) return true;
-
-	const cause = getCause(error);
-	if (cause && isTransientNetworkError(cause)) return true;
-
 	return false;
 }
 
-function isTimeoutCode(code: string | undefined): boolean {
-	return code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT';
-}
-
-function isTimeoutError(error: unknown): boolean {
-	if (isDomAbortOrTimeout(error)) return true;
-
-	if (isTimeoutCode(getErrorCode(error))) return true;
-
-	const cause = getCause(error);
-	if (cause && isTimeoutError(cause)) return true;
-
+const isTimeoutError = (error: unknown): boolean => {
+	for (const rec of errorChain(error)) {
+		if (
+			rec.name === 'AbortError' ||
+			rec.name === 'TimeoutError' ||
+			rec.code === 'ETIMEDOUT' ||
+			rec.code === 'UND_ERR_CONNECT_TIMEOUT'
+		)
+			return true;
+	}
 	return false;
-}
+};
 
 export function logUpstreamError(step: string, error: unknown): void {
 	const parts = [`step=${step}`];
-	const seen = new Set<unknown>();
-	for (
-		let item = error;
-		item && typeof item === 'object' && !seen.has(item);
-		item = getCause(item)
-	) {
-		seen.add(item);
-		const record = item as Record<string, unknown>;
-		if (typeof record.name === 'string') parts.push(`name=${record.name}`);
-		if (typeof record.code === 'string') parts.push(`code=${record.code}`);
-		if (typeof record.stack === 'string') {
-			const frames = record.stack.split('\n').filter((line) => /^\s+at /.test(line));
+	for (const rec of errorChain(error)) {
+		if (typeof rec.name === 'string') parts.push(`name=${rec.name}`);
+		if (typeof rec.code === 'string') parts.push(`code=${rec.code}`);
+		if (typeof rec.stack === 'string') {
+			const frames = rec.stack.split('\n').filter((line) => /^\s+at /.test(line));
 			if (frames.length)
 				parts.push(frames.join('\n').replace(/https?:\/\/[^\s)]+/g, '[upstream-url]'));
 		}
 	}
-
 	console.error('[source-cqut]', parts.join(' '));
 }
 
@@ -126,8 +95,7 @@ export function toUpstreamNetworkError(
 	parentSignal?: AbortSignal
 ): AppError {
 	if (isCasError(error)) {
-		// The SDK also wraps unknown fetcher exceptions as NETWORK_ERROR.
-		const cause = getCause(error);
+		const cause = asRecord(error)?.cause;
 		if (error.kind === 'NETWORK_ERROR' && cause && !isKnownNetworkError(cause)) throw cause;
 		if (!['NETWORK_ERROR', 'TIMEOUT', 'ABORTED', 'UPSTREAM_ERROR'].includes(error.kind))
 			throw error;
@@ -135,14 +103,7 @@ export function toUpstreamNetworkError(
 		throw error;
 	}
 	logUpstreamError(step, error);
-
-	if (parentSignal?.aborted) {
+	if (parentSignal?.aborted)
 		return AppError.network(`在线课表导入超时（${step}），请稍后重试`, error);
-	}
-
-	if (isTimeoutError(error)) {
-		return AppError.network(`${step}超时，请稍后重试`, error);
-	}
-
-	return AppError.network(`${step}失败，请稍后重试`, error);
+	return AppError.network(`${step}${isTimeoutError(error) ? '超时' : '失败'}，请稍后重试`, error);
 }
