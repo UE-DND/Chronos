@@ -1,37 +1,90 @@
-import type { Disposable } from '@chronos/core';
-import type { PluginManifest } from '@chronos/core';
-import { isInFlightInstallStatus } from './install-queue-task-state';
-import type {
-	InstallQueueChangeKind,
-	OfficialPluginInstallQueueDeps,
-	PluginInstallRunner,
-	PluginInstallStage,
-	PluginInstallTask
-} from './install-queue-types';
-import {
-	createQueuedTask,
-	markTaskCanceled,
-	markTaskCompleted,
-	markTaskDownloading,
-	markTaskFailed,
-	pickNextQueuedTask,
-	requeueTask,
-	resolveTaskErrorOutcome,
-	updateTaskProgress
-} from './install-queue-task-state';
+import type { Disposable, PluginManifest } from '@chronos/core';
+import { isAbortError } from './abort-utils';
 
-export type {
-	InstallQueueChangeKind,
-	OfficialPluginInstallQueueDeps,
-	PluginInstallRunner,
-	PluginInstallStage,
-	PluginInstallTask
-};
+export type PluginInstallStage =
+	| 'queued'
+	| 'downloading'
+	| 'verifying'
+	| 'installing'
+	| 'completed'
+	| 'failed'
+	| 'canceled';
+
+export type InstallQueueChangeKind = 'progress' | 'state';
+
+export interface PluginInstallTask {
+	readonly pluginId: string;
+	readonly manifest: PluginManifest;
+	readonly manifestUrl?: string;
+	readonly expectedInstalledRevision?: number;
+	readonly status: PluginInstallStage;
+	readonly progress: {
+		readonly stage: PluginInstallStage;
+		readonly percent: number;
+		readonly message?: string;
+	};
+	readonly error?: string;
+	readonly enqueuedAt: number;
+	readonly startedAt?: number;
+	readonly completedAt?: number;
+}
+
+export type PluginInstallRunner = (
+	manifest: PluginManifest,
+	manifestUrl?: string,
+	options?: {
+		signal?: AbortSignal;
+		expectedInstalledRevision?: number;
+		onProgress?: (progress: {
+			stage: PluginInstallStage;
+			percent: number;
+			message?: string;
+		}) => void;
+	}
+) => Promise<boolean | void>;
+
+export interface OfficialPluginInstallQueueDeps {
+	runner: PluginInstallRunner;
+	/** Captures the last installation/removal revision; -1 means no recorded change. */
+	getInstalledRevision?: (pluginId: string) => number;
+	onTaskFailed?: (task: PluginInstallTask) => void;
+	onTaskCompleted?: (task: PluginInstallTask) => void;
+	onTaskCanceled?: (task: PluginInstallTask) => void;
+}
 
 interface ActiveInstall {
 	pluginId: string;
 	controller: AbortController;
 	attempt: symbol;
+}
+
+const IN_FLIGHT_STAGES = new Set<PluginInstallStage>([
+	'queued',
+	'downloading',
+	'verifying',
+	'installing'
+]);
+
+function isInFlight(status: PluginInstallStage): boolean {
+	return IN_FLIGHT_STAGES.has(status);
+}
+
+function transition(
+	task: PluginInstallTask,
+	status: PluginInstallStage,
+	extra?: Partial<PluginInstallTask> & { percent?: number; message?: string }
+): PluginInstallTask {
+	const percent = extra?.percent ?? (status === 'completed' ? 100 : 0);
+	return {
+		...task,
+		...extra,
+		status,
+		progress: {
+			stage: status,
+			percent: Math.min(100, Math.max(0, percent)),
+			...(extra?.message !== undefined ? { message: extra.message } : {})
+		}
+	};
 }
 
 /**
@@ -48,156 +101,120 @@ export class OfficialPluginInstallQueue implements Disposable {
 
 	constructor(private readonly deps: OfficialPluginInstallQueueDeps) {}
 
-	/**
-	 * Adds a plugin to the installation queue.
-	 * If already queued or in progress, ignores duplicate request.
-	 * If previously failed or canceled, resets to queued.
-	 */
+	private scheduleTask(
+		manifest: PluginManifest,
+		manifestUrl?: string,
+		existing?: PluginInstallTask
+	) {
+		this.tasks.set(manifest.id, {
+			...(existing ?? {
+				pluginId: manifest.id,
+				manifest,
+				status: 'queued',
+				progress: { stage: 'queued', percent: 0 },
+				enqueuedAt: 0
+			}),
+			manifest,
+			manifestUrl: manifestUrl ?? existing?.manifestUrl,
+			expectedInstalledRevision: this.deps.getInstalledRevision?.(manifest.id),
+			status: 'queued',
+			progress: { stage: 'queued', percent: 0 },
+			error: undefined,
+			enqueuedAt: Date.now(),
+			startedAt: undefined,
+			completedAt: undefined
+		});
+		this.attempts.set(manifest.id, Symbol());
+		this.notify('state');
+		void this.processNext();
+	}
+
 	enqueue(manifest: PluginManifest, manifestUrl?: string): void {
 		if (this.disposed) return;
 		const existing = this.tasks.get(manifest.id);
-
-		if (existing && isInFlightInstallStatus(existing.status)) return;
-		const task = existing
-			? requeueTask(existing, manifest, manifestUrl)
-			: createQueuedTask(manifest, manifestUrl);
-		this.tasks.set(manifest.id, {
-			...task,
-			expectedInstalledRevision: this.deps.getInstalledRevision?.(manifest.id)
-		});
-		this.attempts.set(manifest.id, Symbol());
-		this.notifyState();
-		void this.processNext();
+		if (existing && isInFlight(existing.status)) return;
+		this.scheduleTask(manifest, manifestUrl, existing);
 	}
 
-	/**
-	 * Cancels a pending or currently active installation task.
-	 */
 	cancel(pluginId: string): void {
 		const task = this.tasks.get(pluginId);
 		if (!task) return;
-
 		if (task.status === 'queued') {
-			const canceled = markTaskCanceled(task);
-			this.tasks.set(pluginId, canceled);
-			this.notifyState();
-			this.deps.onTaskCanceled?.(canceled);
-			this.clearFinished(pluginId);
+			this.finishTask(pluginId, transition(task, 'canceled'), this.deps.onTaskCanceled);
 			return;
 		}
-
-		if (isInFlightInstallStatus(task.status)) {
+		if (isInFlight(task.status)) {
 			if (this.active?.pluginId === pluginId) this.active.controller.abort();
-			this.tasks.set(pluginId, markTaskCanceled(task));
-			this.notifyState();
+			this.tasks.set(pluginId, transition(task, 'canceled'));
+			this.notify('state');
 		}
 	}
 
-	/**
-	 * Retries a failed or canceled installation.
-	 */
 	retry(pluginId: string): void {
 		const task = this.tasks.get(pluginId);
-		if (!task) return;
-		if (task.status !== 'failed' && task.status !== 'canceled') return;
-
-		this.tasks.set(pluginId, {
-			...requeueTask(task, task.manifest, task.manifestUrl),
-			expectedInstalledRevision: this.deps.getInstalledRevision?.(pluginId)
-		});
-		this.attempts.set(pluginId, Symbol());
-		this.notifyState();
-		void this.processNext();
+		if (!task || (task.status !== 'failed' && task.status !== 'canceled')) return;
+		this.scheduleTask(task.manifest, task.manifestUrl, task);
 	}
 
-	/**
-	 * Cancels all queued and active tasks.
-	 */
 	cancelAll(): void {
 		let changed = false;
-		for (const [id, task] of this.tasks.entries()) {
+		for (const [id, task] of this.tasks) {
 			if (task.status === 'queued') {
-				const canceled = markTaskCanceled(task);
+				const canceled = transition(task, 'canceled');
 				this.tasks.set(id, canceled);
 				this.deps.onTaskCanceled?.(canceled);
-				this.clearFinished(id);
-				changed = true;
-			}
-		}
-
-		this.active?.controller.abort();
-
-		if (this.active?.pluginId) {
-			const activeTask = this.tasks.get(this.active.pluginId);
-			if (activeTask && activeTask.status !== 'canceled') {
-				this.tasks.set(this.active.pluginId, markTaskCanceled(activeTask));
-				changed = true;
-			}
-		}
-
-		if (changed) {
-			this.notifyState();
-		}
-	}
-
-	/**
-	 * Removes finished (completed/canceled) tasks from the queue registry.
-	 */
-	clearFinished(pluginId?: string): void {
-		if (pluginId) {
-			const task = this.tasks.get(pluginId);
-			if (task && (task.status === 'completed' || task.status === 'canceled')) {
-				this.tasks.delete(pluginId);
-				this.attempts.delete(pluginId);
-				this.notifyState();
-			}
-			return;
-		}
-
-		let changed = false;
-		for (const [id, task] of this.tasks.entries()) {
-			if (task.status === 'completed' || task.status === 'canceled') {
 				this.tasks.delete(id);
 				this.attempts.delete(id);
 				changed = true;
 			}
 		}
-		if (changed) {
-			this.notifyState();
+		this.active?.controller.abort();
+		if (this.active?.pluginId) {
+			const activeTask = this.tasks.get(this.active.pluginId);
+			if (activeTask && activeTask.status !== 'canceled') {
+				this.tasks.set(this.active.pluginId, transition(activeTask, 'canceled'));
+				changed = true;
+			}
 		}
+		if (changed) this.notify('state');
+	}
+
+	clearFinished(pluginId?: string): void {
+		const ids = pluginId ? [pluginId] : [...this.tasks.keys()];
+		let changed = false;
+		for (const id of ids) {
+			const task = this.tasks.get(id);
+			if (task && (task.status === 'completed' || task.status === 'canceled')) {
+				this.tasks.delete(id);
+				this.attempts.delete(id);
+				changed = true;
+			}
+		}
+		if (changed) this.notify('state');
 	}
 
 	getTask(pluginId: string): PluginInstallTask | undefined {
 		return this.tasks.get(pluginId);
 	}
-
 	getTasks(): ReadonlyArray<PluginInstallTask> {
-		return Array.from(this.tasks.values());
+		return [...this.tasks.values()];
 	}
-
 	getActiveTask(): PluginInstallTask | undefined {
-		if (!this.active?.pluginId) return undefined;
-		if (this.attempts.get(this.active.pluginId) !== this.active.attempt) return undefined;
+		if (!this.active || this.attempts.get(this.active.pluginId) !== this.active.attempt)
+			return undefined;
 		return this.tasks.get(this.active.pluginId);
 	}
-
 	getQueuedTasks(): ReadonlyArray<PluginInstallTask> {
-		return Array.from(this.tasks.values()).filter((t) => t.status === 'queued');
+		return [...this.tasks.values()].filter((t) => t.status === 'queued');
 	}
-
 	isBusy(pluginId: string): boolean {
 		const task = this.tasks.get(pluginId);
-		if (!task) return false;
-		return isInFlightInstallStatus(task.status);
+		return task ? isInFlight(task.status) : false;
 	}
 
 	onChanged(listener: (change: { kind: InstallQueueChangeKind }) => void): Disposable {
 		this.listeners.add(listener);
-		return {
-			dispose: () => {
-				this.listeners.delete(listener);
-			}
-		};
+		return { dispose: () => this.listeners.delete(listener) };
 	}
 
 	private notify(kind: InstallQueueChangeKind): void {
@@ -210,33 +227,35 @@ export class OfficialPluginInstallQueue implements Disposable {
 		}
 	}
 
-	private notifyState(): void {
+	private finishTask(
+		pluginId: string,
+		next: PluginInstallTask,
+		callback?: (task: PluginInstallTask) => void
+	): void {
+		this.tasks.set(pluginId, next);
 		this.notify('state');
-	}
-
-	private notifyProgress(): void {
-		this.notify('progress');
+		callback?.(next);
+		if (next.status !== 'failed') this.clearFinished(pluginId);
 	}
 
 	private async processNext(): Promise<void> {
 		if (this.disposed || this.active) return;
-
-		// FIFO with concurrency=1: only one active runner at a time.
-		const nextTask = pickNextQueuedTask(this.tasks.values());
-		if (!nextTask) {
-			return;
+		let nextTask: PluginInstallTask | undefined;
+		for (const task of this.tasks.values()) {
+			if (task.status === 'queued' && (!nextTask || task.enqueuedAt < nextTask.enqueuedAt)) {
+				nextTask = task;
+			}
 		}
+		if (!nextTask) return;
 
 		const controller = new AbortController();
 		const activeId = nextTask.pluginId;
 		const attempt = this.attempts.get(activeId)!;
 		this.active = { pluginId: activeId, controller, attempt };
-
-		this.tasks.set(activeId, markTaskDownloading(nextTask));
-		this.notifyState();
+		this.tasks.set(activeId, transition(nextTask, 'downloading', { startedAt: Date.now() }));
+		this.notify('state');
 
 		try {
-			// Runner errors are classified below; queue does not rethrow.
 			const installed = await this.deps.runner(nextTask.manifest, nextTask.manifestUrl, {
 				signal: controller.signal,
 				expectedInstalledRevision: nextTask.expectedInstalledRevision,
@@ -244,11 +263,10 @@ export class OfficialPluginInstallQueue implements Disposable {
 					if (this.attempts.get(activeId) !== attempt) return;
 					const current = this.tasks.get(activeId);
 					if (!current || current.status === 'canceled' || controller.signal.aborted) return;
-					this.tasks.set(activeId, updateTaskProgress(current, prog));
-					this.notifyProgress();
+					this.tasks.set(activeId, transition(current, prog.stage, prog));
+					this.notify('progress');
 				}
 			});
-
 			const current = this.tasks.get(activeId);
 			if (
 				this.attempts.get(activeId) === attempt &&
@@ -257,38 +275,27 @@ export class OfficialPluginInstallQueue implements Disposable {
 				!controller.signal.aborted
 			) {
 				if (installed === false) {
-					const canceled = markTaskCanceled(current);
-					this.tasks.set(activeId, canceled);
-					this.notifyState();
-					this.deps.onTaskCanceled?.(canceled);
+					this.finishTask(activeId, transition(current, 'canceled'), this.deps.onTaskCanceled);
 				} else {
-					const completed = markTaskCompleted(current);
-					this.tasks.set(activeId, completed);
-					this.notifyState();
-					this.deps.onTaskCompleted?.(completed);
+					this.finishTask(
+						activeId,
+						transition(current, 'completed', { completedAt: Date.now() }),
+						this.deps.onTaskCompleted
+					);
 				}
-				this.clearFinished(activeId);
 			}
 		} catch (err: unknown) {
-			// A canceled runner may settle after the same plugin has been queued again.
 			if (this.attempts.get(activeId) !== attempt) return;
 			const current = this.tasks.get(activeId)!;
-			const outcome = resolveTaskErrorOutcome(err, {
-				signalAborted: controller.signal.aborted,
-				currentStatus: current.status
-			});
-
-			if (outcome === 'canceled') {
-				const canceled = markTaskCanceled(current);
-				this.tasks.set(activeId, canceled);
-				this.notifyState();
-				this.deps.onTaskCanceled?.(canceled);
-				this.clearFinished(activeId);
+			if (controller.signal.aborted || current.status === 'canceled' || isAbortError(err)) {
+				this.finishTask(activeId, transition(current, 'canceled'), this.deps.onTaskCanceled);
 			} else {
-				const failed = markTaskFailed(current, err instanceof Error ? err.message : String(err));
-				this.tasks.set(activeId, failed);
-				this.notifyState();
-				this.deps.onTaskFailed?.(failed);
+				const message = err instanceof Error ? err.message : String(err);
+				this.finishTask(
+					activeId,
+					transition(current, 'failed', { error: message, message }),
+					this.deps.onTaskFailed
+				);
 			}
 		} finally {
 			this.active = undefined;

@@ -1,11 +1,6 @@
 import { storageNamespace } from '#lib/storage/storage-namespace.ts';
-import { CUSTOM_WALLPAPER_KEY, type ImageRepository } from '#lib/storage/image-repository.ts';
-import type { ChronosEngine, Disposable, HostBuildIdentity } from '@chronos/core';
-import {
-	INSTALLED_STORAGE_KEY,
-	OFFICIAL_PLUGINS_PLUGIN_ID,
-	type InstalledOfficialPluginRecord
-} from './official-plugin-types';
+import type { Disposable, HostBuildIdentity } from '@chronos/core';
+import type { InstalledOfficialPluginRecord } from './official-plugin-types';
 
 export interface PreparedPluginUpdate {
 	target: HostBuildIdentity;
@@ -15,6 +10,7 @@ export interface PreparedPluginUpdate {
 	/** null keeps a native task locked until reconciliation or adoption. */
 	until: number | null;
 }
+
 export interface PluginInstallationState {
 	records: InstalledOfficialPluginRecord[];
 	removed: string[];
@@ -25,6 +21,7 @@ export interface PluginInstallationState {
 	generation: string;
 	prepared?: PreparedPluginUpdate;
 }
+
 export interface PluginInstallationRepository {
 	read(): Promise<PluginInstallationState>;
 	transaction(
@@ -32,12 +29,13 @@ export interface PluginInstallationRepository {
 		options?: { deletePluginData?: readonly string[] }
 	): Promise<PluginInstallationState>;
 }
+
 export function emptyInstallationState(): PluginInstallationState {
 	return { records: [], removed: [], seeded: false, revision: 0, generation: '' };
 }
 
 function pluginRevision(state: PluginInstallationState, id: string): number {
-	const record = state.records.find((record) => record.manifest.id === id);
+	const record = state.records.find((entry) => entry.manifest.id === id);
 	if (record) return record.revision ?? 0;
 	return state.removalRevisions && Object.hasOwn(state.removalRevisions, id)
 		? state.removalRevisions[id]
@@ -50,155 +48,67 @@ export function isPreparationActive(prepared: PreparedPluginUpdate, now = Date.n
 }
 
 function hasValidRecordBody(record: InstalledOfficialPluginRecord | undefined): boolean {
-	if (!record?.manifest?.id) return false;
-	return !Object.hasOwn(record, 'enabled');
-}
-
-function hasUniqueManifestIds(records: InstalledOfficialPluginRecord[]): boolean {
-	const ids = records.map((record) => record.manifest.id);
-	return new Set(ids).size === ids.length;
-}
-
-function hasValidInstalledRecords(records: InstalledOfficialPluginRecord[]): boolean {
-	const valid = records.every(
-		(record) =>
-			hasValidRecordBody(record) &&
-			(record.origin?.kind === 'user' ||
-				(record.origin?.kind === 'profile' && typeof record.origin.profileId === 'string'))
-	);
-	return valid && hasUniqueManifestIds(records);
-}
-
-function acceptsPreparationExpiry(prepared: PreparedPluginUpdate): boolean {
-	if (Number.isFinite(prepared.until)) return true;
-	return prepared.until === null && prepared.target.target === 'mobile';
-}
-
-function hasValidPreparation(prepared: PreparedPluginUpdate): boolean {
-	if (!Array.isArray(prepared.records) || !prepared.records.every(hasValidRecordBody)) return false;
-	if (!prepared.target?.buildId || !Number.isSafeInteger(prepared.revision)) return false;
-	if (typeof prepared.token !== 'string') return false;
-	return acceptsPreparationExpiry(prepared);
-}
-
-function hasInstallationHeader(state: PluginInstallationState): boolean {
-	if (!Array.isArray(state.records) || !Array.isArray(state.removed)) return false;
-	if (typeof state.seeded !== 'boolean' || typeof state.generation !== 'string') return false;
-	if (!Number.isSafeInteger(state.revision) || state.revision < 0) return false;
-	if (
-		state.removalRevisions !== undefined &&
-		(!state.removalRevisions ||
-			typeof state.removalRevisions !== 'object' ||
-			Array.isArray(state.removalRevisions) ||
-			Object.values(state.removalRevisions).some(
-				(revision) => !Number.isSafeInteger(revision) || revision <= 0 || revision > state.revision
-			))
-	)
-		return false;
-	return state.removed.every((id) => typeof id === 'string');
+	return Boolean(record?.manifest?.id) && !Object.hasOwn(record!, 'enabled');
 }
 
 export function parseInstallationState(value: unknown): PluginInstallationState {
 	if (value == null) return emptyInstallationState();
 	const state = value as PluginInstallationState;
-	if (
-		!hasInstallationHeader(state) ||
-		!hasValidInstalledRecords(state.records) ||
-		(state.prepared && !hasValidPreparation(state.prepared))
-	) {
+	const validHeader =
+		Array.isArray(state.records) &&
+		Array.isArray(state.removed) &&
+		typeof state.seeded === 'boolean' &&
+		typeof state.generation === 'string' &&
+		Number.isSafeInteger(state.revision) &&
+		state.revision >= 0 &&
+		state.removed.every((id) => typeof id === 'string') &&
+		(state.removalRevisions === undefined ||
+			(Boolean(state.removalRevisions) &&
+				typeof state.removalRevisions === 'object' &&
+				!Array.isArray(state.removalRevisions) &&
+				!Object.values(state.removalRevisions).some(
+					(rev) => !Number.isSafeInteger(rev) || rev <= 0 || rev > state.revision
+				)));
+	const validRecords =
+		validHeader &&
+		state.records.every(
+			(record) =>
+				hasValidRecordBody(record) &&
+				(record.origin?.kind === 'user' ||
+					(record.origin?.kind === 'profile' && typeof record.origin.profileId === 'string'))
+		) &&
+		new Set(state.records.map((r) => r.manifest.id)).size === state.records.length;
+	const p = state.prepared;
+	const validPrepared =
+		!p ||
+		(Array.isArray(p.records) &&
+			p.records.every(hasValidRecordBody) &&
+			Boolean(p.target?.buildId) &&
+			Number.isSafeInteger(p.revision) &&
+			typeof p.token === 'string' &&
+			(Number.isFinite(p.until) || (p.until === null && p.target.target === 'mobile')));
+
+	if (!validRecords || !validPrepared) {
 		throw new Error('Invalid plugin installation state; reset development data manually');
 	}
 	return state;
-}
-
-// Non-browser hosts and tests share a queue per storage port. Browser production uses a Dexie transaction.
-const queues = new WeakMap<object, Promise<unknown>>();
-function storageRepository(
-	engine: ChronosEngine,
-	images?: Pick<ImageRepository, 'put' | 'delete'>
-): PluginInstallationRepository {
-	const read = async () =>
-		structuredClone(
-			parseInstallationState(
-				await engine.storage.getPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY)
-			)
-		);
-	return {
-		read,
-		transaction(change, options) {
-			if (options?.deletePluginData?.includes(OFFICIAL_PLUGINS_PLUGIN_ID)) {
-				return Promise.reject(new Error('Cannot delete host plugin installation data'));
-			}
-			const operation = (queues.get(engine.storage) ?? Promise.resolve())
-				.catch(() => {})
-				.then(async () => {
-					const state = await read();
-					const records = (value: PluginInstallationState) => [
-						...value.records,
-						...(value.prepared?.records ?? [])
-					];
-					const previousImages = new Set(
-						records(state).flatMap((record) =>
-							record.wallpaperAssetId ? [record.wallpaperAssetId] : []
-						)
-					);
-					change(state);
-					state.records = state.records.map((record) => ({ ...record }));
-					if (state.prepared)
-						state.prepared = {
-							...state.prepared,
-							records: state.prepared.records.map((record) => ({ ...record }))
-						};
-					const staged: string[] = [];
-					try {
-						for (const record of records(state)) {
-							if (record.wallpaperBlob) {
-								if (!images || !record.wallpaperAssetId)
-									throw new Error('Host image storage is required for wallpaper installation');
-								await images.put(record.wallpaperAssetId, record.wallpaperBlob);
-								staged.push(record.wallpaperAssetId);
-							}
-							delete record.wallpaperBlob;
-						}
-						await engine.storage.setPluginData(
-							OFFICIAL_PLUGINS_PLUGIN_ID,
-							INSTALLED_STORAGE_KEY,
-							state
-						);
-						for (const pluginId of options?.deletePluginData ?? [])
-							await engine.storage.clearPluginData?.(pluginId);
-					} catch (error) {
-						await Promise.all(staged.map((id) => images!.delete(id).catch(console.error)));
-						throw error;
-					}
-					const retained = new Set(records(state).map((record) => record.wallpaperAssetId));
-					if (images)
-						await Promise.all(
-							[...previousImages]
-								.filter((id) => id !== CUSTOM_WALLPAPER_KEY && !retained.has(id))
-								.map((id) => images.delete(id).catch(console.error))
-						);
-					return state;
-				});
-			queues.set(engine.storage, operation);
-			return operation;
-		}
-	};
 }
 
 export class OfficialPluginInstalledStore {
 	private state = emptyInstallationState();
 	private generation = '';
 	private listeners = new Set<() => void>();
-	private repository: PluginInstallationRepository;
 	private channel?: BroadcastChannel;
+
 	constructor(
-		engine: ChronosEngine,
-		repository?: PluginInstallationRepository,
-		images?: Pick<ImageRepository, 'put' | 'delete'>
+		private readonly repository: PluginInstallationRepository,
+		options?: { broadcast?: boolean }
 	) {
-		this.repository = repository ?? storageRepository(engine, images);
-		if (repository && typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+		if (
+			options?.broadcast !== false &&
+			typeof window !== 'undefined' &&
+			typeof BroadcastChannel !== 'undefined'
+		) {
 			this.channel = new BroadcastChannel(storageNamespace.key('plugin-installations'));
 			this.channel.onmessage = () => {
 				void this.load()
@@ -207,10 +117,12 @@ export class OfficialPluginInstalledStore {
 			};
 		}
 	}
+
 	onChanged(listener: () => void): Disposable {
 		this.listeners.add(listener);
 		return { dispose: () => this.listeners.delete(listener) };
 	}
+
 	notify(): void {
 		for (const listener of this.listeners) {
 			try {
@@ -220,6 +132,7 @@ export class OfficialPluginInstalledStore {
 			}
 		}
 	}
+
 	private broadcast(message: Record<string, string | number>): void {
 		// Notifications happen after commit and must not turn a saved installation into a failure.
 		try {
@@ -228,6 +141,7 @@ export class OfficialPluginInstalledStore {
 			console.error(error);
 		}
 	}
+
 	async load(): Promise<InstalledOfficialPluginRecord[]> {
 		this.state = await this.repository.read();
 		return this.state.records;
@@ -293,6 +207,7 @@ export class OfficialPluginInstalledStore {
 		this.generation = host.buildId;
 		this.broadcast({ generation: host.buildId });
 	}
+
 	private async mutate(
 		change: (state: PluginInstallationState) => void,
 		options?: { deletePluginData?: readonly string[] }
@@ -310,11 +225,13 @@ export class OfficialPluginInstalledStore {
 		this.broadcast({ revision: this.state.revision });
 		this.notify();
 	}
+
 	async markSeeded() {
 		await this.mutate((state) => {
 			state.seeded = true;
 		});
 	}
+
 	async upsert(record: InstalledOfficialPluginRecord, expected?: number): Promise<void> {
 		await this.mutate((state) => {
 			const index = state.records.findIndex((old) => old.manifest.id === record.manifest.id);
@@ -328,22 +245,24 @@ export class OfficialPluginInstalledStore {
 			if (state.removalRevisions) delete state.removalRevisions[record.manifest.id];
 		});
 	}
+
 	async remove(id: string, expectedRevision?: number) {
 		await this.mutate(
 			(state) => {
-				const record = state.records.find((record) => record.manifest.id === id);
+				const record = state.records.find((entry) => entry.manifest.id === id);
 				if (expectedRevision !== undefined && record?.revision !== expectedRevision)
 					throw new Error('Plugin changed during uninstall; retry');
-				state.records = state.records.filter((record) => record.manifest.id !== id);
+				state.records = state.records.filter((entry) => entry.manifest.id !== id);
 				state.removed = [...new Set([...state.removed, id])];
 				state.removalRevisions = { ...state.removalRevisions, [id]: state.revision + 1 };
 			},
 			{ deletePluginData: [id] }
 		);
 	}
+
 	async acceptHostVersion(id: string, hostVersion: string, expectedRevision: number) {
 		await this.mutate((state) => {
-			const record = state.records.find((record) => record.manifest.id === id);
+			const record = state.records.find((entry) => entry.manifest.id === id);
 			if (!record) throw new Error(`Plugin not installed: ${id}`);
 			if ((record.revision ?? -1) !== expectedRevision)
 				throw new Error('Plugin changed during compatibility confirmation; retry');
@@ -351,6 +270,7 @@ export class OfficialPluginInstalledStore {
 			record.revision = state.revision + 1;
 		});
 	}
+
 	async prepare(update: PreparedPluginUpdate): Promise<void> {
 		this.state = await this.repository.transaction((state) => {
 			if (state.generation !== this.generation || state.revision !== update.revision)
@@ -366,6 +286,7 @@ export class OfficialPluginInstalledStore {
 		this.broadcast({ transition: update.target.buildId });
 		this.notify();
 	}
+
 	async cancelPreparation(token: string): Promise<PreparedPluginUpdate | undefined> {
 		let cancelled: PreparedPluginUpdate | undefined;
 		this.state = await this.repository.transaction((state) => {
@@ -378,15 +299,18 @@ export class OfficialPluginInstalledStore {
 		this.notify();
 		return cancelled;
 	}
+
 	async persist() {
 		await this.load();
 		this.notify();
 	}
+
 	clear() {
 		this.state = emptyInstallationState();
 		this.generation = '';
 		this.notify();
 	}
+
 	dispose() {
 		this.channel?.close();
 		this.channel = undefined;

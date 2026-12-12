@@ -24,7 +24,7 @@ import { DEFAULT_USER_PREFERENCES, PLUGIN_CONFIG_STORAGE_KEY } from '@chronos/co
 import { OfficialPluginService } from './official-plugin-service';
 import { OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
-import { OfficialPluginInstalledStore } from './installed-store';
+import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import { INSTALLED_STORAGE_KEY, OFFICIAL_PLUGINS_PLUGIN_ID } from './official-plugin-types';
 import { loadEsmPluginFromCode } from './plugin-bundle';
@@ -118,7 +118,7 @@ function createService(
 	hostBuild?: typeof HOST_BUILD,
 	images?: ImageRepository
 ): OfficialPluginService {
-	const installedStore = new OfficialPluginInstalledStore(engine, undefined, images);
+	const installedStore = createTestInstalledStore(engine, images);
 	const runtimeActivator = new OfficialPluginRuntimeActivator(engine, (pluginId) =>
 		installedStore.find(pluginId)
 	);
@@ -743,7 +743,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('rejects compatibility confirmation when another window replaces the plugin during activation', async () => {
-		const other = new OfficialPluginInstalledStore(engine);
+		const other = createTestInstalledStore(engine);
 		await other.load();
 		await other.upsert({
 			manifest: {
@@ -962,7 +962,7 @@ describe('OfficialPluginService', () => {
 				token: 'old',
 				until: Date.now() + 10000
 			});
-			const other = new OfficialPluginInstalledStore(engine);
+			const other = createTestInstalledStore(engine);
 			const cancel = store.cancelPreparation.bind(store);
 			vi.spyOn(store, 'cancelPreparation').mockImplementationOnce(async (token) => {
 				if (scenario === 'adopt') await other.startHost(target);
@@ -1214,7 +1214,7 @@ describe('OfficialPluginService', () => {
 			sha256: hash
 		};
 
-		const installedStore = new OfficialPluginInstalledStore(engine);
+		const installedStore = createTestInstalledStore(engine);
 		const runtimeActivator = new OfficialPluginRuntimeActivator(engine, (pluginId) =>
 			installedStore.find(pluginId)
 		);
@@ -1489,7 +1489,7 @@ describe('profile preinstallation lifecycle', () => {
 		const { engine, service, profile, tool } = await setupProfile();
 		await service.init();
 		await expect(service.uninstall(tool.id)).rejects.toThrow('required');
-		const store = new OfficialPluginInstalledStore(engine);
+		const store = createTestInstalledStore(engine);
 		await store.load();
 		await store.upsert({
 			...service.getInstalled(tool.id)!,

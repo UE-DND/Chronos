@@ -29,10 +29,7 @@ export async function createStorageFixture() {
 			}
 		}
 	});
-	const store = new OfficialPluginInstalledStore(
-		engine,
-		createPluginInstallationRepository(database)
-	);
+	const store = new OfficialPluginInstalledStore(createPluginInstallationRepository(database));
 	await store.load();
 	const record = {
 		manifest: {

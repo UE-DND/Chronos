@@ -270,18 +270,18 @@ async function performAppReset(
 
 	let restoreError: unknown;
 	let recoveryRetried = false;
-	try {
+	const assemble = async () => {
 		await service.prepareProfile(profile);
 		await service.init();
-	} catch (error) {
-		restoreError = error;
+	};
+	try {
+		await assemble();
+	} catch {
 		recoveryRetried = true;
 		try {
 			// Data is already gone. Retry profile assembly once in this session before
 			// reporting a partial reset; a later app launch also runs normal bootstrap.
-			await service.prepareProfile(profile);
-			await service.init();
-			restoreError = undefined;
+			await assemble();
 		} catch (retryError) {
 			restoreError = retryError;
 		}
@@ -292,16 +292,13 @@ async function performAppReset(
 		if (missing.length > 0 && !recoveryRetried) {
 			try {
 				// init() records individual preinstall failures instead of rejecting.
-				// Explicit retry must include those failures too.
 				await service.retryPreinstall();
 				missing = getMissingPreinstalls(service, profile);
 			} catch (error) {
 				restoreError = error;
 			}
-			if (!restoreError && missing.length > 0) {
-				restoreError = new Error(`Preinstall recovery incomplete: ${missing.join(', ')}`);
-			}
-		} else if (missing.length > 0) {
+		}
+		if (!restoreError && missing.length > 0) {
 			restoreError = new Error(`Preinstall recovery incomplete: ${missing.join(', ')}`);
 		}
 	}

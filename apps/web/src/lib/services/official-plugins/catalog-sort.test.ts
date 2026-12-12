@@ -5,7 +5,7 @@ import {
 	comparePluginDisplayNames,
 	getPluginCategorySortIndex,
 	groupCatalogManifestsByCategory
-} from './catalog-sort';
+} from './plugin-tags';
 
 const officialPluginNames = {
 	'theme-arknights': { 'zh-CN': 'Arknights', en: 'Arknights', type: 'theme' as const },

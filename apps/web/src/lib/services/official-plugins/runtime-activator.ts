@@ -9,8 +9,7 @@ import {
 	parseIconThemeJson
 } from '@chronos/core';
 import { loadEsmPluginFromCode } from './plugin-bundle';
-import { PluginCssInjector } from './plugin-css-injector';
-import type { InstalledOfficialPluginRecord } from './official-plugin-types';
+import { PLUGIN_ASSET_SPECS, type InstalledOfficialPluginRecord } from './official-plugin-types';
 
 function resolvePluginCapabilities(
 	manifestCapabilities: unknown,
@@ -32,7 +31,7 @@ function resolvePluginCapabilities(
 export class OfficialPluginRuntimeActivator {
 	private activeHandles = new Map<string, Disposable>();
 	private pendingAcceptance = new Map<string, PluginLoadHandle>();
-	private readonly cssInjector = new PluginCssInjector();
+	private styleElements = new Map<string, HTMLStyleElement>();
 
 	constructor(
 		private readonly engine: ChronosEngine,
@@ -46,25 +45,44 @@ export class OfficialPluginRuntimeActivator {
 		return this.activeHandles.has(pluginId);
 	}
 
+	private injectCss(pluginId: string, css: string): void {
+		if (typeof document === 'undefined') return;
+		this.removeCss(pluginId);
+		const el = document.createElement('style');
+		el.setAttribute('data-plugin-id', pluginId);
+		el.textContent = css;
+		document.head.appendChild(el);
+		this.styleElements.set(pluginId, el);
+	}
+
+	private removeCss(pluginId: string): void {
+		const el = this.styleElements.get(pluginId);
+		if (el) {
+			el.remove();
+			this.styleElements.delete(pluginId);
+		} else if (typeof document !== 'undefined') {
+			document.querySelector(`style[data-plugin-id="${pluginId}"]`)?.remove();
+		}
+	}
+
 	async activate(
 		record: InstalledOfficialPluginRecord,
 		options?: { deferAcceptance?: boolean }
 	): Promise<Disposable> {
 		const manifest = record.manifest;
-		for (const [url, expected, content] of [
-			[manifest.bundleUrl, manifest.sha256, record.code],
-			[manifest.colorsUrl, manifest.colorsSha256, record.colorsJson],
-			[manifest.iconThemeUrl, manifest.iconThemeSha256, record.iconThemeJson],
-			[manifest.cssUrl, manifest.cssSha256, record.cssCode]
-		]) {
+		for (const { urlField, hashField, recordField } of PLUGIN_ASSET_SPECS) {
+			const url = manifest[urlField];
+			const expected = manifest[hashField];
+			const content = record[recordField];
 			if (!url && content == null) continue;
 			if (
 				!url ||
 				!content ||
 				!expected ||
 				(await this.engine.runtime.sha256(content)).toLowerCase() !== expected.toLowerCase()
-			)
+			) {
 				throw new Error('Cached plugin integrity mismatch');
+			}
 		}
 		const parsedColorTheme = record.colorsJson
 			? parseColorThemeJson(JSON.parse(record.colorsJson))
@@ -84,35 +102,53 @@ export class OfficialPluginRuntimeActivator {
 				(
 					await this.engine.runtime.sha256(new Uint8Array(await blob.arrayBuffer()))
 				).toLowerCase() !== wallpaper.sha256.toLowerCase()
-			)
+			) {
 				throw new Error('Cached wallpaper integrity mismatch');
+			}
 			verifiedWallpaper = blob;
 		}
 		await this.deactivate(manifest.id);
 
-		if (record.cssCode) this.cssInjector.inject(manifest.id, record.cssCode);
+		if (record.cssCode) this.injectCss(manifest.id, record.cssCode);
 
 		const disposables: Disposable[] = [];
 		try {
-			disposables.push(
-				...(await this.activateThemeAssets(record, staticColorTheme, verifiedWallpaper))
-			);
+			// Parse all resources before registering either contribution, so invalid icons
+			// cannot leave the new color theme registered during an update rollback.
+			const iconTheme = record.iconThemeJson
+				? createIconThemeFromJson(parseIconThemeJson(JSON.parse(record.iconThemeJson)))
+				: undefined;
+			if (staticColorTheme && !record.code) {
+				disposables.push(
+					this.engine.themes.registerTheme(
+						{
+							...staticColorTheme,
+							description: staticColorTheme.description ?? manifest.description,
+							...(verifiedWallpaper ? { wallpaper: verifiedWallpaper } : {})
+						},
+						manifest.id
+					)
+				);
+			}
+			if (iconTheme) {
+				disposables.push(this.engine.iconThemes.registerIconTheme(iconTheme, manifest.id));
+			}
+
 			const instance = await this.activateBundledPlugin(record);
 			disposables.push(instance);
 			this.pendingAcceptance.set(manifest.id, instance);
 			if (record.code && staticColorTheme) {
-				const snapshot = staticColorTheme;
-				const theme = this.engine.themes.getTheme(snapshot.id);
+				const theme = this.engine.themes.getTheme(staticColorTheme.id);
 				if (
 					!theme ||
-					this.engine.slots.resolveOwner('theme.definition', snapshot.id) !== manifest.id ||
+					this.engine.slots.resolveOwner('theme.definition', staticColorTheme.id) !== manifest.id ||
 					(['light', 'dark'] as const).some(
 						(mode) =>
-							Object.entries(snapshot.workbenchColors[mode]).some(
+							Object.entries(staticColorTheme.workbenchColors[mode]).some(
 								([key, value]) => theme.workbenchColors[mode][key] !== value
 							) ||
 							Object.keys(theme.workbenchColors[mode]).length !==
-								Object.keys(snapshot.workbenchColors[mode]).length
+								Object.keys(staticColorTheme.workbenchColors[mode]).length
 					)
 				) {
 					throw new Error(
@@ -143,10 +179,8 @@ export class OfficialPluginRuntimeActivator {
 			if (!options?.deferAcceptance) this.accept(record);
 			return composite;
 		} catch (error) {
-			for (const disposable of disposables) {
-				disposable.dispose();
-			}
-			this.cssInjector.remove(manifest.id);
+			for (const d of disposables) d.dispose();
+			this.removeCss(manifest.id);
 			this.pendingAcceptance.delete(manifest.id);
 			this.activeHandles.delete(manifest.id);
 			await this.engine.unloadPlugin(manifest.id);
@@ -159,50 +193,13 @@ export class OfficialPluginRuntimeActivator {
 		this.pendingAcceptance.delete(record.manifest.id);
 	}
 
-	private async activateThemeAssets(
-		record: InstalledOfficialPluginRecord,
-		staticColorTheme: ReturnType<typeof createThemeFromColorJson> | undefined,
-		wallpaper?: Blob
-	): Promise<Disposable[]> {
-		const manifest = record.manifest;
-		if (!staticColorTheme && !record.iconThemeJson) return [];
-
-		// Parse all resources before registering either contribution, so invalid icons
-		// cannot leave the new color theme registered during an update rollback.
-		const iconTheme = record.iconThemeJson
-			? createIconThemeFromJson(parseIconThemeJson(JSON.parse(record.iconThemeJson)))
-			: undefined;
-		const disposables: Disposable[] = [];
-		if (staticColorTheme && !record.code) {
-			disposables.push(
-				this.engine.themes.registerTheme(
-					{
-						...staticColorTheme,
-						description: staticColorTheme.description ?? manifest.description,
-						...(wallpaper ? { wallpaper } : {})
-					},
-					manifest.id
-				)
-			);
-		}
-		if (iconTheme) {
-			disposables.push(this.engine.iconThemes.registerIconTheme(iconTheme, manifest.id));
-		}
-		return disposables;
-	}
-
 	private async activateBundledPlugin(
 		record: InstalledOfficialPluginRecord
 	): Promise<PluginLoadHandle> {
 		const manifest = record.manifest;
 		const plugin = record.code
 			? await loadEsmPluginFromCode(record.code)
-			: {
-					id: manifest.id,
-					name: manifest.name,
-					version: manifest.version,
-					apply() {}
-				};
+			: { id: manifest.id, name: manifest.name, version: manifest.version, apply() {} };
 		if (plugin.id !== manifest.id) {
 			throw new Error(`Plugin id mismatch: manifest "${manifest.id}" vs bundle "${plugin.id}"`);
 		}
@@ -214,14 +211,13 @@ export class OfficialPluginRuntimeActivator {
 					? plugin.allowedDomains
 					: []
 		);
-		const capabilities = resolvePluginCapabilities(manifest.capabilities, plugin.capabilities);
 		return this.engine.loadPlugin(
 			{
 				...plugin,
 				defaultConfig: { ...plugin.defaultConfig, ...record.initialConfig },
 				configSchema: manifest.configSchema ?? plugin.configSchema,
 				allowedDomains,
-				capabilities
+				capabilities: resolvePluginCapabilities(manifest.capabilities, plugin.capabilities)
 			},
 			{ deferAcceptance: true }
 		);
@@ -248,18 +244,18 @@ export class OfficialPluginRuntimeActivator {
 		const ownsPreferred = preferred !== undefined && this.providesTheme(pluginId, preferred);
 		await this.engine.unloadPlugin(pluginId);
 		this.pendingAcceptance.delete(pluginId);
-		const handle = this.activeHandles.get(pluginId);
-		if (handle) {
-			handle.dispose();
-			this.activeHandles.delete(pluginId);
-		}
-		this.cssInjector.remove(pluginId);
-		if (preferred === undefined || !ownsPreferred) return;
-		const shouldRevertPreferredTheme =
+		this.activeHandles.get(pluginId)?.dispose();
+		this.activeHandles.delete(pluginId);
+		this.removeCss(pluginId);
+		if (
+			preferred !== undefined &&
+			ownsPreferred &&
 			Boolean(this.getInstalledRecord(pluginId)) &&
 			this.engine.state.userPreferences.visualThemeId === preferred &&
-			!this.engine.themes.isSelectable(preferred);
-		if (shouldRevertPreferredTheme) await this.engine.revertToDefaultThemes();
+			!this.engine.themes.isSelectable(preferred)
+		) {
+			await this.engine.revertToDefaultThemes();
+		}
 	}
 
 	async deactivateAll(): Promise<void> {
@@ -269,11 +265,10 @@ export class OfficialPluginRuntimeActivator {
 	}
 
 	disposeAll(): void {
-		for (const [, handle] of this.activeHandles) {
-			handle.dispose();
-		}
+		for (const handle of this.activeHandles.values()) handle.dispose();
 		this.activeHandles.clear();
 		this.pendingAcceptance.clear();
-		this.cssInjector.disposeAll();
+		for (const el of this.styleElements.values()) el.remove();
+		this.styleElements.clear();
 	}
 }

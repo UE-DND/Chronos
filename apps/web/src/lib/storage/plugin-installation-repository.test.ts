@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { ChronosEngine } from '@chronos/core';
 import type { ChronosDB } from './db';
 import {
 	clearUserDataKeepingPreinstalls,
@@ -175,7 +174,7 @@ describe('plugin image transactions', () => {
 describe('plugin installation resources', () => {
 	it('persists removal revisions across repository recreation and clears only the reinstalled ID', async () => {
 		const { repository, database } = fixture();
-		const store = new OfficialPluginInstalledStore({} as ChronosEngine, repository);
+		const store = new OfficialPluginInstalledStore(repository);
 		await store.upsert(record('installed'));
 		const installedRevision = store.find('plugin')!.revision!;
 		await store.remove('plugin', installedRevision);
@@ -187,7 +186,7 @@ describe('plugin installation resources', () => {
 		expect(removed.removalRevisions?.['another-plugin']).toBeGreaterThan(
 			removed.removalRevisions!.plugin!
 		);
-		const restarted = new OfficialPluginInstalledStore({} as ChronosEngine, reopened);
+		const restarted = new OfficialPluginInstalledStore(reopened);
 		await restarted.upsert(record('reinstalled'));
 		const retained = await repository.read();
 		expect(retained.records[0]?.code).toBe('reinstalled');
@@ -200,7 +199,7 @@ describe('plugin installation resources', () => {
 	});
 	it('clears all removal revisions during factory reset while retaining required resources', async () => {
 		const { repository, database, resources } = fixture();
-		const store = new OfficialPluginInstalledStore({} as ChronosEngine, repository);
+		const store = new OfficialPluginInstalledStore(repository);
 		await store.upsert({
 			...record('required'),
 			origin: { kind: 'profile', profileId: 'qa' }

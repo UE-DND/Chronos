@@ -1,10 +1,7 @@
-import { parseColorThemeJson } from '@chronos/core';
+import { parseColorThemeJson, type ChronosEngine, type PluginManifest } from '@chronos/core';
 import { validateImage } from '#lib/wallpaper/validate-image.ts';
-import { resolveManifestAssetUrl } from './manifest-url';
-import type { PluginManifest } from '@chronos/core';
-import type { ChronosEngine } from '@chronos/core';
-import type { OfficialPluginAssets } from './official-plugin-types';
-import { resolveManifestForDownload } from './manifest-url';
+import { resolveManifestAssetUrl, resolveManifestForDownload } from './manifest-url';
+import { PLUGIN_ASSET_SPECS, type OfficialPluginAssets } from './official-plugin-types';
 
 export interface AssetDownloadOptions {
 	signal?: AbortSignal;
@@ -23,84 +20,46 @@ export class OfficialPluginAssetPipeline {
 		manifestUrl?: string,
 		options?: AssetDownloadOptions
 	): Promise<OfficialPluginAssets> {
-		const resolvedManifest = resolveManifestForDownload(manifest, manifestUrl);
-		let code: string | null = null;
-		let colorsJson: string | null = null;
-		let iconThemeJson: string | null = null;
-		let cssCode: string | null = null;
+		const resolved = resolveManifestForDownload(manifest, manifestUrl);
+		const assets: OfficialPluginAssets = {
+			code: null,
+			colorsJson: null,
+			iconThemeJson: null,
+			cssCode: null
+		};
 		let percent = 0;
 		const reportProgress: NonNullable<AssetDownloadOptions['onProgress']> = (progress) => {
 			percent = Math.max(percent, progress.percent);
 			options?.onProgress?.({ ...progress, percent });
 		};
 
-		const tasks: Array<{
-			url: string;
-			sha256?: string;
-			label: string;
-			assign: (val: string) => void;
-		}> = [];
-
-		if (resolvedManifest.colorsUrl) {
-			tasks.push({
-				url: resolvedManifest.colorsUrl,
-				sha256: resolvedManifest.colorsSha256,
-				label: 'colors',
-				assign: (val) => (colorsJson = val)
-			});
-		}
-
-		if (resolvedManifest.iconThemeUrl) {
-			tasks.push({
-				url: resolvedManifest.iconThemeUrl,
-				sha256: resolvedManifest.iconThemeSha256,
-				label: 'icon theme',
-				assign: (val) => (iconThemeJson = val)
-			});
-		}
-
-		if (resolvedManifest.bundleUrl) {
-			tasks.push({
-				url: resolvedManifest.bundleUrl,
-				sha256: resolvedManifest.sha256,
-				label: 'bundle',
-				assign: (val) => (code = val)
-			});
-			if (resolvedManifest.cssUrl) {
-				tasks.push({
-					url: resolvedManifest.cssUrl,
-					sha256: resolvedManifest.cssSha256,
-					label: 'css',
-					assign: (val) => (cssCode = val)
-				});
-			}
-		}
-
-		const total = tasks.length || 1;
-		for (let i = 0; i < tasks.length; i++) {
+		const specs = PLUGIN_ASSET_SPECS.filter(
+			(spec) =>
+				Boolean(resolved[spec.urlField]) &&
+				(spec.urlField !== 'cssUrl' || Boolean(resolved.bundleUrl))
+		);
+		const total = specs.length || 1;
+		for (let i = 0; i < specs.length; i++) {
 			options?.signal?.throwIfAborted();
-			const task = tasks[i];
-			const text = await this.downloadTextAsset(
-				task.url,
-				task.sha256,
-				task.label,
+			const spec = specs[i];
+			assets[spec.recordField] = await this.downloadTextAsset(
+				resolved[spec.urlField]!,
+				resolved[spec.hashField],
+				spec.label,
 				options?.signal,
-				(progress) => {
+				(progress) =>
 					reportProgress({
 						stage: progress.stage,
 						percent: Math.round(((i + progress.percent / 100) / total) * 70),
-						label: task.label
-					});
-				}
+						label: spec.label
+					})
 			);
-
-			task.assign(text);
 		}
 
 		options?.signal?.throwIfAborted();
 		const wallpaper = await this.downloadThemeWallpaper(
-			colorsJson,
-			resolvedManifest.colorsUrl,
+			assets.colorsJson ?? null,
+			resolved.colorsUrl,
 			options?.signal,
 			options?.onProgress
 				? (progress) =>
@@ -111,7 +70,7 @@ export class OfficialPluginAssetPipeline {
 				: undefined
 		);
 		reportProgress({ stage: 'verifying', percent: 85 });
-		return { code, colorsJson, iconThemeJson, cssCode, ...(wallpaper ? { wallpaper } : {}) };
+		return { ...assets, ...(wallpaper ? { wallpaper } : {}) };
 	}
 
 	async downloadThemeWallpaper(
@@ -126,36 +85,32 @@ export class OfficialPluginAssetPipeline {
 		const asset = parseColorThemeJson(raw).wallpaper!;
 		if (!colorsUrl) throw new Error('Theme wallpaper requires a colors URL');
 		const url = resolveManifestAssetUrl(colorsUrl, asset.url);
-		signal?.throwIfAborted();
-		onProgress?.({ stage: 'downloading', percent: 0, label: 'wallpaper' });
-		const response = await this.engine.http.request(withIntegrityBust(url, asset.sha256), {
-			method: 'GET',
-			timeoutMs: 20_000,
-			signal
-		});
-		if (!response.ok) throw new Error('Failed to download theme wallpaper');
-		let downloadPercent = 0;
-		const bytes = await response.bytes(
-			onProgress
-				? ({ receivedBytes, totalBytes }) => {
-						downloadPercent = Math.max(
-							downloadPercent,
-							totalBytes ? Math.min(90, (receivedBytes / totalBytes) * 90) : 0
-						);
-						onProgress({
-							stage: 'downloading',
-							percent: downloadPercent,
-							label: 'wallpaper'
-						});
-					}
-				: undefined
+		const bytes = await this.fetchVerified(
+			withIntegrityBust(url, asset.sha256),
+			asset.sha256,
+			'wallpaper',
+			async (response) => {
+				let downloadPercent = 0;
+				return response.bytes(
+					onProgress
+						? ({ receivedBytes, totalBytes }) => {
+								downloadPercent = Math.max(
+									downloadPercent,
+									totalBytes ? Math.min(90, (receivedBytes / totalBytes) * 90) : 0
+								);
+								onProgress({ stage: 'downloading', percent: downloadPercent, label: 'wallpaper' });
+							}
+						: undefined
+				);
+			},
+			{
+				signal,
+				onProgress,
+				verifyPercent: 90,
+				httpError: 'Failed to download theme wallpaper',
+				integrityError: () => 'Theme wallpaper integrity check failed'
+			}
 		);
-		signal?.throwIfAborted();
-		onProgress?.({ stage: 'verifying', percent: 90, label: 'wallpaper' });
-		const hash = await this.engine.runtime.sha256(bytes);
-		signal?.throwIfAborted();
-		if (hash.toLowerCase() !== asset.sha256.toLowerCase())
-			throw new Error('Theme wallpaper integrity check failed');
 		const blob = new Blob([new Uint8Array(bytes)]);
 		onProgress?.({ stage: 'verifying', percent: 95, label: 'wallpaper' });
 		await validateImage(blob, signal);
@@ -172,64 +127,63 @@ export class OfficialPluginAssetPipeline {
 		onProgress?: AssetDownloadOptions['onProgress']
 	): Promise<string> {
 		const requestUrl = withIntegrityBust(url, expectedSha256);
-		try {
-			return await this.fetchVerifiedText(
-				requestUrl,
-				url,
-				expectedSha256,
-				label,
+		const run = (cache?: 'reload') =>
+			this.fetchVerified(requestUrl, expectedSha256, label, (res) => res.text(), {
 				signal,
-				onProgress
-			);
+				onProgress,
+				cache,
+				verifyPercent: 85,
+				completeVerify: true,
+				httpError: `Failed to download plugin ${label} from ${url}`,
+				integrityError: (hash) =>
+					`Plugin ${label} integrity check failed. Expected ${expectedSha256}, got ${hash}`
+			});
+		try {
+			return await run();
 		} catch (err) {
 			if (!isIntegrityMismatch(err) || requestUrl === url) throw err;
 			// Even a hash-specific URL may have cached corrupt bytes; refresh it once.
-			return await this.fetchVerifiedText(
-				requestUrl,
-				url,
-				expectedSha256,
-				label,
-				signal,
-				onProgress,
-				'reload'
-			);
+			return run('reload');
 		}
 	}
 
-	private async fetchVerifiedText(
+	private async fetchVerified<T extends string | Uint8Array>(
 		requestUrl: string,
-		url: string,
 		expectedSha256: string | undefined,
 		label: string,
-		signal?: AbortSignal,
-		onProgress?: AssetDownloadOptions['onProgress'],
-		cache?: 'reload'
-	): Promise<string> {
+		readBody: (response: Awaited<ReturnType<ChronosEngine['http']['request']>>) => Promise<T>,
+		options: {
+			signal?: AbortSignal;
+			onProgress?: AssetDownloadOptions['onProgress'];
+			cache?: 'reload';
+			verifyPercent: number;
+			completeVerify?: boolean;
+			httpError: string;
+			integrityError: (hash: string) => string;
+		}
+	): Promise<T> {
+		const { signal, onProgress } = options;
 		signal?.throwIfAborted();
 		onProgress?.({ stage: 'downloading', percent: 0, label });
 		const response = await this.engine.http.request(requestUrl, {
 			method: 'GET',
 			timeoutMs: 20_000,
 			signal,
-			cache
+			...(options.cache ? { cache: options.cache } : {})
 		});
-		if (!response.ok) {
-			throw new Error(`Failed to download plugin ${label} from ${url}`);
-		}
-		const text = await response.text();
+		if (!response.ok) throw new Error(options.httpError);
+		const body = await readBody(response);
 		signal?.throwIfAborted();
 		if (expectedSha256) {
-			onProgress?.({ stage: 'verifying', percent: 85, label });
-			const hash = await this.engine.runtime.sha256(text);
+			onProgress?.({ stage: 'verifying', percent: options.verifyPercent, label });
+			const hash = await this.engine.runtime.sha256(body);
 			signal?.throwIfAborted();
 			if (hash.toLowerCase() !== expectedSha256.toLowerCase()) {
-				throw new Error(
-					`Plugin ${label} integrity check failed. Expected ${expectedSha256}, got ${hash}`
-				);
+				throw new Error(options.integrityError(hash));
 			}
 		}
-		onProgress?.({ stage: 'verifying', percent: 100, label });
-		return text;
+		if (options.completeVerify) onProgress?.({ stage: 'verifying', percent: 100, label });
+		return body;
 	}
 }
 
@@ -240,8 +194,7 @@ export class OfficialPluginAssetPipeline {
  */
 function withIntegrityBust(url: string, sha256: string | undefined): string {
 	if (!sha256) return url;
-	const separator = url.includes('?') ? '&' : '?';
-	return `${url}${separator}v=${encodeURIComponent(sha256.slice(0, 16))}`;
+	return `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(sha256.slice(0, 16))}`;
 }
 
 function isIntegrityMismatch(err: unknown): boolean {

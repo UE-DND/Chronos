@@ -7,6 +7,7 @@ import {
 	OfficialPluginInstalledStore,
 	parseInstallationState
 } from './installed-store';
+import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 
 function createMockEnv() {
 	const kv = new Map<string, unknown>();
@@ -52,7 +53,7 @@ describe('OfficialPluginInstalledStore', () => {
 		const mock = createMockEnv();
 		engine = new ChronosEngine({ env: mock.env, onNotification: vi.fn() });
 		await engine.init();
-		store = new OfficialPluginInstalledStore(engine);
+		store = createTestInstalledStore(engine);
 	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
@@ -82,7 +83,7 @@ describe('OfficialPluginInstalledStore', () => {
 				}
 			);
 			vi.spyOn(console, 'error').mockImplementation(() => {});
-			const installing = new OfficialPluginInstalledStore(engine, {
+			const installing = new OfficialPluginInstalledStore({
 				read: async () => structuredClone(persisted),
 				transaction: async (change) => {
 					await gate.promise;
@@ -170,7 +171,7 @@ describe('OfficialPluginInstalledStore', () => {
 		await store.load();
 		await store.remove('removed');
 		const removalRevision = store.revision;
-		const restarted = new OfficialPluginInstalledStore(engine);
+		const restarted = createTestInstalledStore(engine);
 		await restarted.load();
 		expect(restarted.getRemoved()).toEqual(['removed']);
 		expect(restarted.getCache()).toEqual([]);
@@ -191,7 +192,7 @@ describe('OfficialPluginInstalledStore', () => {
 			await store.remove('unrelated');
 			const previousRevision = store.getPluginRevision(id);
 			expect(previousRevision).toBe(-1);
-			const other = new OfficialPluginInstalledStore(engine);
+			const other = createTestInstalledStore(engine);
 			const record = {
 				manifest: { id } as never,
 				origin: { kind: 'user' as const },
@@ -211,7 +212,7 @@ describe('OfficialPluginInstalledStore', () => {
 		}
 	);
 	it('merges independent windows and rejects a late download after uninstall', async () => {
-		const other = new OfficialPluginInstalledStore(engine);
+		const other = createTestInstalledStore(engine);
 		await Promise.all([store.load(), other.load()]);
 		const record = (id: string) => ({
 			manifest: { id } as never,
@@ -266,7 +267,7 @@ describe('OfficialPluginInstalledStore', () => {
 			origin: { kind: 'user' },
 			installedAt: 1
 		});
-		const other = new OfficialPluginInstalledStore(engine);
+		const other = createTestInstalledStore(engine);
 		await other.startHost(host);
 		await other.upsert(other.find('a')!);
 		const target = { ...host, buildId: 'c'.repeat(64) };
@@ -288,7 +289,7 @@ describe('OfficialPluginInstalledStore', () => {
 			until: Date.now() + 10000
 		});
 		await expect(other.remove('a')).rejects.toThrow('Application update in progress');
-		const updated = new OfficialPluginInstalledStore(engine);
+		const updated = createTestInstalledStore(engine);
 		await updated.startHost(target);
 		await expect(store.startHost(host, host.buildId)).rejects.toThrow('Host generation changed');
 		await other.startHost(target, host.buildId);
@@ -329,7 +330,7 @@ describe('OfficialPluginInstalledStore', () => {
 			token: 'owner',
 			until: null
 		});
-		const later = new OfficialPluginInstalledStore(engine);
+		const later = createTestInstalledStore(engine);
 		await later.startHost(host);
 		vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 7 * 86400000);
 		expect(later.isFrozen).toBe(true);

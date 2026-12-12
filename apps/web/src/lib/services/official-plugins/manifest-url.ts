@@ -1,13 +1,5 @@
 import type { PluginManifest } from '@chronos/core';
-
-const MANIFEST_ASSET_URL_FIELDS: ReadonlyArray<
-	readonly [keyof PluginManifest, keyof PluginManifest]
-> = [
-	['bundleUrl', 'bundleUrl'],
-	['cssUrl', 'cssUrl'],
-	['colorsUrl', 'colorsUrl'],
-	['iconThemeUrl', 'iconThemeUrl']
-];
+import { PLUGIN_ASSET_SPECS } from './official-plugin-types';
 
 /** Validates a manifest install URL (http/https with non-empty hostname). */
 export function assertValidManifestInstallUrl(url: string): void {
@@ -98,10 +90,10 @@ export function resolveManifestForDownload(
 	if (!manifestUrl) return manifest;
 
 	const resolved = { ...manifest };
-	for (const [field] of MANIFEST_ASSET_URL_FIELDS) {
-		const value = manifest[field];
+	for (const { urlField } of PLUGIN_ASSET_SPECS) {
+		const value = manifest[urlField];
 		if (typeof value === 'string' && value.length > 0) {
-			(resolved as Record<string, unknown>)[field] = resolveManifestAssetUrl(manifestUrl, value);
+			resolved[urlField] = resolveManifestAssetUrl(manifestUrl, value);
 		}
 	}
 	return resolved;

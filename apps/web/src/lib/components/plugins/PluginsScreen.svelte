@@ -13,7 +13,7 @@
 	import FormScreenLayout from '#lib/components/ui/FormScreenLayout.svelte';
 	import type { EdgeBarAction } from '@chronos/ui-kit';
 	import PluginConfigModal from './PluginConfigModal.svelte';
-	import { groupCatalogManifestsByCategory } from '#lib/services/official-plugins/catalog-sort.ts';
+	import { groupCatalogManifestsByCategory } from '#lib/services/official-plugins/plugin-tags.ts';
 	import {
 		getPluginCategoryMeta,
 		resolvePluginCatalogCategory

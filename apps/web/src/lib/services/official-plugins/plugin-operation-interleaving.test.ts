@@ -10,7 +10,7 @@ import {
 import { OfficialPluginService } from './official-plugin-service';
 import { OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
-import { OfficialPluginInstalledStore } from './installed-store';
+import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import { OfficialPluginInstallQueue } from './install-queue';
 
@@ -97,7 +97,7 @@ function createMockEnv(httpRequest: HttpMock = vi.fn()) {
 }
 
 function createService(engine: ChronosEngine, hostVersion = '0.4.1'): OfficialPluginService {
-	const installedStore = new OfficialPluginInstalledStore(engine);
+	const installedStore = createTestInstalledStore(engine);
 	const runtimeActivator = new OfficialPluginRuntimeActivator(engine, (pluginId) =>
 		installedStore.find(pluginId)
 	);

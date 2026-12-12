@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ChronosEngine } from '@chronos/core';
 import { OfficialPluginService } from './official-plugin-service';
-import { OfficialPluginInstalledStore } from './installed-store';
+import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 import type { InstalledOfficialPluginRecord } from './official-plugin-types';
 import type { OfficialPluginRuntimeActivator } from './runtime-activator';
 import type { OfficialPluginAssetPipeline } from './asset-pipeline';
@@ -18,8 +18,8 @@ async function fixture() {
 		},
 		clearDefaultTheme: vi.fn()
 	} as unknown as ChronosEngine;
-	const store = new OfficialPluginInstalledStore(engine);
-	const other = new OfficialPluginInstalledStore(engine);
+	const store = createTestInstalledStore(engine);
+	const other = createTestInstalledStore(engine);
 	const active = new Map<string, number | undefined>();
 	const started = Promise.withResolvers<void>();
 	const release = Promise.withResolvers<void>();

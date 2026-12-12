@@ -4,7 +4,7 @@ import {
 	OfficialPluginInstalledStore,
 	type PreparedPluginUpdate
 } from '#lib/services/official-plugins/installed-store.ts';
-import type { ChronosEngine, HostBuildIdentity } from '@chronos/core';
+import type { HostBuildIdentity } from '@chronos/core';
 
 const mocks = vi.hoisted(() => ({
 	prepare: vi.fn().mockResolvedValue('prepared-token'),
@@ -168,7 +168,7 @@ describe('prepared Web update recovery', () => {
 				until: Date.now() + 180000
 			} as PreparedPluginUpdate | undefined
 		};
-		const store = new OfficialPluginInstalledStore({} as ChronosEngine, {
+		const store = new OfficialPluginInstalledStore({
 			read: async () => structuredClone(state),
 			transaction: async (change) => {
 				const next = structuredClone(state);

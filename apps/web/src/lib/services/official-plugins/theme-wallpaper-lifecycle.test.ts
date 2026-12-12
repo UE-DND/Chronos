@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ChronosEngine, PluginManifest } from '@chronos/core';
 import { OfficialPluginService } from './official-plugin-service';
-import { OfficialPluginInstalledStore } from './installed-store';
+import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 import type { OfficialPluginAssetPipeline } from './asset-pipeline';
 import type { OfficialPluginRuntimeActivator } from './runtime-activator';
 import type { OfficialPluginCatalogClient } from './catalog-client';
@@ -50,7 +50,7 @@ async function setup() {
 			blobs.delete(id);
 		})
 	};
-	const store = new OfficialPluginInstalledStore(engine, undefined, images);
+	const store = createTestInstalledStore(engine, images);
 	await store.upsert(initial);
 	const previous = store.find(manifest.id)!;
 	const nextBlob = new Blob(['new']);
@@ -120,7 +120,7 @@ describe('theme image replacement lifecycle', () => {
 		vi.spyOn(service, 'retryPendingUpdates').mockResolvedValue();
 		await service.install(manifest);
 		await service.init();
-		const other = new OfficialPluginInstalledStore(engine);
+		const other = createTestInstalledStore(engine);
 		const started = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		const activate = runtime.activate.getMockImplementation()!;
@@ -156,7 +156,7 @@ describe('theme image replacement lifecycle', () => {
 		vi.spyOn(service, 'retryPendingUpdates').mockResolvedValue();
 		await service.install(manifest);
 		await service.init();
-		const other = new OfficialPluginInstalledStore(engine);
+		const other = createTestInstalledStore(engine);
 		const started = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		runtime.activate.mockImplementationOnce(async () => {
@@ -207,7 +207,7 @@ describe('theme image replacement lifecycle', () => {
 		'rejects a stale install after another window removes it during $stage (reinstall=$reinstall)',
 		async ({ stage, reinstall }) => {
 			const { engine, service, store, previous, blobs, runtime } = await setup();
-			const other = new OfficialPluginInstalledStore(engine);
+			const other = createTestInstalledStore(engine);
 			const started = Promise.withResolvers<void>();
 			const release = Promise.withResolvers<void>();
 			const activate = runtime.activate.getMockImplementation()!;
