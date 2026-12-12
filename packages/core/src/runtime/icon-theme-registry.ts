@@ -1,6 +1,7 @@
 import type { Disposable } from '../types/env';
 import type { IconThemeContribution } from '../theme/icon-theme';
 import type { HierarchicalSlotRegistry } from './hierarchical-slot-registry';
+import { registerNotifyingSlot } from './theme-registry';
 
 export class IconThemeRegistry implements Disposable {
 	constructor(
@@ -8,26 +9,20 @@ export class IconThemeRegistry implements Disposable {
 		private onIconThemesChanged?: () => void
 	) {}
 
-	registerIconTheme(theme: IconThemeContribution, ownerPluginId?: string): Disposable {
-		const handle = this.slots.register('theme.icon.definition', theme, ownerPluginId);
-		this.onIconThemesChanged?.();
-		return {
-			dispose: () => {
-				handle.dispose();
-				this.onIconThemesChanged?.();
-			}
-		};
-	}
+	registerIconTheme = (theme: IconThemeContribution, ownerPluginId?: string): Disposable =>
+		registerNotifyingSlot(
+			this.slots,
+			'theme.icon.definition',
+			theme,
+			ownerPluginId,
+			this.onIconThemesChanged
+		);
 
-	getIconTheme(id: string): IconThemeContribution | undefined {
-		return this.slots.getSlotItem('theme.icon.definition', id);
-	}
+	getIconTheme = (id: string): IconThemeContribution | undefined =>
+		this.slots.getSlotItem('theme.icon.definition', id);
 
-	getIconThemes(): ReadonlyArray<IconThemeContribution> {
-		return this.slots.get('theme.icon.definition');
-	}
+	getIconThemes = (): ReadonlyArray<IconThemeContribution> =>
+		this.slots.get('theme.icon.definition');
 
-	dispose(): void {
-		// slots lifecycle is managed by the host
-	}
+	dispose(): void {}
 }

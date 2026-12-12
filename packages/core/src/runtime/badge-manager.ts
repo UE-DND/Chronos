@@ -39,11 +39,9 @@ export class BadgeManager implements Disposable {
 		if (this.courses.length > 0) this.rebuild();
 		return {
 			dispose: () => {
-				const current = this.contributions.get(badge.id);
-				if (current?.badge === badge) {
-					this.contributions.delete(badge.id);
-					if (this.courses.length > 0) this.rebuild();
-				}
+				if (this.contributions.get(badge.id)?.badge !== badge) return;
+				this.contributions.delete(badge.id);
+				if (this.courses.length > 0) this.rebuild();
 			}
 		};
 	}
@@ -61,19 +59,14 @@ export class BadgeManager implements Disposable {
 			}
 			return this.cache;
 		}
-
-		const nextBadges: Record<string, DeepReadonly<CourseBadge>[]> = {};
-
-		for (const course of this.courses) {
-			nextBadges[course.id] = [];
-		}
-
+		const nextBadges: Record<string, DeepReadonly<CourseBadge>[]> = Object.fromEntries(
+			this.courses.map((course) => [course.id, []])
+		);
 		for (const { badge, ctx } of this.contributions.values()) {
 			for (const course of this.courses) {
 				nextBadges[course.id].push(...evaluateBadgeForCourse(badge, course, ctx));
 			}
 		}
-
 		for (const badges of Object.values(nextBadges)) Object.freeze(badges);
 		this.cache = Object.freeze(nextBadges);
 		this.onBadgesUpdated?.(this.cache);

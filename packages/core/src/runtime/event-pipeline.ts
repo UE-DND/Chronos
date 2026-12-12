@@ -14,39 +14,31 @@ export class EventPipeline implements Disposable {
 		handler: (payload: ChronosEvents[E]) => void | Promise<void>
 	): Disposable {
 		const key = String(event);
-		let active = this.listeners.get(key);
-		if (!active) {
-			active = new Set();
-			this.listeners.set(key, active);
-		}
-		const handlers = active;
+		let handlers = this.listeners.get(key);
+		if (!handlers) this.listeners.set(key, (handlers = new Set()));
 		const genericHandler = handler as BroadcastHandler<unknown>;
 		handlers.add(genericHandler);
-
 		return {
 			dispose: () => {
 				handlers.delete(genericHandler);
-				if (handlers.size === 0) {
-					this.listeners.delete(key);
-				}
+				if (handlers.size === 0) this.listeners.delete(key);
 			}
 		};
 	}
 
 	emit<E extends keyof ChronosEvents>(event: E, payload: ChronosEvents[E]): void {
 		const handlers = this.listeners.get(String(event));
-		if (!handlers || handlers.size === 0) return;
-
+		if (!handlers?.size) return;
 		for (const handler of handlers) {
 			try {
 				const result = handler(payload);
 				if (result instanceof Promise) {
-					result.catch((error) => {
+					result.catch((error) =>
 						console.error(
 							`[EventPipeline] Unhandled error in async listener for "${String(event)}":`,
 							error
-						);
-					});
+						)
+					);
 				}
 			} catch (error) {
 				console.error(`[EventPipeline] Unhandled error in listener for "${String(event)}":`, error);

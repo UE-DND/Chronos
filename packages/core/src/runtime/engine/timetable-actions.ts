@@ -1,26 +1,48 @@
-import { createTimetable, type AcademicConfig, type Timetable } from '../../domain/timetable';
+import type { Course } from '../../domain/course';
 import { countDistinctCourseNames } from '../../domain/course';
+import { deleteCourseForWeek } from '../../domain/course-delete-week';
+import { rearrangeCourseSchedule } from '../../domain/course-reorder';
+import { createTimetable, type AcademicConfig, type Timetable } from '../../domain/timetable';
+import type { UserPreferences } from '../../domain/preferences';
 import type {
 	ChronosActions,
+	CourseRearrangement,
 	DeleteTimetableResult,
 	TimetableDetailsPatch
 } from '../../types/actions';
+import type { ChronosEvents } from '../../types/context';
+import type { IStorageService } from '../../types/services';
+import type { TimetableSummary } from '../../types/state';
+import type { BadgeManager } from '../badge-manager';
 import type { TimetableSelection } from './timetable-selection';
-import type { EngineActionHost } from './engine-action-host';
 import { immutableSnapshot } from '../immutable-snapshot';
 import { cloneDomainValue } from '../../domain/clone-domain-value';
+
+export interface EngineStateHost {
+	readonly storage: IStorageService;
+	readonly badges: BadgeManager;
+	getCurrentTimetable(): Timetable | null;
+	setCurrentTimetable(timetable: Timetable | null): void;
+	getTimetables(): TimetableSummary[];
+	setTimetables(timetables: TimetableSummary[]): void;
+	getUserPreferences(): UserPreferences;
+	setUserPreferences(preferences: UserPreferences): void;
+	refreshTimetables(): Promise<void>;
+	updateTime(now?: Date): void;
+	rescheduleDayClock(): void;
+	emit<E extends keyof ChronosEvents>(event: E, payload: ChronosEvents[E]): void;
+}
 
 // Ports without transactional mutation (tests and non-browser hosts) share one write queue.
 const mutations = new WeakMap<object, Promise<unknown>>();
 
 function createTimetableId(): string {
-	if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-		return `tt_${crypto.randomUUID()}`;
-	}
-	return `tt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+	return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+		? `tt_${crypto.randomUUID()}`
+		: `tt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Timetable CRUD for ChronosEngine. */
+/** Timetable & course CRUD for ChronosEngine. */
 export class TimetableActions implements Pick<
 	ChronosActions,
 	| 'createTimetable'
@@ -28,12 +50,17 @@ export class TimetableActions implements Pick<
 	| 'switchTimetable'
 	| 'deleteTimetable'
 	| 'updateTimetableDetails'
+	| 'saveCourse'
+	| 'updateCourse'
+	| 'deleteCourse'
+	| 'deleteCourseForWeek'
+	| 'rearrangeCourse'
 > {
 	private publicationGeneration = 0;
 	private readonly timetablePublicationGenerations = new Map<string, number>();
 
 	constructor(
-		private readonly host: EngineActionHost,
+		private readonly host: EngineStateHost,
 		private readonly selection: TimetableSelection
 	) {}
 
@@ -75,6 +102,26 @@ export class TimetableActions implements Pick<
 		}
 	}
 
+	private async finalizeSavedTimetable(
+		timetable: Timetable,
+		operation: 'create' | 'import',
+		canPublish: () => boolean,
+		alwaysSwitch: boolean
+	): Promise<Timetable> {
+		if (!canPublish()) return timetable;
+		try {
+			this.publishSavedTimetable(timetable);
+			await this.host.refreshTimetables();
+			if (!canPublish()) return timetable;
+			if (alwaysSwitch || !this.host.getCurrentTimetable())
+				await this.switchTimetable(timetable.id);
+		} catch (cause) {
+			if (!canPublish()) return timetable;
+			this.host.emit('timetable:followUpFailed', { operation, timetableId: timetable.id, cause });
+		}
+		return timetable;
+	}
+
 	async createTimetable(name: string, config?: Partial<AcademicConfig>): Promise<Timetable> {
 		const input = cloneDomainValue(config);
 		const id = createTimetableId();
@@ -89,20 +136,8 @@ export class TimetableActions implements Pick<
 				periodTimes: input?.periodTimes ?? []
 			}
 		});
-
 		await this.host.storage.saveTimetable(immutableSnapshot(timetable));
-		if (!canPublish()) return timetable;
-		try {
-			this.publishSavedTimetable(timetable);
-			await this.host.refreshTimetables();
-			if (!canPublish()) return timetable;
-			if (!this.host.getCurrentTimetable()) await this.host.switchTimetable(timetable.id);
-		} catch (cause) {
-			if (!canPublish()) return timetable;
-			this.host.emit('timetable:followUpFailed', { operation: 'create', timetableId: id, cause });
-		}
-
-		return timetable;
+		return this.finalizeSavedTimetable(timetable, 'create', canPublish, false);
 	}
 
 	async importTimetable(
@@ -114,7 +149,6 @@ export class TimetableActions implements Pick<
 		const overwriteId = options.overwriteActive ? this.host.getCurrentTimetable()?.id : undefined;
 		const id = overwriteId ?? importId;
 		const canPublish = this.capturePublication(id);
-
 		// Codec IDs belong to the preview; persisted courses need globally unique IDs.
 		const toSave = {
 			...input,
@@ -124,21 +158,11 @@ export class TimetableActions implements Pick<
 				id: `${importId}_c_${index + 1}`
 			}))
 		};
-
-		if (overwriteId)
-			await this.host.storage.saveTimetable(immutableSnapshot(toSave), { requireExisting: true });
-		else await this.host.storage.saveTimetable(immutableSnapshot(toSave));
-		if (!canPublish()) return toSave;
-		try {
-			this.publishSavedTimetable(toSave);
-			await this.host.refreshTimetables();
-			if (!canPublish()) return toSave;
-			await this.host.switchTimetable(toSave.id);
-		} catch (cause) {
-			if (!canPublish()) return toSave;
-			this.host.emit('timetable:followUpFailed', { operation: 'import', timetableId: id, cause });
-		}
-		return toSave;
+		await this.host.storage.saveTimetable(
+			immutableSnapshot(toSave),
+			overwriteId ? { requireExisting: true } : undefined
+		);
+		return this.finalizeSavedTimetable(toSave, 'import', canPublish, true);
 	}
 
 	async switchTimetable(timetableId: string): Promise<void> {
@@ -148,28 +172,20 @@ export class TimetableActions implements Pick<
 	private async switchSelection(timetableId: string): Promise<void> {
 		const previousId = this.host.getCurrentTimetable()?.id ?? null;
 		const timetable = await this.host.storage.getTimetable(timetableId);
-		if (!timetable) {
-			throw new Error(`Timetable not found: ${timetableId}`);
-		}
+		if (!timetable) throw new Error(`Timetable not found: ${timetableId}`);
 
 		await this.host.storage.setActiveTimetableId(timetableId);
 		this.host.setCurrentTimetable(timetable);
 		this.host.updateTime();
 		this.host.rescheduleDayClock();
 		await this.host.badges.recalculate(timetable.courses);
-
-		this.host.emit('timetable:switched', {
-			previousId,
-			currentId: timetableId,
-			timetable
-		});
+		this.host.emit('timetable:switched', { previousId, currentId: timetableId, timetable });
 	}
 
 	async deleteTimetable(timetableId: string): Promise<DeleteTimetableResult> {
 		return this.selection.change(async () => {
-			if (!(await this.host.storage.getTimetable(timetableId))) {
+			if (!(await this.host.storage.getTimetable(timetableId)))
 				throw new Error(`Timetable not found: ${timetableId}`);
-			}
 			await this.host.storage.deleteTimetable(timetableId);
 			this.invalidatePublications(timetableId);
 			// The deletion is committed. Remove stale state before any fallible follow-up.
@@ -206,6 +222,84 @@ export class TimetableActions implements Pick<
 			academicConfig: { ...current.academicConfig, ...ownedPatch.academicConfig },
 			viewPrefs: { ...current.viewPrefs, ...ownedPatch.viewPrefs }
 		}));
+	}
+
+	private targetTimetableId(timetableId?: string): string {
+		const id = timetableId ?? this.host.getCurrentTimetable()?.id;
+		if (!id) throw new Error('No active timetable to change course');
+		return id;
+	}
+
+	async saveCourse(course: Course, timetableId?: string): Promise<void> {
+		const owned = immutableSnapshot(course);
+		return this.mutateTimetable(this.targetTimetableId(timetableId), (current) => {
+			const courses = [...current.courses];
+			const index = courses.findIndex((entry) => entry.id === owned.id);
+			if (index >= 0) courses[index] = owned;
+			else courses.push(owned);
+			return {
+				...current,
+				courses,
+				viewPrefs: {
+					...current.viewPrefs,
+					showSaturday: current.viewPrefs.showSaturday || owned.dayOfWeek === 6,
+					showSunday: current.viewPrefs.showSunday || owned.dayOfWeek === 7
+				}
+			};
+		});
+	}
+
+	async updateCourse(
+		courseId: string,
+		patch: Partial<Course>,
+		timetableId?: string
+	): Promise<void> {
+		const owned = immutableSnapshot(patch);
+		return this.mutateTimetable(this.targetTimetableId(timetableId), (current) => ({
+			...current,
+			courses: current.courses.map((course) =>
+				course.id === courseId ? { ...course, ...owned, id: course.id } : course
+			)
+		}));
+	}
+
+	async deleteCourse(courseId: string, timetableId?: string): Promise<void> {
+		return this.mutateTimetable(this.targetTimetableId(timetableId), (current) => ({
+			...current,
+			courses: current.courses.filter((course) => course.id !== courseId)
+		}));
+	}
+
+	async deleteCourseForWeek(courseId: string, week: number, timetableId?: string): Promise<void> {
+		return this.mutateTimetable(this.targetTimetableId(timetableId), (current) => ({
+			...current,
+			courses:
+				deleteCourseForWeek({
+					currentCourses: current.courses,
+					courseId,
+					currentWeek: week,
+					totalWeeks: current.academicConfig
+				}) ?? current.courses
+		}));
+	}
+
+	async rearrangeCourse(
+		courseId: string,
+		options: CourseRearrangement,
+		timetableId?: string
+	): Promise<Course | null> {
+		let movedCourse: Course | null = null;
+		await this.mutateTimetable(this.targetTimetableId(timetableId), (current) => {
+			const result = rearrangeCourseSchedule({
+				...options,
+				currentCourses: current.courses,
+				draggedCourseId: courseId,
+				totalWeeks: current.academicConfig
+			});
+			movedCourse = result?.movedCourse ?? null;
+			return { ...current, courses: result?.courses ?? current.courses };
+		});
+		return cloneDomainValue(movedCourse);
 	}
 
 	async mutateTimetable(

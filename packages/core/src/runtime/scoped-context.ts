@@ -1,15 +1,15 @@
 import { PLUGIN_CONFIG_STORAGE_KEY } from '../constants/plugin-storage';
 import type {
 	Disposable,
-	ServiceIdentifier,
+	IPluginHttpService,
+	IStorageService,
 	PluginStorageScope,
-	IPluginHttpService
+	ServiceIdentifier
 } from '../types/services';
 import type { ChronosContext, ChronosEvents, PluginCapability } from '../types/context';
 import type { ChronosActions } from '../types/actions';
 import type { ChronosSlotMap, CourseBadgeSlotContribution } from '../types/slots';
 import type { EngineContextHost } from './engine-context-host';
-import { createPluginI18n, createPluginStorage } from './plugin-context-factories';
 import { immutableSnapshot } from './immutable-snapshot';
 import { belongsToDomain } from '../hosts/url-policy';
 import { pluginAnalyticsEventName } from '../analytics/plugin-analytics';
@@ -17,6 +17,42 @@ import { pluginAnalyticsEventName } from '../analytics/plugin-analytics';
 export type { EngineContextHost } from './engine-context-host';
 
 const clockLeases = new WeakMap<EngineContextHost, Map<symbol, Date>>();
+const storageQueues = new WeakMap<IStorageService, Promise<unknown>>();
+
+function createPluginStorage(
+	pluginId: string,
+	storage: IStorageService,
+	revision?: number
+): PluginStorageScope {
+	if (storage.createPluginScope) return storage.createPluginScope(pluginId, revision);
+	return {
+		get: <T = unknown>(key: string) => storage.getPluginData<T>(pluginId, key),
+		set: <T = unknown>(key: string, value: T) => storage.setPluginData(pluginId, key, value),
+		delete: (key: string) => storage.deletePluginData(pluginId, key),
+		updateJson<T>(key: string, change: (current: T | null) => T): Promise<T> {
+			const operation = (storageQueues.get(storage) ?? Promise.resolve())
+				.catch(() => {})
+				.then(async () => {
+					const current = await storage.getPluginData<T>(pluginId, key);
+					const next = change(current === null ? null : structuredClone(current));
+					if (next instanceof Promise)
+						throw new TypeError('Plugin JSON change must be synchronous');
+					await storage.setPluginData(pluginId, key, next);
+					return structuredClone(next);
+				});
+			storageQueues.set(storage, operation);
+			return operation;
+		},
+		onKeyChanged: (key, listener) =>
+			storage.onChanged?.((event) => {
+				if (
+					event.type === 'pluginData' &&
+					(event.key === `${pluginId}:${key}` || event.key === pluginId)
+				)
+					return listener();
+			}) ?? { dispose() {} }
+	};
+}
 
 export class ScopedContext<Config extends object = Record<string, unknown>>
 	implements ChronosContext<Config>, Disposable
@@ -31,7 +67,7 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 	private accepted = false;
 	private scope: PluginStorageScope;
 	readonly storage: PluginStorageScope;
-	readonly i18n: ReturnType<typeof createPluginI18n>;
+	readonly i18n: ChronosContext<Config>['i18n'];
 	readonly actions: Omit<ChronosActions, 'setVirtualNow'>;
 	readonly query: ChronosContext['query'];
 	readonly calendar: ChronosContext['calendar'];
@@ -66,12 +102,18 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 				);
 			}
 		};
-		this.i18n = createPluginI18n(
-			pluginId,
-			host,
-			(disposable) => this.addDisposable(disposable),
-			() => this.assertRunning()
-		);
+		this.i18n = {
+			get locale() {
+				return host.locale;
+			},
+			t: (key, params) => host.translateForPlugin(pluginId, key, params),
+			registerMessages: (messages) => {
+				this.assertRunning();
+				const handle = host.i18nCatalog.register(pluginId, messages);
+				this.addDisposable(handle);
+				return handle;
+			}
+		};
 		const synchronous = new Set(['setTheme', 'notify']);
 		this.actions = Object.fromEntries(
 			Object.entries(host.actions)
@@ -99,10 +141,7 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 					this.assertRunning();
 					if (now && !Number.isFinite(now.getTime())) throw new TypeError('Invalid virtual clock');
 					let leases = clockLeases.get(host);
-					if (!leases) {
-						leases = new Map();
-						clockLeases.set(host, leases);
-					}
+					if (!leases) clockLeases.set(host, (leases = new Map()));
 					leases.delete(this.instanceToken);
 					if (now) leases.set(this.instanceToken, new Date(now.getTime()));
 					this.publishClock(leases);
@@ -140,10 +179,8 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 			return Promise.reject(error);
 		}
 		this.pendingWrites.add(pending);
-		void pending.then(
-			() => this.pendingWrites.delete(pending),
-			() => this.pendingWrites.delete(pending)
-		);
+		const clear = () => this.pendingWrites.delete(pending);
+		void pending.then(clear, clear);
 		return pending;
 	}
 
@@ -169,19 +206,12 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 			await scope.set(PLUGIN_CONFIG_STORAGE_KEY, next);
 			this._config = immutableSnapshot(next);
 			if (this.signal.aborted) return;
-			this.host.events.emit('config:changed', {
-				pluginId: this.pluginId,
-				config: next
-			});
+			this.host.events.emit('config:changed', { pluginId: this.pluginId, config: next });
 		});
-		const settled = result.then(
-			() => {
-				if (this.configWrites === settled) this.configWrites = undefined;
-			},
-			() => {
-				if (this.configWrites === settled) this.configWrites = undefined;
-			}
-		);
+		const clear = () => {
+			if (this.configWrites === settled) this.configWrites = undefined;
+		};
+		const settled = result.then(clear, clear);
 		this.configWrites = settled;
 		return result;
 	}
@@ -194,81 +224,90 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 	}
 
 	tryService<T>(identifier: ServiceIdentifier<T>): T | undefined {
-		const key = identifier.key;
 		const env = this.host.env;
-		if (key === 'hostLinks') return env.hostLinks as T | undefined;
-		if (key === 'pluginHttp') {
-			const signal = (caller?: AbortSignal) =>
-				caller ? AbortSignal.any([this.signal, caller]) : this.signal;
-			const http: IPluginHttpService = {
-				request: async (url, options) => {
-					this.assertRunning();
-					const parsed = new URL(url);
-					if (
-						parsed.protocol !== 'https:' ||
-						parsed.username ||
-						parsed.password ||
-						!belongsToDomain(parsed.hostname, this.allowedDomains)
-					)
-						throw new Error(`Plugin request domain is not allowed: ${parsed.hostname}`);
-					return env.http.request(url, { ...options, signal: signal(options?.signal) });
-				},
-				supportsServer: (action) =>
-					!this.signal.aborted && (env.http.supportsPluginServer?.(this.pluginId, action) ?? false),
-				proxy: async (action, payload, options) => {
-					this.assertRunning();
-					if (!env.http.proxy) throw new Error('HTTP proxy is not supported in this environment');
-					return env.http.proxy(this.pluginId, action, payload, {
-						...options,
-						signal: signal(options?.signal)
-					});
-				}
-			};
-			return http as T;
-		}
-		if (key === 'runtime')
-			return { platform: env.platform, sha256: env.runtime.sha256.bind(env.runtime) } as T;
-		if (key === 'analytics' && env.analytics)
-			return {
-				track: (event: string, properties?: Record<string, unknown>) => {
-					this.assertRunning();
-					env.analytics!.track(pluginAnalyticsEventName(this.pluginId, event), {
-						...properties,
-						source: 'plugin',
-						plugin_id: this.pluginId
-					});
-				}
-			} as T;
-		if (key === 'errorCapture' && env.errorCapture)
-			return {
-				onCaptured: (
-					listener: Parameters<NonNullable<typeof env.errorCapture>['onCaptured']>[0]
-				) => {
-					this.assertRunning();
-					return this.track(
-						env.errorCapture!.onCaptured((entry) => {
-							if (!this.signal.aborted) listener(entry);
-						})
-					);
-				}
-			} as T;
-		if (key === 'hostNavigation' && env.navigation)
-			return {
-				openCourseEditor: (id: string) => {
-					this.assertRunning();
-					env.navigation!.openCourseEditor(id);
-				},
-				...(env.navigation.openCourseDetail
-					? {
-							openCourseDetail: (id: string, timetableId?: string) => {
+		switch (identifier.key) {
+			case 'hostLinks':
+				return env.hostLinks as T | undefined;
+			case 'coursePresentation':
+				return env.coursePresentation as T | undefined;
+			case 'runtime':
+				return { platform: env.platform, sha256: env.runtime.sha256.bind(env.runtime) } as T;
+			case 'pluginHttp': {
+				const signal = (caller?: AbortSignal) =>
+					caller ? AbortSignal.any([this.signal, caller]) : this.signal;
+				const http: IPluginHttpService = {
+					request: async (url, options) => {
+						this.assertRunning();
+						const parsed = new URL(url);
+						if (
+							parsed.protocol !== 'https:' ||
+							parsed.username ||
+							parsed.password ||
+							!belongsToDomain(parsed.hostname, this.allowedDomains)
+						)
+							throw new Error(`Plugin request domain is not allowed: ${parsed.hostname}`);
+						return env.http.request(url, { ...options, signal: signal(options?.signal) });
+					},
+					supportsServer: (action) =>
+						!this.signal.aborted &&
+						(env.http.supportsPluginServer?.(this.pluginId, action) ?? false),
+					proxy: async (action, payload, options) => {
+						this.assertRunning();
+						if (!env.http.proxy) throw new Error('HTTP proxy is not supported in this environment');
+						return env.http.proxy(this.pluginId, action, payload, {
+							...options,
+							signal: signal(options?.signal)
+						});
+					}
+				};
+				return http as T;
+			}
+			case 'analytics':
+				return env.analytics
+					? ({
+							track: (event: string, properties?: Record<string, unknown>) => {
 								this.assertRunning();
-								env.navigation!.openCourseDetail!(id, timetableId);
+								env.analytics!.track(pluginAnalyticsEventName(this.pluginId, event), {
+									...properties,
+									source: 'plugin',
+									plugin_id: this.pluginId
+								});
 							}
-						}
-					: {})
-			} as T;
-		if (key === 'coursePresentation') return env.coursePresentation as T | undefined;
-		return undefined;
+						} as T)
+					: undefined;
+			case 'errorCapture':
+				return env.errorCapture
+					? ({
+							onCaptured: (
+								listener: Parameters<NonNullable<typeof env.errorCapture>['onCaptured']>[0]
+							) => {
+								this.assertRunning();
+								return this.track(
+									env.errorCapture!.onCaptured((entry) => {
+										if (!this.signal.aborted) listener(entry);
+									})
+								);
+							}
+						} as T)
+					: undefined;
+			case 'hostNavigation':
+				return env.navigation
+					? ({
+							openCourseEditor: (id: string) => {
+								this.assertRunning();
+								env.navigation!.openCourseEditor(id);
+							},
+							...(env.navigation.openCourseDetail && {
+								openCourseDetail: (id: string, timetableId?: string) => {
+									this.assertRunning();
+									env.navigation!.openCourseDetail!(id, timetableId);
+								}
+							})
+						} as T)
+					: undefined;
+			default:
+				return undefined;
+		}
 	}
 
 	get state() {

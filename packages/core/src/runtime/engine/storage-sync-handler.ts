@@ -3,7 +3,7 @@ import type { TimetableSelection } from './timetable-selection';
 import { DEFAULT_USER_PREFERENCES } from '../../domain/preferences';
 import type { StorageChangeEvent } from '../../types/env';
 import type { Disposable } from '../../types/services';
-import type { EngineActionHost } from './engine-action-host';
+import type { EngineStateHost } from './timetable-actions';
 import type { TimetableSummary } from '../../types/state';
 import type { EngineTimeKeeper } from './engine-time-keeper';
 
@@ -13,7 +13,7 @@ export class StorageSyncHandler {
 	private disposed = false;
 
 	constructor(
-		private readonly host: EngineActionHost,
+		private readonly host: EngineStateHost,
 		private readonly timeKeeper: EngineTimeKeeper,
 		private readonly selection: TimetableSelection
 	) {}
@@ -28,12 +28,10 @@ export class StorageSyncHandler {
 		const storage = this.host.storage;
 		const generation = ++this.listGeneration;
 		const revision = this.selection.snapshot();
-
-		const [prefs, storedActiveId] = await Promise.all([
+		const [prefs, activeId] = await Promise.all([
 			storage.getPreferences(),
 			storage.getActiveTimetableId()
 		]);
-		const activeId = storedActiveId;
 		const [list, storedCurrent] = await Promise.all([
 			storage.listTimetables(),
 			activeId ? storage.getTimetable(activeId) : null
@@ -42,25 +40,18 @@ export class StorageSyncHandler {
 
 		if (!this.selection.isCurrent(revision) || this.disposed)
 			return this.subscribeIfActive(storage);
-		if (!current && list[0]) {
-			current = await storage.getTimetable(list[0].id);
-		}
-
+		if (!current && list[0]) current = await storage.getTimetable(list[0].id);
 		if (!this.selection.isCurrent(revision) || this.disposed)
 			return this.subscribeIfActive(storage);
 
 		await this.selection.change(async () => {
 			if (this.disposed || generation !== this.listGeneration) return;
-			if (current && current.id !== activeId) {
-				await storage.setActiveTimetableId(current.id);
-			}
+			if (current && current.id !== activeId) await storage.setActiveTimetableId(current.id);
 			if (!this.applyTimetableList(list, generation)) return;
 			this.host.setUserPreferences(prefs);
 			if (current) this.host.setCurrentTimetable(current);
-
 			this.timeKeeper.updateTime();
 			this.timeKeeper.start();
-
 			if (current) {
 				await this.host.badges.recalculate(current.courses);
 				if (this.disposed || generation !== this.listGeneration) return;
@@ -111,10 +102,7 @@ export class StorageSyncHandler {
 					cleanupError = error;
 				}
 			} else {
-				const list = await storage.listTimetables();
-				for (const t of list) {
-					await storage.deleteTimetable(t.id);
-				}
+				for (const t of await storage.listTimetables()) await storage.deleteTimetable(t.id);
 				await storage.setActiveTimetableId('');
 			}
 			this.host.setCurrentTimetable(null);
@@ -134,11 +122,7 @@ export class StorageSyncHandler {
 		return true;
 	}
 
-	private subscribeIfActive(storage: EngineActionHost['storage']): Disposable | undefined {
-		if (this.disposed) return undefined;
-		if (storage.onChanged) {
-			return storage.onChanged((event) => this.handleChange(event));
-		}
-		return undefined;
+	private subscribeIfActive(storage: EngineStateHost['storage']): Disposable | undefined {
+		return this.disposed ? undefined : storage.onChanged?.((event) => this.handleChange(event));
 	}
 }

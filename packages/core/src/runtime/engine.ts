@@ -1,5 +1,5 @@
 import type { Course } from '../domain/course';
-import { type AcademicConfig, type CalendarHoliday, type Timetable } from '../domain/timetable';
+import type { AcademicConfig, CalendarHoliday, Timetable } from '../domain/timetable';
 import {
 	type UserPreferences,
 	DEFAULT_USER_PREFERENCES,
@@ -9,20 +9,24 @@ import {
 import { HOST_DEFAULT_ICON_THEME_ID } from '../theme/theme-defaults';
 import { todayIsoDate } from '../algorithms/date';
 import type { ChronosEnv } from '../types/env';
-import type { Disposable } from '../types/services';
-import type { ChronosPlugin } from '../types/context';
-import type { ChronosEvents } from '../types/context';
+import type {
+	Disposable,
+	ICoursePresentationService,
+	IHttpService,
+	IRuntimeService,
+	IStorageService
+} from '../types/services';
+import type { ChronosEvents, ChronosPlugin } from '../types/context';
 import type { ChronosSlotMap } from '../types/slots';
 import { EventPipeline } from './event-pipeline';
 import { HierarchicalSlotRegistry } from './hierarchical-slot-registry';
 import { ThemeRegistry } from './theme-registry';
 import { IconThemeRegistry } from './icon-theme-registry';
 import { BadgeManager } from './badge-manager';
-import { ScopedContext } from './scoped-context';
+import type { ScopedContext } from './scoped-context';
 import type { EngineContextHost } from './engine-context-host';
 import { I18nCatalog, interpolateMessage } from '../i18n/i18n-catalog';
 import type { ThemeContribution } from '../types/contributions';
-import type { EngineActionHost } from './engine/engine-action-host';
 import type {
 	ChronosActions,
 	CourseRearrangement,
@@ -30,11 +34,9 @@ import type {
 	TimetableDetailsPatch
 } from '../types/actions';
 import type { ChronosEngineState, ReadonlyTimetable, TimetableSummary } from '../types/state';
-import { planRevertToDefaultThemes } from './engine/revert-default-themes';
 import { EngineTimeKeeper } from './engine/engine-time-keeper';
 import { TimetableSelection } from './engine/timetable-selection';
-import { TimetableActions } from './engine/timetable-actions';
-import { CourseActions } from './engine/course-actions';
+import { TimetableActions, type EngineStateHost } from './engine/timetable-actions';
 import { StorageSyncHandler } from './engine/storage-sync-handler';
 import {
 	PluginLifecycleManager,
@@ -56,16 +58,15 @@ export interface ChronosEngineOptions {
 
 export class ChronosEngine implements EngineContextHost, ChronosActions, Disposable {
 	readonly env: ChronosEnv;
-	readonly events: EventPipeline;
+	readonly events = new EventPipeline();
 	readonly slots: HierarchicalSlotRegistry;
 	readonly themes: ThemeRegistry;
 	readonly iconThemes: IconThemeRegistry;
 	readonly badges: BadgeManager;
-	readonly i18nCatalog: I18nCatalog;
+	readonly i18nCatalog = new I18nCatalog();
 
 	private _locale: string;
 	private _onNotification?: (message: string, type: 'info' | 'warn' | 'error') => void;
-
 	private _currentTimetable: Timetable | null = null;
 	private _timetables: TimetableSummary[] = [];
 	private listRevision = 0;
@@ -78,21 +79,17 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 	private defaultTheme: { pluginId: string; themeId: string } | null = null;
 	private _userPreferences: UserPreferences = immutableSnapshot(DEFAULT_USER_PREFERENCES);
 
-	private readonly actionHost: EngineActionHost;
 	private readonly timeKeeper: EngineTimeKeeper;
 	private readonly timetableActions: TimetableActions;
-	private readonly courseActions: CourseActions;
 	private readonly storageSync: StorageSyncHandler;
 	private readonly pluginLifecycle: PluginLifecycleManager;
-
 	private storageSubscription?: Disposable;
 
 	constructor(options: ChronosEngineOptions) {
 		this._locale = options.initialLocale ?? 'zh-cn';
 		this._onNotification = options.onNotification;
-		this.i18nCatalog = new I18nCatalog();
+		this.env = options.env;
 
-		this.events = new EventPipeline();
 		this.slots = new HierarchicalSlotRegistry(() => {
 			this.events.emit('slots:updated', undefined);
 			const providers = this.slots.get('calendar.holidays');
@@ -109,60 +106,34 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 			this.events.emit('theme:changed', { themeId: this._activeThemeId });
 			this.emitIconThemeChanged();
 		});
-		this.iconThemes = new IconThemeRegistry(this.slots, () => {
-			this.emitIconThemeChanged();
-		});
-		this.badges = new BadgeManager((badges) => {
-			this.events.emit('badges:updated', { badges });
-		});
+		this.iconThemes = new IconThemeRegistry(this.slots, () => this.emitIconThemeChanged());
+		this.badges = new BadgeManager((badges) => this.events.emit('badges:updated', { badges }));
 
-		this.env = options.env;
-
-		for (const theme of options.presetThemes ?? []) {
-			this.themes.registerTheme(theme);
-		}
-		for (const { pluginId, messages } of options.presetI18nCatalogs ?? []) {
+		for (const theme of options.presetThemes ?? []) this.themes.registerTheme(theme);
+		for (const { pluginId, messages } of options.presetI18nCatalogs ?? [])
 			this.i18nCatalog.register(pluginId, messages);
-		}
 
-		this.actionHost = {
+		const stateHost: EngineStateHost = {
 			storage: this.storage,
-			events: this.events,
 			badges: this.badges,
-			themes: this.themes,
 			getCurrentTimetable: () => this._currentTimetable,
-			setCurrentTimetable: (timetable) => {
-				this._currentTimetable = immutableSnapshot(timetable);
+			setCurrentTimetable: (t) => {
+				this._currentTimetable = immutableSnapshot(t);
 			},
 			getTimetables: () => this._timetables,
-			setTimetables: (timetables) => {
+			setTimetables: (list) => {
 				this.listRevision += 1;
-				this._timetables = immutableSnapshot(timetables);
+				this._timetables = immutableSnapshot(list);
 			},
 			getUserPreferences: () => this._userPreferences,
-			setUserPreferences: (preferences) => {
-				this._userPreferences = immutableSnapshot(preferences);
+			setUserPreferences: (prefs) => {
+				this._userPreferences = immutableSnapshot(prefs);
 				this.emitIconThemeChanged();
-			},
-			getActiveThemeId: () => this._activeThemeId,
-			setActiveThemeId: (themeId) => {
-				this._activeThemeId = themeId;
-			},
-			getLocale: () => this._locale,
-			setLocale: (locale) => {
-				this._locale = locale;
 			},
 			refreshTimetables: () => this.refreshTimetables(),
 			updateTime: (now) => this.updateTime(now),
 			rescheduleDayClock: () => this.timeKeeper.reschedule(),
-			emitIconThemeChanged: () => this.emitIconThemeChanged(),
-			switchTimetable: (id) => this.timetableActions.switchTimetable(id),
-			updateTimetableDetails: (id, patch) =>
-				this.timetableActions.updateTimetableDetails(id, patch),
-			updatePreferences: (patch) => this.updatePreferences(patch),
-			emit: (event, payload) => {
-				this.events.emit(event, payload);
-			}
+			emit: (event, payload) => this.events.emit(event, payload)
 		};
 		this.timeKeeper = new EngineTimeKeeper(
 			this.events,
@@ -175,9 +146,8 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 			}
 		);
 		const selection = new TimetableSelection();
-		this.timetableActions = new TimetableActions(this.actionHost, selection);
-		this.courseActions = new CourseActions(this.actionHost, this.timetableActions);
-		this.storageSync = new StorageSyncHandler(this.actionHost, this.timeKeeper, selection);
+		this.timetableActions = new TimetableActions(stateHost, selection);
+		this.storageSync = new StorageSyncHandler(stateHost, this.timeKeeper, selection);
 		this.pluginLifecycle = new PluginLifecycleManager(
 			this,
 			this.storage,
@@ -186,43 +156,26 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 		);
 	}
 
-	get storage(): import('../types/services').IStorageService {
+	get storage(): IStorageService {
 		return this.env.storage;
 	}
-
-	get http(): import('../types/services').IHttpService {
+	get http(): IHttpService {
 		return this.env.http;
 	}
-
-	get runtime(): import('../types/services').IRuntimeService {
+	get runtime(): IRuntimeService {
 		return {
 			platform: this.env.platform,
 			sha256: this.env.runtime.sha256.bind(this.env.runtime)
 		};
 	}
-
-	get vault(): import('../types/services').IVaultService | undefined {
-		return this.env.vault;
-	}
-
-	get analytics(): import('../types/services').IAnalyticsService | undefined {
-		return this.env.analytics;
-	}
-
-	get errorCapture(): import('../types/services').IErrorCaptureService | undefined {
-		return this.env.errorCapture;
-	}
-
-	get navigation(): import('../types/services').IHostNavigation | undefined {
-		return this.env.navigation;
-	}
-
-	get coursePresentation(): import('../types/services').ICoursePresentationService | undefined {
+	get coursePresentation(): ICoursePresentationService | undefined {
 		return this.env.coursePresentation;
 	}
-
 	get locale(): string {
 		return this._locale;
+	}
+	get defaultThemeId(): string | null {
+		return this.defaultTheme?.themeId ?? null;
 	}
 
 	setLocale(locale: string): void {
@@ -232,13 +185,8 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 
 	translateForPlugin(pluginId: string, key: string, params?: Record<string, unknown>): string {
 		const fromCatalog = this.i18nCatalog.t(pluginId, key, this._locale);
-		if (fromCatalog !== undefined) {
-			return interpolateMessage(fromCatalog, params);
-		}
-		if (params && typeof params.default === 'string') {
-			return params.default;
-		}
-		return key;
+		if (fromCatalog !== undefined) return interpolateMessage(fromCatalog, params);
+		return params && typeof params.default === 'string' ? params.default : key;
 	}
 
 	get state(): ChronosEngineState {
@@ -312,84 +260,44 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 		}
 	}
 
-	now(): Date {
-		return this.timeKeeper.now();
-	}
+	now = (): Date => this.timeKeeper.now();
+	setVirtualNow = (now: Date | null): void => this.timeKeeper.setVirtualNow(now);
+	refreshSystemTime = (): void => this.timeKeeper.refreshSystemTime();
+	updateTime = (now?: Date): void => this.timeKeeper.updateTime(now);
 
-	setVirtualNow(now: Date | null): void {
-		this.timeKeeper.setVirtualNow(now);
-	}
-
-	refreshSystemTime(): void {
-		this.timeKeeper.refreshSystemTime();
-	}
-
-	updateTime(now?: Date): void {
-		this.timeKeeper.updateTime(now);
-	}
-
-	async createTimetable(name: string, config?: Partial<AcademicConfig>): Promise<Timetable> {
-		return this.timetableActions.createTimetable(name, config);
-	}
-
-	async importTimetable(
+	createTimetable = (name: string, config?: Partial<AcademicConfig>): Promise<Timetable> =>
+		this.timetableActions.createTimetable(name, config);
+	importTimetable = (
 		timetable: Timetable,
-		options: { overwriteActive?: boolean } = {}
-	): Promise<Timetable> {
-		return this.timetableActions.importTimetable(timetable, options);
-	}
-
-	async switchTimetable(timetableId: string): Promise<void> {
-		return this.timetableActions.switchTimetable(timetableId);
-	}
-
-	async deleteTimetable(timetableId: string): Promise<DeleteTimetableResult> {
-		return this.timetableActions.deleteTimetable(timetableId);
-	}
-
-	async updateTimetableDetails(timetableId: string, patch: TimetableDetailsPatch): Promise<void> {
-		return this.timetableActions.updateTimetableDetails(timetableId, patch);
-	}
-
-	async saveCourse(course: Course, timetableId?: string): Promise<void> {
-		return this.courseActions.saveCourse(course, timetableId);
-	}
-
-	async updateCourse(
-		courseId: string,
-		patch: Partial<Course>,
-		timetableId?: string
-	): Promise<void> {
-		return this.courseActions.updateCourse(courseId, patch, timetableId);
-	}
-
-	async deleteCourse(courseId: string, timetableId?: string): Promise<void> {
-		return this.courseActions.deleteCourse(courseId, timetableId);
-	}
-
-	async deleteCourseForWeek(courseId: string, week: number, timetableId?: string): Promise<void> {
-		return this.courseActions.deleteCourseForWeek(courseId, week, timetableId);
-	}
-
-	async rearrangeCourse(
+		options?: { overwriteActive?: boolean }
+	): Promise<Timetable> => this.timetableActions.importTimetable(timetable, options);
+	switchTimetable = (timetableId: string): Promise<void> =>
+		this.timetableActions.switchTimetable(timetableId);
+	deleteTimetable = (timetableId: string): Promise<DeleteTimetableResult> =>
+		this.timetableActions.deleteTimetable(timetableId);
+	updateTimetableDetails = (timetableId: string, patch: TimetableDetailsPatch): Promise<void> =>
+		this.timetableActions.updateTimetableDetails(timetableId, patch);
+	saveCourse = (course: Course, timetableId?: string): Promise<void> =>
+		this.timetableActions.saveCourse(course, timetableId);
+	updateCourse = (courseId: string, patch: Partial<Course>, timetableId?: string): Promise<void> =>
+		this.timetableActions.updateCourse(courseId, patch, timetableId);
+	deleteCourse = (courseId: string, timetableId?: string): Promise<void> =>
+		this.timetableActions.deleteCourse(courseId, timetableId);
+	deleteCourseForWeek = (courseId: string, week: number, timetableId?: string): Promise<void> =>
+		this.timetableActions.deleteCourseForWeek(courseId, week, timetableId);
+	rearrangeCourse = (
 		courseId: string,
 		options: CourseRearrangement,
 		timetableId?: string
-	): Promise<Course | null> {
-		return this.courseActions.rearrangeCourse(courseId, options, timetableId);
-	}
-
-	get defaultThemeId(): string | null {
-		return this.defaultTheme?.themeId ?? null;
-	}
+	): Promise<Course | null> =>
+		this.timetableActions.rearrangeCourse(courseId, options, timetableId);
 
 	validateDefaultTheme(selection: { pluginId: string; themeId: string }): void {
 		if (
 			!this.themes.isSelectable(selection.themeId) ||
 			this.slots.resolveOwner('theme.definition', selection.themeId) !== selection.pluginId
-		) {
+		)
 			throw new Error(`Invalid default theme ${selection.themeId} from ${selection.pluginId}`);
-		}
 	}
 
 	configureDefaultTheme(selection: { pluginId: string; themeId: string }): void {
@@ -432,10 +340,9 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 
 	private resolveActiveIconThemeId(): string {
 		const recommended = this.themes.getTheme(this._activeThemeId)?.recommendedIconTheme;
-		if (recommended && this.iconThemes.getIconTheme(recommended)) {
-			return recommended;
-		}
-		return HOST_DEFAULT_ICON_THEME_ID;
+		return recommended && this.iconThemes.getIconTheme(recommended)
+			? recommended
+			: HOST_DEFAULT_ICON_THEME_ID;
 	}
 
 	private emitIconThemeChanged(): void {
@@ -443,18 +350,20 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 	}
 
 	async revertToDefaultThemes(): Promise<void> {
-		const plan = planRevertToDefaultThemes({
-			activeThemeId: this._activeThemeId,
-			preferences: this._userPreferences,
-			defaultThemeId: this.defaultThemeId,
-			themes: this.themes
-		});
-		if (!plan) return;
-
-		if (plan.nextThemeId) {
-			this.setTheme(plan.nextThemeId);
+		const defaultId = this.defaultThemeId;
+		if (!defaultId || !this.themes.isSelectable(defaultId)) return;
+		const preferred = this._userPreferences.visualThemeId;
+		if (
+			(this._activeThemeId && !this.themes.isSelectable(this._activeThemeId)) ||
+			(preferred && !this.themes.isSelectable(preferred))
+		) {
+			this.setTheme(defaultId);
+			await this.updatePreferences({
+				visualThemeId: defaultId,
+				wallpaperSource: 'none',
+				wallpaperColorEnabled: false
+			});
 		}
-		await this.updatePreferences(plan.preferencesPatch);
 	}
 
 	async updatePreferences(patch: Partial<UserPreferences>): Promise<void> {
@@ -462,18 +371,15 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 		if (
 			'classNotificationsEnabled' in ownedPatch &&
 			typeof ownedPatch.classNotificationsEnabled !== 'boolean'
-		) {
+		)
 			throw new TypeError('classNotificationsEnabled must be a boolean');
-		}
-		if ('analyticsEnabled' in ownedPatch && typeof ownedPatch.analyticsEnabled !== 'boolean') {
+		if ('analyticsEnabled' in ownedPatch && typeof ownedPatch.analyticsEnabled !== 'boolean')
 			throw new TypeError('analyticsEnabled must be a boolean');
-		}
 		if (
 			'prepareReminderMinutes' in ownedPatch &&
 			!isPrepareReminderMinutes(ownedPatch.prepareReminderMinutes)
-		) {
+		)
 			throw new RangeError('prepareReminderMinutes must be 5–60 in steps of 5');
-		}
 		await this.storage.savePreferences(ownedPatch);
 		this._userPreferences = immutableSnapshot({
 			...this._userPreferences,
@@ -488,20 +394,14 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 		this._onNotification?.(message, type);
 	}
 
-	getPluginContext(pluginId: string): ScopedContext<Record<string, unknown>> {
-		return this.pluginLifecycle.getPluginContext(pluginId);
-	}
-
-	getPluginContextForSlot<K extends keyof ChronosSlotMap>(
+	getPluginContext = (pluginId: string): ScopedContext<Record<string, unknown>> =>
+		this.pluginLifecycle.getPluginContext(pluginId);
+	getPluginContextForSlot = <K extends keyof ChronosSlotMap>(
 		slotName: K,
 		slotId: string
-	): ScopedContext<Record<string, unknown>> {
-		return this.pluginLifecycle.getPluginContextForSlot(slotName, slotId);
-	}
-
-	isPluginLoaded(pluginId: string): boolean {
-		return this.pluginLifecycle.isPluginLoaded(pluginId);
-	}
+	): ScopedContext<Record<string, unknown>> =>
+		this.pluginLifecycle.getPluginContextForSlot(slotName, slotId);
+	isPluginLoaded = (pluginId: string): boolean => this.pluginLifecycle.isPluginLoaded(pluginId);
 
 	async loadPlugin<Config extends object = Record<string, unknown>>(
 		plugin: ChronosPlugin<Config>,
@@ -523,12 +423,10 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 		return this.pluginLifecycle.unloadPlugin(pluginId);
 	}
 
-	on<E extends keyof ChronosEvents>(
+	on = <E extends keyof ChronosEvents>(
 		event: E,
 		handler: (payload: ChronosEvents[E]) => void | Promise<void>
-	): Disposable {
-		return this.events.on(event, handler);
-	}
+	): Disposable => this.events.on(event, handler);
 
 	dispose(): void {
 		this.pluginLifecycle.disposeAll();
