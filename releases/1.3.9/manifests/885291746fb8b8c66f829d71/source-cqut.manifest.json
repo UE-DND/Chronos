@@ -1,0 +1,31 @@
+{
+	"id": "source-cqut",
+	"name": {
+		"zh-CN": "重庆理工大学",
+		"en": "CQUT"
+	},
+	"version": "1.3.9",
+	"description": {
+		"zh-CN": "在线课表及正方教务导入支持",
+		"en": "Online timetable and ZF educational system import support"
+	},
+	"author": "Chronos",
+	"type": "source",
+	"bundleFormat": "esm",
+	"allowedDomains": [
+		"authserver.cqut.edu.cn",
+		"uis.cqut.edu.cn",
+		"timetable-cfc.cqut.edu.cn"
+	],
+	"optionalServerCapabilities": [
+		{
+			"pluginId": "source-cqut",
+			"action": "preview"
+		}
+	],
+	"downloadSizeBytes": 98133,
+	"bundleUrl": "../../bundles/source-cqut/885291746fb8b8c66f829d71/bundle.js",
+	"sha256": "1247142d5026c3a6d268c6b1e4ea814c225515541c1ee3d5b0fa3a5faa189317",
+	"cssUrl": "../../bundles/source-cqut/885291746fb8b8c66f829d71/bundle.css",
+	"cssSha256": "81a6ed49145c5c27a80212802348bbc68c93f415b8fe0ca7fa33acf784453d19"
+}
