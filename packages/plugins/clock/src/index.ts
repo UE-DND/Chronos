@@ -1,4 +1,4 @@
-import { defineChronosPlugin } from '@chronos/core';
+import { defineChronosPlugin, registerPluginScreen } from '@chronos/core';
 import type { ChronosMountable } from '@chronos/core';
 import { parseStoredFrozenEpoch } from './clock';
 import { CLOCK_PLUGIN_ID, CLOCK_STORAGE_KEY } from './constants';
@@ -9,8 +9,6 @@ export interface CreateClockPluginOptions {
 }
 
 export function createClockPlugin(options: CreateClockPluginOptions = {}) {
-	const { screenComponent } = options;
-
 	return defineChronosPlugin({
 		id: CLOCK_PLUGIN_ID,
 		messages: CLOCK_MESSAGES,
@@ -24,24 +22,21 @@ export function createClockPlugin(options: CreateClockPluginOptions = {}) {
 		async apply(ctx, t) {
 			if (!ctx.clock) throw new Error('Clock capability is required');
 			const stored = parseStoredFrozenEpoch(await ctx.storage.get(CLOCK_STORAGE_KEY));
-			if (stored != null) {
-				ctx.clock.set(new Date(stored));
-			}
+			if (stored != null) ctx.clock.set(new Date(stored));
 
-			ctx.registerSlot('mine.item', {
-				id: 'clock',
-				sectionId: CLOCK_PLUGIN_ID,
-				title: () => t('mine.title'),
-				href: `/plugins/${CLOCK_PLUGIN_ID}`,
-				icon: 'schedule',
-				iconTone: 'secondary',
-				order: 40
-			});
-
-			ctx.registerSlot('shell.route.screen', {
+			registerPluginScreen(ctx, t, {
 				id: CLOCK_PLUGIN_ID,
-				title: () => t('screen.title'),
-				...(screenComponent ? { component: screenComponent } : {})
+				titleKey: 'screen.title',
+				component: options.screenComponent,
+				mineItem: {
+					id: 'clock',
+					sectionId: CLOCK_PLUGIN_ID,
+					titleKey: 'mine.title',
+					href: `/plugins/${CLOCK_PLUGIN_ID}`,
+					icon: 'schedule',
+					iconTone: 'secondary',
+					order: 40
+				}
 			});
 		}
 	});

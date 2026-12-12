@@ -6,9 +6,11 @@ import {
 	type PeriodTime,
 	type ReadonlyTimetable,
 	type DeepReadonly,
+	type ParsedPeriodRange,
 	findCurrentPeriodIndex,
 	parsePeriodRanges,
-	queryTimetableCoursesForDate
+	queryTimetableCoursesForDate,
+	sortCourseHits
 } from '@chronos/core';
 import type { TodayScope } from './constants';
 
@@ -34,29 +36,17 @@ export function resolvePeriodTimeRange(
 ): { startTime: string; endTime: string } | null {
 	const start = periodTimes.find((period) => period.index === startPeriod);
 	const end = periodTimes.find((period) => period.index === endPeriod);
-	if (!start || !end) return null;
-	return { startTime: start.startTime, endTime: end.endTime };
-}
-
-export function sortCourseHits<T extends CourseQueryHit>(hits: T[], locale: string): T[] {
-	return [...hits].sort((left, right) => {
-		const startDiff = left.course.startPeriod - right.course.startPeriod;
-		if (startDiff !== 0) return startDiff;
-		const endDiff = left.course.endPeriod - right.course.endPeriod;
-		if (endDiff !== 0) return endDiff;
-		return left.course.name.localeCompare(right.course.name, locale);
-	});
+	return start && end ? { startTime: start.startTime, endTime: end.endTime } : null;
 }
 
 export function resolveMinutesUntilCourseStart(
 	course: DeepReadonly<Course>,
 	periodTimes: readonly PeriodTime[],
-	nowMinutes: number
+	nowMinutes: number,
+	ranges: readonly ParsedPeriodRange[] = parsePeriodRanges(periodTimes)
 ): number | null {
-	const ranges = parsePeriodRanges(periodTimes);
 	const start = ranges.find((period) => period.index === course.startPeriod);
-	if (!start || nowMinutes >= start.startMinutes) return null;
-	return start.startMinutes - nowMinutes;
+	return start && nowMinutes < start.startMinutes ? start.startMinutes - nowMinutes : null;
 }
 
 export function resolveCourseTimeStatus(
@@ -64,30 +54,23 @@ export function resolveCourseTimeStatus(
 	periodTimes: readonly PeriodTime[],
 	nowMinutes: number,
 	currentPeriodIndex: number | null,
-	prepareReminderMinutes = 0
+	prepareReminderMinutes = 0,
+	ranges: readonly ParsedPeriodRange[] = parsePeriodRanges(periodTimes)
 ): CourseTimeStatus {
-	const ranges = parsePeriodRanges(periodTimes);
 	const start = ranges.find((period) => period.index === course.startPeriod);
 	const end = ranges.find((period) => period.index === course.endPeriod);
-
 	if (start && end) {
 		if (nowMinutes > end.endMinutes) return 'past';
-		if (nowMinutes >= start.startMinutes && nowMinutes <= end.endMinutes) return 'current';
-		if (nowMinutes < start.startMinutes) {
-			const minutesUntilStart = start.startMinutes - nowMinutes;
-			if (prepareReminderMinutes > 0 && minutesUntilStart <= prepareReminderMinutes) {
-				return 'preparing';
-			}
-			return 'upcoming';
-		}
+		if (nowMinutes >= start.startMinutes) return 'current';
+		return prepareReminderMinutes > 0 && start.startMinutes - nowMinutes <= prepareReminderMinutes
+			? 'preparing'
+			: 'upcoming';
 	}
-
 	if (currentPeriodIndex == null) return 'upcoming';
 	if (course.endPeriod < currentPeriodIndex) return 'past';
-	if (course.startPeriod <= currentPeriodIndex && course.endPeriod >= currentPeriodIndex) {
-		return 'current';
-	}
-	return 'upcoming';
+	return course.startPeriod <= currentPeriodIndex && course.endPeriod >= currentPeriodIndex
+		? 'current'
+		: 'upcoming';
 }
 
 export function attachCourseStatuses(
@@ -96,22 +79,31 @@ export function attachCourseStatuses(
 	prepareReminderMinutes: number,
 	locale: string
 ): TodayCourseEntry[] {
-	return sortCourseHits(hits, locale).map((hit) => ({
-		hit,
-		timeRange: resolvePeriodTimeRange(
-			hit.periodTimes,
-			hit.course.startPeriod,
-			hit.course.endPeriod
-		),
-		status: resolveCourseTimeStatus(
-			hit.course,
-			hit.periodTimes,
-			nowMinutes,
-			findCurrentPeriodIndex(parsePeriodRanges(hit.periodTimes), nowMinutes),
-			prepareReminderMinutes
-		),
-		minutesUntilStart: resolveMinutesUntilCourseStart(hit.course, hit.periodTimes, nowMinutes)
-	}));
+	return sortCourseHits(hits, locale).map((hit) => {
+		const ranges = parsePeriodRanges(hit.periodTimes);
+		return {
+			hit,
+			timeRange: resolvePeriodTimeRange(
+				hit.periodTimes,
+				hit.course.startPeriod,
+				hit.course.endPeriod
+			),
+			status: resolveCourseTimeStatus(
+				hit.course,
+				hit.periodTimes,
+				nowMinutes,
+				findCurrentPeriodIndex(ranges, nowMinutes),
+				prepareReminderMinutes,
+				ranges
+			),
+			minutesUntilStart: resolveMinutesUntilCourseStart(
+				hit.course,
+				hit.periodTimes,
+				nowMinutes,
+				ranges
+			)
+		};
+	});
 }
 
 export async function queryTodayCourses(

@@ -1,4 +1,4 @@
-import { defineChronosPlugin } from '@chronos/core';
+import { defineChronosPlugin, registerPluginScreen } from '@chronos/core';
 import type { ChronosMountable } from '@chronos/core';
 import { HOLIDAY_MESSAGES } from './messages';
 import { HOLIDAY_PLUGIN_ID } from './constants';
@@ -9,8 +9,6 @@ export interface CreateHolidayPluginOptions {
 }
 
 export function createHolidayPlugin(options: CreateHolidayPluginOptions = {}) {
-	const { screenComponent } = options;
-
 	return defineChronosPlugin({
 		id: HOLIDAY_PLUGIN_ID,
 		messages: HOLIDAY_MESSAGES,
@@ -24,20 +22,19 @@ export function createHolidayPlugin(options: CreateHolidayPluginOptions = {}) {
 		allowedDomains: ['fastly.jsdelivr.net', 'raw.githubusercontent.com'],
 		async apply(ctx, t) {
 			await activateHolidayCalendar(ctx);
-			ctx.registerSlot('mine.item', {
-				id: 'holiday-calendar',
-				sectionId: 'data-sync',
-				title: () => t('mine.title'),
-				href: `/plugins/${HOLIDAY_PLUGIN_ID}`,
-				icon: 'event',
-				iconTone: 'secondary',
-				order: 25
-			});
-
-			ctx.registerSlot('shell.route.screen', {
+			registerPluginScreen(ctx, t, {
 				id: HOLIDAY_PLUGIN_ID,
-				title: () => t('screen.title'),
-				...(screenComponent ? { component: screenComponent } : {})
+				titleKey: 'screen.title',
+				component: options.screenComponent,
+				mineItem: {
+					id: 'holiday-calendar',
+					sectionId: 'data-sync',
+					titleKey: 'mine.title',
+					href: `/plugins/${HOLIDAY_PLUGIN_ID}`,
+					icon: 'event',
+					iconTone: 'secondary',
+					order: 25
+				}
 			});
 		}
 	});

@@ -2,8 +2,8 @@
 	import { formatCompactDate, trackPluginAnalytics } from '@chronos/core';
 	import {
 		appLocaleToBcp47,
-		appShellScroll,
 		DateField,
+		PluginScreenShell,
 		pluginText,
 		TimePicker,
 		type EdgeBarAction,
@@ -15,7 +15,6 @@
 	} from '@chronos/ui-kit';
 	import { fromStore } from 'svelte/store';
 	import { onMount } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { CLOCK_ANALYTICS } from './analytics';
 	import { combineLocalDateTime, partsFromDate } from './clock';
 	import { CLOCK_PLUGIN_ID, CLOCK_STORAGE_KEY } from './constants';
@@ -24,15 +23,12 @@
 	interface Props {
 		controller: ChronosUiView;
 		context: import('@chronos/core').ChronosContext;
-		pluginId: string;
 		edgeActions?: PluginEdgeActions;
 	}
 
-	let { controller, context, pluginId, edgeActions }: Props = $props();
-	const compactLandscape = new MediaQuery('(orientation: landscape) and (max-height: 500px)');
+	let { controller, context, edgeActions }: Props = $props();
 
 	const ui = $derived(fromStore(controller.snapshot));
-	const pluginContext = $derived(context);
 	const locale = $derived(appLocaleToBcp47(ui.current.locale));
 
 	function pt(key: keyof (typeof CLOCK_MESSAGES)['zh-cn'], params?: Record<string, unknown>) {
@@ -74,10 +70,7 @@
 	const effectiveNow = $derived(ui.current.now);
 	const headerDate = $derived(formatCompactDate(partsFromDate(effectiveNow).isoDate));
 	const headerTime = $derived(
-		effectiveNow.toLocaleTimeString(locale, {
-			hour: '2-digit',
-			minute: '2-digit'
-		})
+		effectiveNow.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 	);
 	const statusSubtitle = $derived(
 		frozen ? pt('screen.status.subtitle.frozen') : pt('screen.status.subtitle.system')
@@ -104,105 +97,61 @@
 			onClick: onApply
 		}
 	]);
-	$effect(() => edgeActions?.register(actions));
 
 	async function onApply() {
 		const next = combineLocalDateTime(draftIso, draftTime);
 		if (!next) {
-			pluginContext.actions.notify(pt('screen.notify.invalid'), 'warn');
+			context.actions.notify(pt('screen.notify.invalid'), 'warn');
 			return;
 		}
-		await pluginContext.storage.set(CLOCK_STORAGE_KEY, next.getTime());
-		pluginContext.clock?.set(next);
-		trackPluginAnalytics(pluginContext, CLOCK_ANALYTICS.apply);
-		pluginContext.actions.notify(pt('screen.notify.applied'), 'info');
+		await context.storage.set(CLOCK_STORAGE_KEY, next.getTime());
+		context.clock?.set(next);
+		trackPluginAnalytics(context, CLOCK_ANALYTICS.apply);
+		context.actions.notify(pt('screen.notify.applied'), 'info');
 	}
 
 	async function onReset() {
-		await pluginContext.storage.delete(CLOCK_STORAGE_KEY);
-		pluginContext.clock?.set(null);
-		const parts = partsFromDate(pluginContext.state.now);
+		await context.storage.delete(CLOCK_STORAGE_KEY);
+		context.clock?.set(null);
+		const parts = partsFromDate(context.state.now);
 		draftIso = parts.isoDate;
 		draftTime = parts.time;
-		trackPluginAnalytics(pluginContext, CLOCK_ANALYTICS.reset);
-		pluginContext.actions.notify(pt('screen.notify.reset'), 'info');
+		trackPluginAnalytics(context, CLOCK_ANALYTICS.reset);
+		context.actions.notify(pt('screen.notify.reset'), 'info');
 	}
 </script>
 
-{#snippet statusContent()}
-	<p class="text-headline-small text-on-surface tabular-nums">
-		{headerDate}
-		<span class="text-on-surface-variant">·</span>
-		{headerTime}
-	</p>
-	<p class="text-body-medium mt-1 text-on-surface-variant">{statusSubtitle}</p>
-{/snippet}
+<PluginScreenShell {edgeActions} {actions}>
+	{#snippet header()}
+		<p class="text-headline-small text-on-surface tabular-nums">
+			{headerDate}
+			<span class="text-on-surface-variant">·</span>
+			{headerTime}
+		</p>
+		<p class="text-body-medium mt-1 text-on-surface-variant">{statusSubtitle}</p>
+	{/snippet}
 
-<div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-	{#if !compactLandscape.current}
-		<header
-			class="relative z-10 shrink-0 border-b border-outline/10 bg-surface/90 px-4 pt-6 pb-4 backdrop-blur-sm"
-		>
-			{@render statusContent()}
-		</header>
-	{/if}
+	<section class="ui-section-surface ui-section-surface--comfortable">
+		<div class="ui-section-stack">
+			<DateField
+				historyPort={controller.overlayHistoryPort}
+				label={pt('screen.field.date')}
+				bind:value={draftIso}
+				required
+				variant="section"
+				labels={dateFieldLabels}
+				{locale}
+			/>
 
-	<div
-		use:appShellScroll
-		class="ui-page-surface secondary-scroll relative z-0 min-h-0 flex-1 overflow-y-auto"
-	>
-		<div
-			class="mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-[max(1rem,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]"
-		>
-			{#if compactLandscape.current}
-				<section class="ui-section-surface ui-section-surface--comfortable">
-					{@render statusContent()}
-				</section>
-			{/if}
-			<section class="ui-section-surface ui-section-surface--comfortable">
-				<div class="ui-section-stack">
-					<DateField
-						historyPort={controller.overlayHistoryPort}
-						label={pt('screen.field.date')}
-						bind:value={draftIso}
-						required
-						variant="section"
-						labels={dateFieldLabels}
-						{locale}
-					/>
-
-					<TimePicker
-						label={pt('screen.field.time')}
-						bind:value={draftTime}
-						variant="section"
-						labels={timePickerLabels}
-						sheetDragDismissAria={pt('screen.field.time.sheetDragDismiss')}
-						idPrefix="clock-time"
-						historyPort={controller.overlayHistoryPort}
-					/>
-				</div>
-			</section>
+			<TimePicker
+				label={pt('screen.field.time')}
+				bind:value={draftTime}
+				variant="section"
+				labels={timePickerLabels}
+				sheetDragDismissAria={pt('screen.field.time.sheetDragDismiss')}
+				idPrefix="clock-time"
+				historyPort={controller.overlayHistoryPort}
+			/>
 		</div>
-	</div>
-
-	<div class="bottom-bar plugin-bottom-actions">
-		<div class="mx-auto flex h-full w-full max-w-lg items-center gap-3">
-			<button
-				type="button"
-				class="ui-btn ui-btn-outlined flex-1"
-				disabled={!frozen}
-				onclick={() => void onReset()}
-			>
-				{pt('screen.action.reset')}
-			</button>
-			<button
-				type="button"
-				class="ui-btn ui-btn-filled flex-1"
-				disabled={!canApply}
-				onclick={() => void onApply()}
-			>
-				{pt('screen.action.apply')}
-			</button>
-		</div>
-	</div>
-</div>
+	</section>
+</PluginScreenShell>

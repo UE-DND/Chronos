@@ -55,7 +55,7 @@ function periodTime(periods: readonly PeriodTime[], index: number): PeriodTime |
 	return periods.find((period) => period.index === index);
 }
 
-export function sortCourseHits(hits: CourseQueryHit[], locale: string): CourseQueryHit[] {
+export function sortCourseHits<T extends CourseQueryHit>(hits: T[], locale: string): T[] {
 	return hits.sort(
 		(left, right) =>
 			left.course.startPeriod - right.course.startPeriod ||

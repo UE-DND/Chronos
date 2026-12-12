@@ -1,4 +1,5 @@
 import {
+	immutableSnapshot,
 	inferYearsFromAcademicConfig,
 	parseIsoDate,
 	type CalendarHoliday,
@@ -25,18 +26,6 @@ export const HOLIDAY_CALENDARS_KEY = 'calendars';
 const runtimes = new WeakMap<ChronosContext, HolidayRuntime>();
 const AUTO_RETRY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-function freezeCache(value: HolidayCalendars): HolidayCalendars {
-	for (const entry of Object.values(value)) {
-		for (const year of Object.values(entry.years)) {
-			for (const holiday of year.holidays) Object.freeze(holiday);
-			Object.freeze(year.holidays);
-			Object.freeze(year);
-		}
-		Object.freeze(entry.years);
-		Object.freeze(entry);
-	}
-	return Object.freeze(value);
-}
 export function validateHolidayCalendars(value: unknown): HolidayCalendars {
 	if (value === null) return {};
 	if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid holiday cache');
@@ -101,7 +90,7 @@ export function isHolidaySyncCancelled(error: unknown): boolean {
 	return error instanceof Error && error.name === 'AbortError';
 }
 class HolidayRuntime {
-	snapshot: HolidayCalendars = freezeCache({});
+	snapshot: HolidayCalendars = immutableSnapshot({}) as HolidayCalendars;
 	private readGeneration = 0;
 	private reading: Promise<void> | undefined;
 	private contribution?: Disposable;
@@ -126,7 +115,7 @@ class HolidayRuntime {
 	}
 	private publish(value: HolidayCalendars): void {
 		if (this.ctx.signal.aborted) return;
-		this.snapshot = freezeCache(value);
+		this.snapshot = immutableSnapshot(value) as HolidayCalendars;
 		const snapshot = this.snapshot;
 		const previous = this.contribution;
 		this.contribution = this.ctx.registerSlot('calendar.holidays', {

@@ -20,6 +20,7 @@ import {
 export function coursePaintKey(timetableId: string, courseName: string): string {
 	return `${timetableId}\0${normalizedCourseName(courseName)}`;
 }
+
 export interface TodayScreenController {
 	readonly state: {
 		readonly phase: 'loading' | 'ready' | 'failed';
@@ -38,240 +39,229 @@ export interface TodayScreenController {
 	persistScope(nextScope: TodayScope): Promise<void>;
 	retry(): Promise<void>;
 }
-export function createTodayScreenController(): TodayScreenController {
-	let controller: ChronosUiView | undefined;
-	let context: ChronosContext | undefined;
-	let snapshot = $state.raw<ChronosUiSnapshot | null>(null);
-	let scope = $state<TodayScope>('active');
-	let courseEntries = $state.raw<TodayCourseEntry[]>([]);
-	let paintByCourseKey = $state.raw<Map<string, CoursePaletteEntry>>(new Map());
-	let state = $state.raw<TodayScreenController['state']>({
-		phase: 'loading',
-		error: null,
-		hasResult: false,
-		saveError: null
-	});
-	let hits: TodayCourseHit[] = [];
-	let disposed = false;
-	let unsubscribeSnapshot: (() => void) | undefined;
-	let unsubscribeConfig: (() => void) | undefined;
-	let courseRequest = 0;
-	let paintRequest = 0;
-	let saveRequest = 0;
-	let queryKey = '';
-	let paletteRevision: number | undefined;
-	let queryDirty = false;
-	let paintsDirty = false;
-	let queued: Promise<void> | undefined;
-	function now() {
-		return snapshot?.now ?? new Date();
+
+const INITIAL_STATE: TodayScreenController['state'] = {
+	phase: 'loading',
+	error: null,
+	hasResult: false,
+	saveError: null
+};
+
+class TodayScreenControllerImpl implements TodayScreenController {
+	private controller?: ChronosUiView;
+	private context?: ChronosContext;
+	private snapshot = $state.raw<ChronosUiSnapshot | null>(null);
+	scope = $state<TodayScope>('active');
+	courseEntries = $state.raw<TodayCourseEntry[]>([]);
+	paintByCourseKey = $state.raw<Map<string, CoursePaletteEntry>>(new Map());
+	state = $state.raw<TodayScreenController['state']>(INITIAL_STATE);
+
+	private hits: TodayCourseHit[] = [];
+	private disposed = false;
+	private unsubscribeSnapshot?: () => void;
+	private unsubscribeConfig?: () => void;
+	private courseRequest = 0;
+	private paintRequest = 0;
+	private saveRequest = 0;
+	private queryKey = '';
+	private paletteRevision?: number;
+	private queryDirty = false;
+	private paintsDirty = false;
+	private queued?: Promise<void>;
+
+	get now() {
+		return this.snapshot?.now ?? new Date();
 	}
-	function today() {
-		return snapshot?.todayIso || todayIsoDate();
+	get today() {
+		return this.snapshot?.todayIso || todayIsoDate();
 	}
-	function prepareReminderMinutes() {
+	get prepareReminderMinutes() {
 		return (
-			snapshot?.userPreferences.prepareReminderMinutes ??
+			this.snapshot?.userPreferences.prepareReminderMinutes ??
 			DEFAULT_USER_PREFERENCES.prepareReminderMinutes
 		);
 	}
-	function updateStatuses() {
-		courseEntries = attachCourseStatuses(
-			hits,
-			currentTimeMinutes(now()),
-			prepareReminderMinutes(),
-			appLocaleToBcp47(snapshot?.locale)
+
+	private updateStatuses() {
+		this.courseEntries = attachCourseStatuses(
+			this.hits,
+			currentTimeMinutes(this.now),
+			this.prepareReminderMinutes,
+			appLocaleToBcp47(this.snapshot?.locale)
 		);
 	}
-	async function refreshPaints() {
-		const request = ++paintRequest;
-		const entries = courseEntries;
+
+	private async refreshPaints() {
+		const request = ++this.paintRequest;
+		const entries = this.courseEntries;
 		try {
-			const presentation = context?.tryService(ICoursePresentationService);
+			const presentation = this.context?.tryService(ICoursePresentationService);
 			const paints = new Map<string, CoursePaletteEntry>();
-			if (presentation)
+			if (presentation) {
 				await Promise.all(
 					[...new Set(entries.map((entry) => entry.hit.timetableId))].map(async (id) => {
 						const lookup = await presentation.resolveCoursePaintsForTimetable(id);
 						for (const [name, paint] of lookup) paints.set(coursePaintKey(id, name), paint);
 					})
 				);
-			if (!disposed && request === paintRequest) paintByCourseKey = paints;
+			}
+			if (!this.disposed && request === this.paintRequest) this.paintByCourseKey = paints;
 		} catch (error) {
-			if (disposed || request !== paintRequest) return;
+			if (this.disposed || request !== this.paintRequest) return;
 			console.error('[today] course colors failed', error);
-			paintByCourseKey = new Map();
+			this.paintByCourseKey = new Map();
 		}
 	}
-	function failQuery(error: unknown) {
+
+	private failQuery(error: unknown) {
 		console.error('[today] course query failed', error);
-		state = { ...state, phase: 'failed', error };
+		this.state = { ...this.state, phase: 'failed', error };
 	}
-	async function queryCourses() {
-		const request = ++courseRequest;
-		const timetable = snapshot?.currentTimetable;
-		state = { ...state, phase: 'loading', error: null };
-		if (!controller || !timetable) {
-			hits = [];
-			courseEntries = [];
-			paintByCourseKey = new Map();
-			state = { ...state, phase: 'ready', hasResult: true };
+
+	private async queryCourses() {
+		const request = ++this.courseRequest;
+		const timetable = this.snapshot?.currentTimetable;
+		this.state = { ...this.state, phase: 'loading', error: null };
+		if (!this.controller || !timetable) {
+			this.hits = [];
+			this.courseEntries = [];
+			this.paintByCourseKey = new Map();
+			this.state = { ...this.state, phase: 'ready', hasResult: true };
 			return;
 		}
 		try {
-			const result = await queryTodayCourses(context!.query, {
-				todayIso: today(),
-				scope,
+			const result = await queryTodayCourses(this.context!.query, {
+				todayIso: this.today,
+				scope: this.scope,
 				timetable,
-				getHolidays: (entry) => context!.calendar.getHolidays(entry)
+				getHolidays: (entry) => this.context!.calendar.getHolidays(entry)
 			});
-			if (disposed || request !== courseRequest) return;
-			const entries = attachCourseStatuses(
-				result,
-				currentTimeMinutes(now()),
-				prepareReminderMinutes(),
-				appLocaleToBcp47(snapshot?.locale)
-			);
-			hits = result;
-			courseEntries = entries;
-			state = { ...state, phase: 'ready', error: null, hasResult: true };
-			await refreshPaints();
+			if (this.disposed || request !== this.courseRequest) return;
+			this.hits = result;
+			this.updateStatuses();
+			this.state = { ...this.state, phase: 'ready', error: null, hasResult: true };
+			await this.refreshPaints();
 		} catch (error) {
-			if (disposed || request !== courseRequest) return;
-			failQuery(error);
-			++paintRequest;
+			if (this.disposed || request !== this.courseRequest) return;
+			this.failQuery(error);
+			++this.paintRequest;
 		}
 	}
-	function schedule(): Promise<void> {
-		if (disposed || !snapshot) return Promise.resolve();
-		const timetable = snapshot.currentTimetable;
+
+	private schedule(): Promise<void> {
+		if (this.disposed || !this.snapshot) return Promise.resolve();
+		const timetable = this.snapshot.currentTimetable;
 		// Value comparison ignores unrelated snapshot notifications and tolerates mutable host entities.
 		const key = JSON.stringify([
-			today(),
-			scope,
-			snapshot.calendarRevision,
+			this.today,
+			this.scope,
+			this.snapshot.calendarRevision,
 			timetable?.id,
 			timetable?.academicConfig,
 			timetable?.courses,
-			scope === 'all' ? snapshot.timetables.map((t) => [t.id, t.updatedAt]) : null
+			this.scope === 'all' ? this.snapshot.timetables.map((t) => [t.id, t.updatedAt]) : null
 		]);
-		if (key !== queryKey) {
-			queryKey = key;
-			queryDirty = true;
-			++courseRequest;
-			++paintRequest;
+		if (key !== this.queryKey) {
+			this.queryKey = key;
+			this.queryDirty = true;
+			++this.courseRequest;
+			++this.paintRequest;
 		}
-		if (paletteRevision !== snapshot.coursePaletteRevision) {
-			paletteRevision = snapshot.coursePaletteRevision;
-			paintsDirty = true;
-			++paintRequest;
+		if (this.paletteRevision !== this.snapshot.coursePaletteRevision) {
+			this.paletteRevision = this.snapshot.coursePaletteRevision;
+			this.paintsDirty = true;
+			++this.paintRequest;
 		}
-		queued ??= Promise.resolve().then(async () => {
-			queued = undefined;
-			if (disposed) return;
-			const query = queryDirty;
-			const paint = paintsDirty;
-			queryDirty = false;
-			paintsDirty = false;
-			if (query) await queryCourses();
-			else if (state.phase === 'ready') {
+		this.queued ??= Promise.resolve().then(async () => {
+			this.queued = undefined;
+			if (this.disposed) return;
+			const query = this.queryDirty;
+			const paint = this.paintsDirty;
+			this.queryDirty = false;
+			this.paintsDirty = false;
+			if (query) await this.queryCourses();
+			else if (this.state.phase === 'ready') {
 				try {
-					updateStatuses();
-					if (paint) await refreshPaints();
+					this.updateStatuses();
+					if (paint) await this.refreshPaints();
 				} catch (error) {
-					if (!disposed) failQuery(error);
+					if (!this.disposed) this.failQuery(error);
 				}
 			}
 		});
-		return queued;
+		return this.queued;
 	}
-	function readConfig(config: Record<string, unknown>) {
-		scope = config.scope === 'all' ? 'all' : 'active';
+
+	private readConfig(config: Record<string, unknown>) {
+		this.scope = config.scope === 'all' ? 'all' : 'active';
 	}
-	async function init(next: ChronosUiView, ctx: ChronosContext) {
-		if (disposed || controller) return;
-		controller = next;
-		context = ctx;
-		readConfig(ctx.config);
+
+	async init(next: ChronosUiView, ctx: ChronosContext) {
+		if (this.disposed || this.controller) return;
+		this.controller = next;
+		this.context = ctx;
+		this.readConfig(ctx.config);
 		// Let immediate teardown win before creating subscriptions.
 		await Promise.resolve();
-		if (disposed) return;
+		if (this.disposed) return;
 		const subscription = ctx.on('config:changed', (event) => {
-			if (disposed || event.pluginId !== context?.pluginId) return;
-			readConfig(event.config);
-			void schedule();
+			if (this.disposed || event.pluginId !== this.context?.pluginId) return;
+			this.readConfig(event.config);
+			void this.schedule();
 		});
-		unsubscribeConfig = () => subscription.dispose();
-		unsubscribeSnapshot = next.snapshot.subscribe((value) => {
-			snapshot = value;
-			void schedule();
+		this.unsubscribeConfig = () => subscription.dispose();
+		this.unsubscribeSnapshot = next.snapshot.subscribe((value) => {
+			this.snapshot = value;
+			void this.schedule();
 		});
-		await queued;
+		await this.queued;
 	}
-	async function persistScope(next: TodayScope) {
-		if (disposed || !controller) return;
-		const request = ++saveRequest;
-		if (scope !== next) haptic.medium();
-		scope = next;
-		state = { ...state, saveError: null };
-		const refresh = schedule();
+
+	async persistScope(next: TodayScope) {
+		if (this.disposed || !this.controller) return;
+		const request = ++this.saveRequest;
+		if (this.scope !== next) haptic.medium();
+		this.scope = next;
+		this.state = { ...this.state, saveError: null };
+		const refresh = this.schedule();
 		try {
-			await context!.updateConfig({ scope: next });
+			await this.context!.updateConfig({ scope: next });
 		} catch (error) {
-			if (!disposed && request === saveRequest) {
+			if (!this.disposed && request === this.saveRequest) {
 				console.error('[today] scope save failed', error);
-				state = { ...state, saveError: error };
+				this.state = { ...this.state, saveError: error };
 			}
 		}
 		await refresh;
 	}
-	function retry() {
-		if (disposed || !controller || state.phase === 'loading') return Promise.resolve();
-		queryDirty = true;
-		++courseRequest;
-		++paintRequest;
-		return schedule();
+
+	retry() {
+		if (this.disposed || !this.controller || this.state.phase === 'loading') {
+			return Promise.resolve();
+		}
+		this.queryDirty = true;
+		++this.courseRequest;
+		++this.paintRequest;
+		return this.schedule();
 	}
-	function dispose() {
-		if (disposed) return;
-		disposed = true;
-		++courseRequest;
-		++paintRequest;
-		++saveRequest;
-		unsubscribeSnapshot?.();
-		unsubscribeConfig?.();
-		controller = undefined;
-		snapshot = null;
-		hits = [];
-		courseEntries = [];
-		paintByCourseKey = new Map();
-		state = { phase: 'loading', error: null, hasResult: false, saveError: null };
+
+	dispose() {
+		if (this.disposed) return;
+		this.disposed = true;
+		++this.courseRequest;
+		++this.paintRequest;
+		++this.saveRequest;
+		this.unsubscribeSnapshot?.();
+		this.unsubscribeConfig?.();
+		this.controller = undefined;
+		this.snapshot = null;
+		this.hits = [];
+		this.courseEntries = [];
+		this.paintByCourseKey = new Map();
+		this.state = INITIAL_STATE;
 	}
-	return {
-		get state() {
-			return state;
-		},
-		get today() {
-			return today();
-		},
-		get now() {
-			return now();
-		},
-		get scope() {
-			return scope;
-		},
-		get prepareReminderMinutes() {
-			return prepareReminderMinutes();
-		},
-		get courseEntries() {
-			return courseEntries;
-		},
-		get paintByCourseKey() {
-			return paintByCourseKey;
-		},
-		init,
-		dispose,
-		persistScope,
-		retry
-	};
+}
+
+export function createTodayScreenController(): TodayScreenController {
+	return new TodayScreenControllerImpl();
 }

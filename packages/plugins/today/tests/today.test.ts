@@ -7,7 +7,8 @@ import {
 	type ChronosContext,
 	type CalendarHoliday,
 	assignCourseDisplayColors,
-	COURSE_PALETTE_ENTRIES
+	COURSE_PALETTE_ENTRIES,
+	sortCourseHits
 } from '@chronos/core';
 import { createMockEnv } from '@chronos/core/test-utils';
 import { createTodayPlugin } from '../src/index';
@@ -17,8 +18,7 @@ import {
 	queryTodayCourses,
 	resolveCourseTimeStatus,
 	resolveMinutesUntilCourseStart,
-	resolvePeriodTimeRange,
-	sortCourseHits
+	resolvePeriodTimeRange
 } from '../src/today-courses';
 import type { ReactiveChronosController } from '@chronos/ui-kit';
 

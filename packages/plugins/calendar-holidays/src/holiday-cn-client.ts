@@ -63,16 +63,11 @@ export async function fetchHolidayCnYears(
 	years: readonly number[],
 	signal: AbortSignal
 ): Promise<HolidayCnFetchResult> {
-	const results = await Promise.all(years.map((year) => fetchHolidayCnYear(http, year, signal)));
-	const byYear: Record<number, CalendarHoliday[]> = {};
-	const sourceByYear: HolidayCnFetchResult['sourceByYear'] = {};
-	years.forEach((year, index) => {
-		const result = results[index];
-		byYear[year] = result.holidays;
-		sourceByYear[year] = result.source;
-	});
+	const entries = await Promise.all(
+		years.map(async (year) => [year, await fetchHolidayCnYear(http, year, signal)] as const)
+	);
 	return {
-		byYear,
-		sourceByYear
+		byYear: Object.fromEntries(entries.map(([year, result]) => [year, result.holidays])),
+		sourceByYear: Object.fromEntries(entries.map(([year, result]) => [year, result.source]))
 	};
 }

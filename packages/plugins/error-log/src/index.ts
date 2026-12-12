@@ -1,4 +1,4 @@
-import { defineChronosPlugin, IErrorCaptureService } from '@chronos/core';
+import { defineChronosPlugin, IErrorCaptureService, registerPluginScreen } from '@chronos/core';
 import type { ChronosMountable } from '@chronos/core';
 import { ERROR_LOG_PLUGIN_ID } from './constants';
 import { ERROR_LOG_MESSAGES } from './messages';
@@ -9,8 +9,6 @@ export interface CreateErrorLogPluginOptions {
 }
 
 export function createErrorLogPlugin(options: CreateErrorLogPluginOptions = {}) {
-	const { screenComponent } = options;
-
 	return defineChronosPlugin({
 		id: ERROR_LOG_PLUGIN_ID,
 		messages: ERROR_LOG_MESSAGES,
@@ -37,20 +35,19 @@ export function createErrorLogPlugin(options: CreateErrorLogPluginOptions = {}) 
 				}
 			});
 
-			ctx.registerSlot('mine.item', {
-				id: 'error-log',
-				sectionId: ERROR_LOG_PLUGIN_ID,
-				title: () => t('mine.title'),
-				href: `/plugins/${ERROR_LOG_PLUGIN_ID}`,
-				icon: 'history',
-				iconTone: 'secondary',
-				order: 35
-			});
-
-			ctx.registerSlot('shell.route.screen', {
+			registerPluginScreen(ctx, t, {
 				id: ERROR_LOG_PLUGIN_ID,
-				title: () => t('screen.title'),
-				...(screenComponent ? { component: screenComponent } : {})
+				titleKey: 'screen.title',
+				component: options.screenComponent,
+				mineItem: {
+					id: 'error-log',
+					sectionId: ERROR_LOG_PLUGIN_ID,
+					titleKey: 'mine.title',
+					href: `/plugins/${ERROR_LOG_PLUGIN_ID}`,
+					icon: 'history',
+					iconTone: 'secondary',
+					order: 35
+				}
 			});
 		}
 	});
