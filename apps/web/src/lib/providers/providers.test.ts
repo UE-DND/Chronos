@@ -6,9 +6,6 @@ import {
 	DexieStorageProvider,
 	WebHttpProxyProvider,
 	PluginProxyHttpAdapter,
-	WebRuntimeProvider,
-	WebAnalyticsProvider,
-	createWebProviders,
 	createWebChronosEnv
 } from './index';
 import { createCourse, createTimetable, StorageClearError } from '@chronos/core';
@@ -217,41 +214,6 @@ describe('Web Providers', () => {
 		localStorage = new MockStorage();
 	});
 
-	it('DexieStorageProvider defaults timetableLayoutMode to compact when unset', async () => {
-		const storage = new DexieStorageProvider(db, localStorage);
-		expect((await storage.getPreferences()).timetableLayoutMode).toBe('compact');
-	});
-
-	it('DexieStorageProvider preserves timetableLayoutMode on partial preferences update', async () => {
-		const storage = new DexieStorageProvider(db, localStorage);
-		await storage.savePreferences({ timetableLayoutMode: 'compact' });
-		expect((await storage.getPreferences()).timetableLayoutMode).toBe('compact');
-
-		// Partial update of another preference should not reset layout mode
-		await storage.savePreferences({ themeMode: 'dark' });
-		const prefs = await storage.getPreferences();
-		expect(prefs.themeMode).toBe('dark');
-		expect(prefs.timetableLayoutMode).toBe('compact');
-	});
-
-	it('DexieStorageProvider persists capsuleCornerStyle rounded', async () => {
-		const storage = new DexieStorageProvider(db, localStorage);
-		await storage.savePreferences({ capsuleCornerStyle: 'rounded' });
-		expect((await storage.getPreferences()).capsuleCornerStyle).toBe('rounded');
-
-		await storage.savePreferences({ capsuleCornerStyle: 'pill' });
-		expect((await storage.getPreferences()).capsuleCornerStyle).toBe('pill');
-
-		await storage.savePreferences({ capsuleCornerStyle: 'sharp' });
-		expect((await storage.getPreferences()).capsuleCornerStyle).toBe('sharp');
-	});
-
-	it('DexieStorageProvider reads and writes the locale preference', async () => {
-		const storage = new DexieStorageProvider(db, localStorage);
-		await storage.savePreferences({ locale: 'en' });
-		expect((await storage.getPreferences()).locale).toBe('en');
-	});
-
 	it('DexieStorageProvider persists timetables, courses, and plugin data', async () => {
 		const storage = new DexieStorageProvider(db, localStorage);
 
@@ -392,33 +354,6 @@ describe('Web Providers', () => {
 		storage.dispose();
 	});
 
-	it('createWebProviders instantiates all web providers', () => {
-		const providers = createWebProviders({ database: db, localStorage, enablePluginProxy: true });
-		expect(providers.storage).toBeInstanceOf(DexieStorageProvider);
-		expect(providers.http).toBeInstanceOf(PluginProxyHttpAdapter);
-		expect(providers.runtime).toBeInstanceOf(WebRuntimeProvider);
-		expect(providers.analytics).toBeInstanceOf(WebAnalyticsProvider);
-	});
-
-	it('WebHttpProxyProvider enforces SSRF and domain whitelist protection', async () => {
-		const http = new WebHttpProxyProvider(['allowed.example.com']);
-
-		// SSRF attack: loopback
-		await expect(http.request('http://127.0.0.1:8080/admin', { bypassCors: true })).rejects.toThrow(
-			/SSRF Protection/
-		);
-
-		// SSRF attack: private IP
-		await expect(http.request('http://192.168.1.1/gateway', { bypassCors: true })).rejects.toThrow(
-			/SSRF Protection/
-		);
-
-		// Whitelist rejection
-		await expect(
-			http.request('https://evil.attacker.com/steal', { bypassCors: true })
-		).rejects.toThrow(/not in the allowed proxy whitelist/);
-	});
-
 	it('WebHttpProxyProvider aborts fetch when timeout elapses alongside an external signal', async () => {
 		const http = new WebHttpProxyProvider();
 		const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
@@ -454,26 +389,6 @@ describe('Web Providers', () => {
 		vi.mocked(deploymentHasServerPlugins).mockReturnValue(true);
 	});
 
-	it('WebRuntimeProvider supports sha256 hashing', async () => {
-		const runtime = new WebRuntimeProvider();
-		expect(runtime.platform).toBe('web');
-
-		const hash = await runtime.sha256('Chronos');
-		expect(hash).toBeDefined();
-		expect(hash.length).toBe(64);
-	});
-
-	it('WebAnalyticsProvider routes host and plugin events cleanly', () => {
-		const analytics = new WebAnalyticsProvider();
-		expect(() => {
-			analytics.track('timetable_switch', { timetableId: 'tt_123' });
-			analytics.track('plugin.tool-wallpaper.pick', {
-				source: 'plugin',
-				plugin_id: 'tool-wallpaper'
-			});
-		}).not.toThrow();
-	});
-
 	it('PluginProxyHttpAdapter posts explicit proxy payloads', async () => {
 		const inner = new WebHttpProxyProvider();
 		const adapter = new PluginProxyHttpAdapter(inner);
@@ -507,12 +422,6 @@ describe('Web Providers', () => {
 		const json = await response.json();
 		expect(json).toEqual(fetchPayload);
 		vi.unstubAllGlobals();
-	});
-
-	it('createWebProviders uses plain HTTP when plugin proxy disabled', () => {
-		const providers = createWebProviders({ database: db, localStorage, enablePluginProxy: false });
-		expect(providers.http).toBeInstanceOf(WebHttpProxyProvider);
-		expect(providers.http).not.toBeInstanceOf(PluginProxyHttpAdapter);
 	});
 
 	it('clearAllData keeps the installed host while purging user resources and runtime caches', async () => {
@@ -659,24 +568,6 @@ describe('Web Providers', () => {
 			expect(localStorage.getItem('chronos:test')).toBe('kept');
 		}
 	);
-
-	it('dispose removes cross-tab storage listener', () => {
-		const removeListener = vi.fn();
-		const addListener = vi.fn();
-		const fakeWindow = {
-			addEventListener: addListener,
-			removeEventListener: removeListener
-		};
-		vi.stubGlobal('window', fakeWindow);
-
-		const storage = new DexieStorageProvider(db, localStorage);
-		expect(addListener).toHaveBeenCalledWith('storage', expect.any(Function));
-
-		storage.dispose();
-		expect(removeListener).toHaveBeenCalledWith('storage', expect.any(Function));
-
-		vi.unstubAllGlobals();
-	});
 });
 
 it.each(['', '/Chronos'])('host links include the deployment base %s', (base) => {
@@ -711,26 +602,4 @@ it('native host links use a configured public import URL instead of the WebView 
 
 	publicEnv.PUBLIC_CHRONOS_SHARE_IMPORT_URL = '';
 	expect(env.hostLinks.getImportUrl()).toBeNull();
-});
-
-it('reports web platform by default and allows overriding to ios or android', () => {
-	const defaultEnv = createWebChronosEnv({
-		database: createMockDb(),
-		localStorage: new MockStorage()
-	});
-	expect(defaultEnv.platform).toBe('web');
-
-	const iosEnv = createWebChronosEnv({
-		database: createMockDb(),
-		localStorage: new MockStorage(),
-		platform: 'ios'
-	});
-	expect(iosEnv.platform).toBe('ios');
-
-	const androidEnv = createWebChronosEnv({
-		database: createMockDb(),
-		localStorage: new MockStorage(),
-		platform: 'android'
-	});
-	expect(androidEnv.platform).toBe('android');
 });

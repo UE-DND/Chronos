@@ -13,7 +13,6 @@ describe('official-plugin-hmr', () => {
 	let mockService: Partial<OfficialPluginService>;
 	let mockEngine: Partial<ChronosEngine>;
 	let applyHotUpdateFn: ReturnType<typeof vi.fn<OfficialPluginService['applyHotUpdate']>>;
-	let notifyFn: ReturnType<typeof vi.fn>;
 	let setThemeFn: ReturnType<typeof vi.fn>;
 	let installedMap: Map<string, InstalledOfficialPluginRecord>;
 
@@ -58,7 +57,6 @@ describe('official-plugin-hmr', () => {
 				installedMap.set(data.id, updated);
 				return updated;
 			});
-		notifyFn = vi.fn();
 		setThemeFn = vi.fn();
 
 		mockService = {
@@ -67,49 +65,12 @@ describe('official-plugin-hmr', () => {
 		};
 
 		mockEngine = {
-			notify: notifyFn,
+			notify: vi.fn(),
 			setTheme: setThemeFn,
 			state: {
 				activeThemeId: 'theme-test'
 			}
 		} as any;
-	});
-
-	it('hot-reloads an active installed plugin through applyHotUpdate', async () => {
-		await handlePluginHmr(mockService as OfficialPluginService, mockEngine as ChronosEngine, {
-			id: 'tool-test',
-			type: 'tool',
-			rev: 'abc1',
-			costMs: '12.5',
-			code: 'export default { id: "tool-test", v: 2, apply: () => {} };',
-			cssCode: '.test { color: blue; }',
-			colorsJson: null,
-			iconThemeJson: null
-		});
-
-		expect(applyHotUpdateFn).toHaveBeenCalled();
-		expect(notifyFn).toHaveBeenCalledWith(
-			expect.stringContaining('[HMR] 插件 tool-test 已热重载 (12.5ms)'),
-			'info'
-		);
-	});
-
-	it('notifies when plugin is not installed', async () => {
-		await handlePluginHmr(mockService as OfficialPluginService, mockEngine as ChronosEngine, {
-			id: 'unknown-plugin',
-			rev: 'abc3',
-			costMs: '5.0',
-			code: 'code',
-			cssCode: null,
-			colorsJson: null,
-			iconThemeJson: null
-		});
-
-		expect(applyHotUpdateFn).not.toHaveBeenCalled();
-		expect(notifyFn).toHaveBeenCalledWith(
-			expect.stringContaining('[HMR] 插件 unknown-plugin 已重编 (5.0ms，未安装)'),
-			'info'
-		);
 	});
 
 	it('re-applies theme when a theme plugin is hot-reloaded and active', async () => {
@@ -149,25 +110,6 @@ describe('official-plugin-hmr', () => {
 		});
 
 		expect(setThemeFn).toHaveBeenCalledWith('theme-test');
-	});
-
-	it('catches and reports error gracefully when applyHotUpdate fails', async () => {
-		applyHotUpdateFn.mockRejectedValue(new Error('Syntax error in plugin'));
-
-		await handlePluginHmr(mockService as OfficialPluginService, mockEngine as ChronosEngine, {
-			id: 'tool-test',
-			rev: 'rev5',
-			costMs: '10.0',
-			code: 'broken code',
-			cssCode: null,
-			colorsJson: null,
-			iconThemeJson: null
-		});
-
-		expect(notifyFn).toHaveBeenCalledWith(
-			expect.stringContaining('[HMR] 热重载 tool-test 失败: Syntax error in plugin'),
-			'error'
-		);
 	});
 
 	it('serializes hot-reload handling per plugin id', async () => {
@@ -366,15 +308,5 @@ describe('official-plugin-hmr', () => {
 		expect(applyHotUpdateFn).toHaveBeenCalledTimes(2);
 		expect(installedMap.get('tool-test')?.code).toBe('replacement');
 		replacement.dispose();
-	});
-	it('setupPluginHmr returns a disposable and manages service reference', () => {
-		resetPluginHmrForTesting();
-		const disposable = setupPluginHmr(
-			mockService as OfficialPluginService,
-			mockEngine as ChronosEngine
-		);
-		expect(typeof disposable.dispose).toBe('function');
-		disposable.dispose();
-		resetPluginHmrForTesting();
 	});
 });

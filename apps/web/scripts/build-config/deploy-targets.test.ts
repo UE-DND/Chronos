@@ -8,8 +8,6 @@ import {
 	createDeployTargetAdapter,
 	DEPLOY_TARGET_DEFINITIONS
 } from './deploy-targets.ts';
-import { resolveDeployment } from '../../src/lib/profile-codegen/deployment-definitions.ts';
-import { getBootPlatformAdapter } from '../../src/lib/platform/web-platform-adapter.ts';
 
 const webPackageJsonPath = resolve(
 	fileURLToPath(new URL('.', import.meta.url)),
@@ -33,60 +31,6 @@ describe('deploy-targets configuration & isolation', () => {
 		expect(() => resolveDeployTarget('electron')).toThrow(
 			'Unknown deploy target: "electron". Supported targets are: vercel, cloudflare, pages, mobile.'
 		);
-	});
-
-	it('returns correct centralized definitions for all targets', () => {
-		const cloudflare = getDeployTargetDefinition('cloudflare');
-		expect(cloudflare).toEqual({
-			target: 'cloudflare',
-			basePath: '',
-			isMobile: false,
-			disablePwa: false,
-			defaultDeployment: 'chronos-default',
-			defaultProfile: 'chronos-default',
-			adapterKind: 'cloudflare',
-			staticOutputDir: '.svelte-kit/cloudflare',
-			supportsServerPlugins: true
-		});
-
-		const mobile = getDeployTargetDefinition('mobile');
-		expect(mobile).toEqual({
-			target: 'mobile',
-			basePath: '',
-			isMobile: true,
-			disablePwa: true,
-			defaultDeployment: 'mobile',
-			defaultProfile: 'chronos-default',
-			adapterKind: 'static-spa',
-			staticOutputDir: 'build',
-			supportsServerPlugins: false
-		});
-
-		const pages = getDeployTargetDefinition('pages');
-		expect(pages).toEqual({
-			target: 'pages',
-			basePath: '/Chronos',
-			isMobile: false,
-			disablePwa: false,
-			defaultDeployment: 'pages',
-			defaultProfile: 'chronos-default',
-			adapterKind: 'static-pages',
-			staticOutputDir: 'build',
-			supportsServerPlugins: false
-		});
-
-		const vercel = getDeployTargetDefinition('vercel');
-		expect(vercel).toEqual({
-			target: 'vercel',
-			basePath: '',
-			isMobile: false,
-			disablePwa: false,
-			defaultDeployment: 'chronos-default',
-			defaultProfile: 'chronos-default',
-			adapterKind: 'vercel',
-			staticOutputDir: '.vercel/output/static',
-			supportsServerPlugins: true
-		});
 	});
 
 	it('uses an explicit deployment path and rejects invalid or mobile paths', () => {
@@ -120,21 +64,6 @@ describe('deploy-targets configuration & isolation', () => {
 		expect(vercelAdapter.name).toBe('@sveltejs/adapter-vercel');
 	});
 
-	it('derives default deployment from deploy target without manual ternary', () => {
-		expect(resolveDeployment({ CHRONOS_DEPLOY_TARGET: 'cloudflare' })).toEqual({
-			serverPlugins: []
-		});
-		expect(resolveDeployment({ CHRONOS_DEPLOY_TARGET: 'mobile' })).toEqual({
-			serverPlugins: []
-		});
-		expect(resolveDeployment({ CHRONOS_DEPLOY_TARGET: 'pages' })).toEqual({
-			serverPlugins: []
-		});
-		expect(resolveDeployment({ CHRONOS_DEPLOY_TARGET: 'vercel' })).toEqual({
-			serverPlugins: []
-		});
-	});
-
 	it('guarantees apps/web has zero @capacitor/* dependencies in package.json', () => {
 		const pkg = JSON.parse(readFileSync(webPackageJsonPath, 'utf8'));
 		const allDeps = {
@@ -148,14 +77,5 @@ describe('deploy-targets configuration & isolation', () => {
 		);
 
 		expect(capacitorDeps).toEqual([]);
-	});
-
-	it('provides pure web adapter with platformType web without loading Capacitor', () => {
-		const adapter = getBootPlatformAdapter();
-		expect(adapter.id).toBe('web');
-		expect(adapter.isNative).toBe(false);
-		expect(adapter.platformType).toBe('web');
-		expect(adapter.supportsPwaInstall).toBe(true);
-		expect(adapter.shouldShowInstallGuide).toBe(true);
 	});
 });

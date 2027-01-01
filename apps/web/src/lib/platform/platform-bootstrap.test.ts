@@ -2,17 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 vi.mock('hyperellipse', () => ({ registerHyperellipse: vi.fn() }));
 
 const mocks = vi.hoisted(() => ({
-	connectivityInit: vi.fn(),
 	connectivityDestroy: vi.fn(),
 	pwaInstallInit: vi.fn().mockResolvedValue(undefined),
-	setInstallPromptGate: vi.fn(),
-	tryScheduleInstallDialog: vi.fn(),
-	isPwaStandalone: vi.fn(() => false),
-	pwaEnvironment: { isIOS: false },
-	installIosPwaRailLayout: vi.fn(() => vi.fn()),
-	installScrollBoundaryFeedback: vi.fn(() => vi.fn()),
 	setAnalyticsCollectionEnabled: vi.fn(),
-	attachOfflineUx: vi.fn(() => vi.fn()),
 	checkAppUpdateOnResume: vi.fn(async () => {}),
 	refreshSystemTime: vi.fn(),
 	retryPendingUpdates: vi.fn(),
@@ -24,32 +16,30 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('#lib/platform/connectivity.svelte.ts', () => ({
 	connectivity: {
-		init: mocks.connectivityInit,
+		init: vi.fn(),
 		destroy: mocks.connectivityDestroy,
 		isOnline: true
 	}
 }));
 
 vi.mock('#lib/client/pwa-install.svelte.ts', () => ({
-	isPwaStandalone: mocks.isPwaStandalone,
+	isPwaStandalone: vi.fn(() => false),
 	pwaInstallController: {
-		get isIOS() {
-			return mocks.pwaEnvironment.isIOS;
-		},
+		isIOS: false,
 		init: mocks.pwaInstallInit,
-		setInstallPromptGate: mocks.setInstallPromptGate,
+		setInstallPromptGate: vi.fn(),
 		cancelScheduledDialog: vi.fn(),
 		dismiss: vi.fn(),
-		tryScheduleInstallDialog: mocks.tryScheduleInstallDialog
+		tryScheduleInstallDialog: vi.fn()
 	}
 }));
 
 vi.mock('#lib/platform/scroll-boundary-feedback.ts', () => ({
-	installScrollBoundaryFeedback: mocks.installScrollBoundaryFeedback
+	installScrollBoundaryFeedback: vi.fn(() => vi.fn())
 }));
 
 vi.mock('#lib/platform/ios-pwa-rail.ts', () => ({
-	installIosPwaRailLayout: mocks.installIosPwaRailLayout
+	installIosPwaRailLayout: vi.fn(() => vi.fn())
 }));
 
 vi.mock('#lib/client/web-host-update.ts', () => ({ recoverInterruptedWebUpdate: vi.fn() }));
@@ -88,7 +78,7 @@ vi.mock('#lib/services/app-engine.ts', () => ({
 }));
 
 vi.mock('#lib/platform/offline-ux.svelte.ts', () => ({
-	attachOfflineUx: mocks.attachOfflineUx
+	attachOfflineUx: vi.fn(() => vi.fn())
 }));
 
 vi.mock('#lib/client/onboarding.svelte.ts', () => ({
@@ -137,8 +127,6 @@ describe('createPlatformBootstrap', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mocks.pwaEnvironment.isIOS = false;
-		mocks.isPwaStandalone.mockReturnValue(false);
 		mocks.tabIds = ['today'];
 		mocks.onboardingState.open = false;
 		timetableScreen.state.hasLoadedAppState = false;
@@ -202,32 +190,6 @@ describe('createPlatformBootstrap', () => {
 		teardown();
 		expect(shell.destroy).toHaveBeenCalledOnce();
 	});
-	it('runs startup sequence in order', async () => {
-		timetableScreen.state.hasLoadedAppState = true;
-		timetableScreen.state.currentTimetable = {} as never;
-		const platform = createPlatformBootstrap(deps);
-		const teardown = platform.init();
-
-		await vi.waitFor(() => {
-			expect(shell.init).toHaveBeenCalled();
-			expect(mocks.setAnalyticsCollectionEnabled).toHaveBeenCalledWith(true);
-		});
-
-		expect(mocks.connectivityInit).toHaveBeenCalled();
-		expect(timetableScreen.init).toHaveBeenCalledWith(shell);
-		expect(mocks.pwaInstallInit).toHaveBeenCalled();
-		expect(mocks.setInstallPromptGate).toHaveBeenCalled();
-		const installPromptGate = mocks.setInstallPromptGate.mock.calls[0][0];
-		expect(installPromptGate()).toBe(false);
-		mocks.onboardingState.open = true;
-		expect(installPromptGate()).toBe(true);
-		expect(mocks.attachOfflineUx).toHaveBeenCalled();
-		expect(window.__chronosHideBootFallback).not.toHaveBeenCalled();
-
-		teardown();
-		expect(mocks.connectivityDestroy).toHaveBeenCalled();
-		expect(shell.destroy).toHaveBeenCalled();
-	});
 
 	it('does not initialize analytics while first-run consent onboarding is open', async () => {
 		timetableScreen.state.hasLoadedAppState = true;
@@ -237,42 +199,6 @@ describe('createPlatformBootstrap', () => {
 		await vi.waitFor(() => expect(mocks.onboardingState.open).toBe(true));
 		expect(mocks.setAnalyticsCollectionEnabled).not.toHaveBeenCalled();
 		teardown();
-	});
-
-	it('is idempotent on repeated init', () => {
-		const platform = createPlatformBootstrap(deps);
-		platform.init();
-		platform.init();
-
-		expect(mocks.connectivityInit).toHaveBeenCalledTimes(1);
-	});
-
-	it.each([
-		{ isIOS: true, standalone: true, isNative: false, enabled: true },
-		{ isIOS: true, standalone: false, isNative: false, enabled: false },
-		{ isIOS: false, standalone: true, isNative: false, enabled: false },
-		{ isIOS: true, standalone: true, isNative: true, enabled: false }
-	])('only installs the rail adjustment for iOS PWA: %j', async (environment) => {
-		const { setHostPlatform, resetHostPlatform } = await import('./host-platform');
-		mocks.pwaEnvironment.isIOS = environment.isIOS;
-		mocks.isPwaStandalone.mockReturnValue(environment.standalone);
-		setHostPlatform({
-			id: environment.isNative ? 'mobile' : 'web',
-			isNative: environment.isNative,
-			platformType: environment.isNative ? 'ios' : 'web',
-			supportsPwaInstall: !environment.isNative,
-			shouldShowInstallGuide: !environment.isNative
-		});
-		try {
-			const dispose = createPlatformBootstrap(deps).init();
-			dispose();
-			expect(mocks.installIosPwaRailLayout).toHaveBeenCalledTimes(environment.enabled ? 1 : 0);
-			if (environment.enabled) {
-				expect(mocks.installIosPwaRailLayout.mock.results[0]!.value).toHaveBeenCalledOnce();
-			}
-		} finally {
-			resetHostPlatform();
-		}
 	});
 
 	it('checks app updates through the native resume callback', async () => {

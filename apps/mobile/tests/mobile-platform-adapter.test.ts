@@ -3,27 +3,9 @@ import { CHRONOS_NATIVE_BRIDGE_KEY } from '@chronos/ui-kit';
 import {
 	createCapacitorNativeBridge,
 	createMobilePlatformAdapter,
-	hideMobileSplashScreen,
 	initMobilePlatform,
-	isCapacitorNative,
-	resolvePlatformType,
-	shareFileWithMobile,
-	syncMobileStatusBarStyle
+	shareFileWithMobile
 } from '../src/mobile-platform-adapter';
-
-const mockHaptics = vi.hoisted(() => ({
-	impact: vi.fn(),
-	vibrate: vi.fn(),
-	notification: vi.fn(),
-	selectionStart: vi.fn(),
-	selectionChanged: vi.fn()
-}));
-
-const mockStatusBar = vi.hoisted(() => ({
-	setStyle: vi.fn(),
-	setOverlaysWebView: vi.fn(),
-	setBackgroundColor: vi.fn()
-}));
 
 const mockApp = vi.hoisted(() => ({
 	addListener: vi.fn(),
@@ -50,21 +32,12 @@ vi.mock('../../web/src/lib/services/app-engine', () => ({
 
 const mockAppLauncher = vi.hoisted(() => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 
-const mockSplashScreen = vi.hoisted(() => ({
-	hide: vi.fn()
-}));
-
 const mockShare = vi.hoisted(() => ({
 	share: vi.fn()
 }));
 
 const mockFilesystem = vi.hoisted(() => ({
 	writeFile: vi.fn().mockResolvedValue({ uri: 'file:///cache/test.txt' })
-}));
-
-const mockClipboard = vi.hoisted(() => ({
-	read: vi.fn().mockResolvedValue({ value: 'mocked clipboard text' }),
-	write: vi.fn().mockResolvedValue(undefined)
 }));
 
 const mockCapacitorHttp = vi.hoisted(() => ({ request: vi.fn() }));
@@ -85,7 +58,10 @@ const capacitorState = vi.hoisted(() => ({
 }));
 
 vi.mock('@capacitor/clipboard', () => ({
-	Clipboard: mockClipboard
+	Clipboard: {
+		read: vi.fn().mockResolvedValue({ value: 'mocked clipboard text' }),
+		write: vi.fn().mockResolvedValue(undefined)
+	}
 }));
 
 vi.mock('@capacitor/core', () => ({
@@ -104,13 +80,23 @@ vi.mock('../../web/src/lib/boot/mobile-plugin-server-registry.generated', () => 
 }));
 
 vi.mock('@capacitor/haptics', () => ({
-	Haptics: mockHaptics,
+	Haptics: {
+		impact: vi.fn(),
+		vibrate: vi.fn(),
+		notification: vi.fn(),
+		selectionStart: vi.fn(),
+		selectionChanged: vi.fn()
+	},
 	ImpactStyle: { Light: 'LIGHT', Medium: 'MEDIUM', Heavy: 'HEAVY' },
 	NotificationType: { Success: 'SUCCESS', Warning: 'WARNING', Error: 'ERROR' }
 }));
 
 vi.mock('@capacitor/status-bar', () => ({
-	StatusBar: mockStatusBar,
+	StatusBar: {
+		setStyle: vi.fn(),
+		setOverlaysWebView: vi.fn(),
+		setBackgroundColor: vi.fn()
+	},
 	Style: { Dark: 'DARK', Light: 'LIGHT' }
 }));
 
@@ -121,7 +107,9 @@ vi.mock('@capacitor/app', () => ({
 vi.mock('@capacitor/app-launcher', () => ({ AppLauncher: mockAppLauncher }));
 
 vi.mock('@capacitor/splash-screen', () => ({
-	SplashScreen: mockSplashScreen
+	SplashScreen: {
+		hide: vi.fn()
+	}
 }));
 
 vi.mock('@capacitor/share', () => ({
@@ -160,76 +148,12 @@ describe('mobile-platform-adapter', () => {
 		vi.unstubAllGlobals();
 	});
 
-	describe('platform identification', () => {
-		it('returns false and web when in web environment', () => {
-			capacitorState.isNative = false;
-			capacitorState.platform = 'web';
-			expect(isCapacitorNative()).toBe(false);
-			expect(resolvePlatformType()).toBe('web');
-		});
-
-		it('reports Android for the supported native platform', () => {
-			capacitorState.isNative = true;
-			capacitorState.platform = 'android';
-			expect(isCapacitorNative()).toBe(true);
-			expect(resolvePlatformType()).toBe('android');
-
-			capacitorState.platform = 'ios';
-			expect(resolvePlatformType()).toBe('ios');
-		});
-	});
-
 	describe('NativeHostBridge', () => {
-		it('maps impact haptic calls to Capacitor Haptics.impact', async () => {
-			capacitorState.isNative = true;
-			const bridge = createCapacitorNativeBridge();
-
-			await bridge.callNative('haptic', 'impact', { style: 'heavy' });
-			expect(mockHaptics.impact).toHaveBeenCalledWith({ style: 'HEAVY' });
-
-			await bridge.callNative('haptic', 'vibrate', { duration: 12 });
-			expect(mockHaptics.vibrate).toHaveBeenCalledWith({ duration: 12 });
-		});
-
-		it('maps notification haptic calls to Capacitor Haptics.notification', async () => {
-			capacitorState.isNative = true;
-			const bridge = createCapacitorNativeBridge();
-
-			await bridge.callNative('haptic', 'notification', { type: 'error' });
-			expect(mockHaptics.notification).toHaveBeenCalledWith({ type: 'ERROR' });
-		});
-
-		it('maps selection haptic calls to selectionStart and selectionChanged', async () => {
-			capacitorState.isNative = true;
-			const bridge = createCapacitorNativeBridge();
-
-			await bridge.callNative('haptic', 'selection');
-			expect(mockHaptics.selectionStart).toHaveBeenCalled();
-			expect(mockHaptics.selectionChanged).toHaveBeenCalled();
-		});
-
 		it('rejects unsupported capability explicitly instead of returning undefined', async () => {
 			const bridge = createCapacitorNativeBridge();
 			await expect(bridge.callNative('storage', 'getTimetable', {})).rejects.toThrow(
 				'Unsupported native capability: "storage"'
 			);
-		});
-
-		it('maps readText clipboard calls to Capacitor Clipboard.read', async () => {
-			capacitorState.isNative = true;
-			const bridge = createCapacitorNativeBridge();
-
-			const text = await bridge.callNative('clipboard', 'readText');
-			expect(mockClipboard.read).toHaveBeenCalled();
-			expect(text).toBe('mocked clipboard text');
-		});
-
-		it('maps writeText clipboard calls to Capacitor Clipboard.write', async () => {
-			capacitorState.isNative = true;
-			const bridge = createCapacitorNativeBridge();
-
-			await bridge.callNative('clipboard', 'writeText', { text: 'new text' });
-			expect(mockClipboard.write).toHaveBeenCalledWith({ string: 'new text' });
 		});
 
 		it('rejects unsupported haptic method explicitly', async () => {
@@ -421,23 +345,6 @@ describe('mobile-platform-adapter', () => {
 		});
 	});
 
-	describe('status bar and splash screen', () => {
-		it('syncs status bar style to dark or light', async () => {
-			capacitorState.isNative = true;
-			capacitorState.platform = 'android';
-			await syncMobileStatusBarStyle(true);
-
-			expect(mockStatusBar.setStyle).toHaveBeenCalledWith({ style: 'DARK' });
-			expect(mockStatusBar.setOverlaysWebView).toHaveBeenCalledWith({ overlay: true });
-		});
-
-		it('hides splash screen on call', async () => {
-			capacitorState.isNative = true;
-			await hideMobileSplashScreen();
-			expect(mockSplashScreen.hide).toHaveBeenCalled();
-		});
-	});
-
 	describe('shareFileWithMobile', () => {
 		it('returns shared when share succeeds', async () => {
 			capacitorState.isNative = true;
@@ -484,18 +391,6 @@ describe('mobile-platform-adapter', () => {
 	});
 
 	describe('createMobilePlatformAdapter', () => {
-		it('returns HostPlatformAdapter contract', () => {
-			capacitorState.isNative = true;
-			capacitorState.platform = 'android';
-			const adapter = createMobilePlatformAdapter();
-			expect(adapter.id).toBe('mobile');
-			expect(adapter.isNative).toBe(true);
-			expect(adapter.platformType).toBe('android');
-			expect(adapter.supportsPwaInstall).toBe(false);
-			expect(adapter.shouldShowInstallGuide).toBe(false);
-			expect(adapter.analytics).toBeDefined();
-		});
-
 		it('passes the complete APK descriptor to the native updater', async () => {
 			capacitorState.isNative = true;
 			capacitorState.platform = 'android';

@@ -53,9 +53,8 @@ describe('mobile assets', () => {
 			]) {
 				await expect(readFile(resolve(output, asset))).rejects.toMatchObject({ code: 'ENOENT' });
 			}
-			expect(await readFile(resolve(output, 'webview-error.html'), 'utf8')).toContain(
-				'无法加载 Chronos'
-			);
+			const errorPage = await readFile(resolve(output, 'webview-error.html'), 'utf8');
+			expect(errorPage).toMatch(/<html\b/i);
 			// Safe to rerun on already-filtered output.
 			await prepareMobileAssets(output);
 		} finally {

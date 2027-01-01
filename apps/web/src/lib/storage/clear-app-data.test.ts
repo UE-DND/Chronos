@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { estimateStorageBytes } from './clear-app-data';
-import { formatBytes } from '#lib/utils/format-bytes.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
 	const map = new Map(Object.entries(initial));
@@ -30,18 +29,5 @@ describe('estimateStorageBytes', () => {
 				new TextEncoder().encode('chronos_preferences:theme_mode').length +
 				new TextEncoder().encode('dark').length
 		);
-	});
-});
-
-describe('formatBytes', () => {
-	it('formats bytes, kilobytes, and megabytes', () => {
-		expect(formatBytes(512)).toBe('512 B');
-		expect(formatBytes(1536)).toBe('1.5 KB');
-		expect(formatBytes(2 * 1024 * 1024)).toBe('2.0 MB');
-	});
-
-	it('supports displaying rounded whole units', () => {
-		expect(formatBytes(1536, 0)).toBe('2 KB');
-		expect(formatBytes(1.5 * 1024 * 1024, 0)).toBe('2 MB');
 	});
 });

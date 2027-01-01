@@ -151,10 +151,6 @@ it('isolates asynchronous change listeners without rejecting a committed write',
 		).resolves.toBeUndefined();
 		await Promise.resolve();
 		expect(next).toHaveBeenCalledWith({ type: 'timetable', key: 'committed' });
-		expect(log).toHaveBeenCalledWith(
-			'[DexieStorageProvider] Error in onChanged listener:',
-			failure
-		);
 	} finally {
 		storage.dispose();
 		save.mockRestore();

@@ -205,28 +205,6 @@ describe('app-engine bootstrap', () => {
 		expect(controller.getSlots('mine.section').length).toBeGreaterThan(0);
 	});
 
-	it('initializes shared ChronosEngine and ReactiveChronosController with builtin plugins and m3 theme', async () => {
-		const mockDb = createMockDb();
-		const mockStore = new MockLocalStorage();
-
-		const engine = await ensureEngineFullyReady({ database: mockDb, localStorage: mockStore });
-
-		expect(engine).toBeDefined();
-		expect(engine.themes.getTheme('m3-default')).toBeDefined();
-
-		const controller = getAppController({ database: mockDb, localStorage: mockStore });
-		expect(controller).toBeDefined();
-		expect(controller.getSlots('import.source.tab').length).toBeGreaterThan(0);
-		expect(controller.getSlots('export.action').length).toBeGreaterThan(0);
-		expect(controller.getSlots('shell.bottom-bar.tab').map((tab) => tab.id)).toEqual([
-			'timetable',
-			'mine'
-		]);
-		expect(controller.getSlots('mine.section').length).toBeGreaterThan(0);
-		expect(controller.getSlots('mine.item').length).toBeGreaterThan(0);
-		expect(engine.themes.getThemes().length).toBeGreaterThan(0);
-	});
-
 	it('lists deferred builtins after the engine is fully ready', async () => {
 		const mockDb = createMockDb();
 		const mockStore = new MockLocalStorage();

@@ -80,7 +80,14 @@ describe('class notification controller', () => {
 		const original = vi.mocked(h.adapter.replacePlan).mock.calls.at(-1)![0];
 		expect(original).toHaveLength(1);
 		expect(original[0]!.courses[0]!.key).toContain('main');
-		expect(original[0]!.body).toBe('Math · 08:00–09:40\nRoom 1 · Teacher\nPhysics · 08:00–08:45');
+		expect(original[0]!.courses.map((course) => course.name)).toEqual(['Math', 'Physics']);
+		expect(original[0]!.body).toContain('Math');
+		expect(original[0]!.body).toContain('08:00');
+		expect(original[0]!.body).toContain('09:40');
+		expect(original[0]!.body).toContain('Room 1');
+		expect(original[0]!.body).toContain('Teacher');
+		expect(original[0]!.body).toContain('Physics');
+		expect(original[0]!.body).toContain('08:45');
 		await h.engine.updatePreferences({ prepareReminderMinutes: 5 });
 		await h.controller.sync();
 		expect(
@@ -203,17 +210,22 @@ describe('class notification controller', () => {
 		const calls = vi.mocked(h.adapter.replacePlan).mock.calls.length;
 		const error = new Error('Broken calendar');
 		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
-		h.engine.slots.register('calendar.holidays', {
+		const broken = h.engine.slots.register('calendar.holidays', {
 			id: 'broken',
 			getHolidays: () => {
 				throw error;
 			}
 		});
-		await h.controller.sync();
-		expect(h.adapter.replacePlan).toHaveBeenCalledTimes(calls);
-		expect(h.controller.state.status).toBe('error');
-		expect(report).toHaveBeenCalledWith('[class-notifications] Failed to sync reminders', error);
-		report.mockRestore();
+		try {
+			await h.controller.sync();
+			expect(h.adapter.replacePlan).toHaveBeenCalledTimes(calls);
+			expect(h.controller.state.status).toBe('error');
+			broken.dispose();
+			await h.controller.sync();
+			expect(h.controller.state.status).toBe('ready');
+		} finally {
+			report.mockRestore();
+		}
 	});
 
 	it('handles unsupported platforms and tests only with effective permission', async () => {

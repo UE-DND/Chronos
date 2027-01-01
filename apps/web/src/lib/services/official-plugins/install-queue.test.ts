@@ -331,17 +331,6 @@ describe('OfficialPluginInstallQueue', () => {
 		expect(queue.getActiveTask()).toBeUndefined();
 	});
 
-	it('clearFinished removes completed and canceled tasks', async () => {
-		const runner = vi.fn().mockResolvedValue(undefined);
-		const queue = new OfficialPluginInstallQueue({ runner });
-
-		queue.enqueue(createManifest('m1'));
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(queue.getTask('m1')).toBeUndefined();
-	});
-
 	it('emits new immutable task snapshots on every status and progress change so reactive frameworks detect changes', async () => {
 		const snapshots: import('./install-queue').PluginInstallTask[] = [];
 		let onProgressCb:

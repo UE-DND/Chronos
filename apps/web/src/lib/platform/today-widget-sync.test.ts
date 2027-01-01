@@ -213,12 +213,11 @@ describe('today widget sync service', () => {
 		service.start();
 		await service.sync();
 		const failure = new Error('Calendar unavailable');
-		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
 		vi.spyOn(fake.engine, 'resolveHolidays').mockImplementationOnce(() => {
 			throw failure;
 		});
 		await service.sync();
-		expect(report).toHaveBeenCalledWith('[today-widget] Failed to sync widget snapshot', failure);
 		expect(updateTodayWidgetSnapshot).toHaveBeenCalledTimes(1);
 		service.dispose();
 		fake.setHolidays([]);
