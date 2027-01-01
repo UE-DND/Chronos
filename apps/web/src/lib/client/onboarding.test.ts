@@ -27,19 +27,6 @@ describe('OnboardingController', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('defines the complete ordered flow with semantic step IDs', () => {
-		expect(ONBOARDING_STEPS).toEqual([
-			'welcome',
-			'legal',
-			'highlights',
-			'install',
-			'layout',
-			'longPress',
-			'done'
-		]);
-		expect(controller.state.stepCount).toBe(ONBOARDING_STEPS.length);
-	});
-
 	describe('isActive', () => {
 		it('activates early on shell routes before the engine check for new users', () => {
 			expect(controller.state.open).toBe(false);

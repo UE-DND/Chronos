@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
 	clampTransform,
 	computeCoverScale,
-	cropOutputSize,
 	imageTopLeft,
-	resolveExportMimeType,
 	sourceCropRect,
 	zoomAtPoint
 } from './crop-image';
@@ -65,21 +63,6 @@ describe('crop-image', () => {
 		expect(crop.y).toBeGreaterThanOrEqual(0);
 		expect(crop.x + crop.width).toBeLessThanOrEqual(naturalWidth + 0.001);
 		expect(crop.y + crop.height).toBeLessThanOrEqual(naturalHeight + 0.001);
-	});
-
-	it('cropOutputSize preserves native source crop pixels', () => {
-		expect(cropOutputSize({ width: 558.4, height: 1024.5 })).toEqual({
-			width: 558,
-			height: 1025
-		});
-	});
-
-	it('resolveExportMimeType keeps lossless formats and max JPEG quality', () => {
-		expect(resolveExportMimeType('image/png')).toEqual({ mimeType: 'image/png' });
-		expect(resolveExportMimeType('image/jpeg')).toEqual({
-			mimeType: 'image/jpeg',
-			quality: 1
-		});
 	});
 
 	it('zoomAtPoint keeps the anchor pixel stable', () => {

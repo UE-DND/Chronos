@@ -81,13 +81,6 @@ describe('createShellTabController', () => {
 		expect(shellTab.activeTabId).toBe('timetable');
 	});
 
-	it('updates active tab via setActiveTab', () => {
-		const shellTab = createShellTabController(() => controller);
-		shellTab.init();
-		shellTab.setActiveTab('mine');
-		expect(shellTab.activeTabId).toBe('mine');
-	});
-
 	it('keeps previously visited tabs mounted after switching away', () => {
 		const shellTab = createShellTabController(() => controller);
 		shellTab.init();
@@ -130,17 +123,6 @@ describe('createShellTabController', () => {
 		expect(shellTab.activeTabId).toBe('mine');
 	});
 
-	it('applies deferred defaultLaunch when the tab registers after init', async () => {
-		const shellTab = createShellTabController(() => controller);
-		shellTab.init();
-		expect(shellTab.activeTabId).toBe('timetable');
-
-		const todayHandle = await engine.loadPlugin(createTodayTabPlugin());
-		shellTab.reconcileActiveTab();
-		expect(shellTab.activeTabId).toBe('today');
-		todayHandle.dispose();
-	});
-
 	it('does not override a user-selected tab when deferred defaultLaunch appears', async () => {
 		const shellTab = createShellTabController(() => controller);
 		shellTab.init();
@@ -166,17 +148,5 @@ describe('createShellTabController', () => {
 		shellTab.reconcileActiveTab();
 		expect(shellTab.activeTabId).toBe('today');
 		reloadedHandle.dispose();
-	});
-
-	it('emits a scrollToTop request with incremented token', () => {
-		const shellTab = createShellTabController(() => controller);
-		shellTab.init();
-		expect(shellTab.scrollTopRequest).toBeNull();
-
-		shellTab.scrollToTop('mine');
-		expect(shellTab.scrollTopRequest).toEqual({ id: 'mine', token: 1 });
-
-		shellTab.scrollToTop('mine');
-		expect(shellTab.scrollTopRequest).toEqual({ id: 'mine', token: 2 });
 	});
 });

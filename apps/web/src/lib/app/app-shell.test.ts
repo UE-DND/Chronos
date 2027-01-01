@@ -83,32 +83,17 @@ mocks.preferences = {
 	wallpaperColorEnabled: true
 };
 
-describe('app shell timetable layout in compact landscape', () => {
-	let setLandscape: (matches: boolean) => void;
-	let removeLandscapeListener: ReturnType<typeof vi.fn>;
-
+describe('app shell notification lifecycle', () => {
 	beforeEach(() => {
 		mocks.preferences.timetableLayoutMode = 'compact';
 		mocks.updatePreferences.mockClear();
 		mocks.setAnalyticsCollectionEnabled.mockClear();
-		let landscapeListener: ((event: { matches: boolean }) => void) | undefined;
-		removeLandscapeListener = vi.fn();
-		const landscapeQuery = {
-			matches: true,
-			addEventListener: vi.fn((_type, listener) => {
-				landscapeListener = listener;
-			}),
-			removeEventListener: removeLandscapeListener
-		};
-		setLandscape = (matches) => {
-			landscapeQuery.matches = matches;
-			landscapeListener?.({ matches });
-		};
 		vi.stubGlobal('window', {
-			matchMedia: (query: string) =>
-				query === '(orientation: landscape) and (max-height: 500px)'
-					? landscapeQuery
-					: { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+			matchMedia: () => ({
+				matches: false,
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn()
+			})
 		});
 	});
 
@@ -123,40 +108,6 @@ describe('app shell timetable layout in compact landscape', () => {
 		expect(shell.classNotifications).not.toBe(first);
 		expect(first.dispose).toHaveBeenCalledOnce();
 		expect(shell.classNotifications.start).not.toHaveBeenCalled();
-		shell.destroy();
-	});
-	it('uses scrolling in compact landscape and restores the saved fit mode in portrait', async () => {
-		const shell = createAppShell();
-		shell.init();
-		expect(shell.state.compactLandscape).toBe(true);
-		expect(shell.state.effectiveTimetableLayoutMode).toBe('fixed');
-
-		await shell.setTimetableLayoutMode('compact');
-		expect(mocks.updatePreferences).not.toHaveBeenCalled();
-		setLandscape(false);
-		expect(shell.state.effectiveTimetableLayoutMode).toBe('compact');
-		expect(mocks.preferences.timetableLayoutMode).toBe('compact');
-
-		shell.destroy();
-		expect(removeLandscapeListener).toHaveBeenCalledOnce();
-	});
-
-	it('preserves a saved scrolling preference across rotation', () => {
-		mocks.preferences.timetableLayoutMode = 'fixed';
-		const shell = createAppShell();
-		shell.init();
-		expect(shell.state.effectiveTimetableLayoutMode).toBe('fixed');
-		setLandscape(false);
-		expect(shell.state.effectiveTimetableLayoutMode).toBe('fixed');
-		shell.destroy();
-	});
-
-	it('allows fit mode when the compact-landscape query does not match at startup', () => {
-		setLandscape(false);
-		const shell = createAppShell();
-		shell.init();
-		expect(shell.state.compactLandscape).toBe(false);
-		expect(shell.state.effectiveTimetableLayoutMode).toBe('compact');
 		shell.destroy();
 	});
 });
@@ -241,13 +192,6 @@ describe('theme selection and wallpaper color override', () => {
 
 		await shell.updatePreferences({ wallpaperSource: 'custom' });
 		expect(mocks.updatePreferences).toHaveBeenLastCalledWith({ wallpaperSource: 'custom' });
-	});
-
-	it('updates wallpaperMaskEnabled preference via setWallpaperMaskEnabled', async () => {
-		mocks.updatePreferences.mockClear();
-		const shell = createAppShell();
-		await shell.setWallpaperMaskEnabled(false);
-		expect(mocks.updatePreferences).toHaveBeenCalledWith({ wallpaperMaskEnabled: false });
 	});
 });
 

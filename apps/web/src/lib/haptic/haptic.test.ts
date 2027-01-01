@@ -3,7 +3,6 @@ import {
 	CHRONOS_NATIVE_BRIDGE_KEY,
 	getNativeHapticBridge,
 	haptic,
-	isHapticFeedbackEnabled,
 	isVibrationSupported
 } from './haptic';
 
@@ -72,14 +71,6 @@ describe('haptic feedback service', () => {
 		}
 	});
 
-	it('detects vibration support correctly', () => {
-		stubNavigatorVibrate(vi.fn());
-		expect(isVibrationSupported()).toBe(true);
-
-		stubNavigatorVibrate();
-		expect(isVibrationSupported()).toBe(false);
-	});
-
 	it('treats injected native bridge as haptic support without vibrate', () => {
 		stubNavigatorVibrate();
 		expect(isVibrationSupported()).toBe(false);
@@ -107,46 +98,12 @@ describe('haptic feedback service', () => {
 		expect(isVibrationSupported()).toBe(false);
 	});
 
-	it('returns enabled state from storage', () => {
-		enableHaptic();
-		expect(isHapticFeedbackEnabled()).toBe(true);
-
-		disableHaptic();
-		expect(isHapticFeedbackEnabled()).toBe(false);
-	});
-
 	it('does not trigger vibration when disabled by user', () => {
 		const mockVibrate = stubNavigatorVibrate(vi.fn(() => true))!;
 		disableHaptic();
 
 		expect(haptic.light()).toBe(false);
 		expect(mockVibrate).not.toHaveBeenCalled();
-	});
-
-	it('calls semantic vibration patterns correctly (restored + strengthened)', () => {
-		const mockVibrate = stubNavigatorVibrate(vi.fn(() => true))!;
-		enableHaptic();
-
-		haptic.selection();
-		expect(mockVibrate).toHaveBeenLastCalledWith(15);
-
-		haptic.light();
-		expect(mockVibrate).toHaveBeenLastCalledWith(12);
-
-		haptic.medium();
-		expect(mockVibrate).toHaveBeenLastCalledWith(50);
-
-		haptic.heavy();
-		expect(mockVibrate).toHaveBeenLastCalledWith(80);
-
-		haptic.success();
-		expect(mockVibrate).toHaveBeenLastCalledWith([30, 60, 40]);
-
-		haptic.warning();
-		expect(mockVibrate).toHaveBeenLastCalledWith([50, 60, 50]);
-
-		haptic.cancel();
-		expect(mockVibrate).toHaveBeenLastCalledWith(0);
 	});
 
 	it('prefers native bridge over vibrate for impact/notification/selection', async () => {

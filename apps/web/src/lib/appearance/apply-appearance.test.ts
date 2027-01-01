@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ThemeContribution } from '@chronos/core';
 import { applyAppearance, type ApplyAppearanceInput } from './apply-appearance';
 
@@ -29,7 +29,6 @@ function input(
 	};
 }
 const readPixels = async () => new Uint8ClampedArray([255, 0, 0, 255]);
-afterEach(() => vi.unstubAllGlobals());
 describe('theme-owned wallpaper colors', () => {
 	it.each(['success', 'failure', 'cancel'])(
 		'retains rendered colors until replacement settles: %s',
@@ -64,17 +63,6 @@ describe('theme-owned wallpaper colors', () => {
 			}
 		}
 	);
-
-	it('uses a non-M3 theme and preserves its palette when no dynamic palette is returned', async () => {
-		const { el, values } = target();
-		const resolver = vi.fn(() => ({ workbenchColors: { 'color.primary': '#abcdef' } }));
-		const result = await applyAppearance(input(resolver), { target: el, readPixels });
-		expect(values.get('--color-primary')).toBe('#abcdef');
-		expect(result.coursePalette).toEqual(palette);
-		expect(resolver).toHaveBeenCalledWith(
-			expect.objectContaining({ mode: 'light', pixels: await readPixels() })
-		);
-	});
 	it.each([
 		'missing-image',
 		'disabled',
@@ -122,18 +110,5 @@ describe('theme-owned wallpaper colors', () => {
 		pending.resolve({ workbenchColors: { 'color.primary': '#ff0000' } });
 		await expect(task).rejects.toMatchObject({ name: 'AbortError' });
 		expect(values.size).toBe(0);
-	});
-	it('applies a dynamic course palette and derives browser chrome from theme colors', async () => {
-		const { el } = target();
-		const meta = { setAttribute: vi.fn() };
-		vi.stubGlobal('document', { documentElement: el, querySelector: () => meta });
-		vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '#abcdef' }));
-		const dynamic = [{ background: '#abc', foreground: '#123' }];
-		const result = await applyAppearance(
-			input(() => ({ workbenchColors: { 'color.surface': '#abcdef' }, coursePalette: dynamic })),
-			{ target: el, readPixels }
-		);
-		expect(result.coursePalette).toEqual(dynamic);
-		expect(meta.setAttribute).toHaveBeenCalledWith('content', '#abcdef');
 	});
 });

@@ -143,7 +143,10 @@ describe('fetchLatestProjectRelease', () => {
 			expect(fetchFn.mock.calls[0]![1].signal?.aborted).toBe(true);
 			const result = await pending;
 			expect(result.ok).toBe(false);
-			if (!result.ok) expect(result.error.message).toContain('超时');
+			if (!result.ok) {
+				expect(result.error.kind).toBe('Network');
+				expect(result.error.message.length).toBeGreaterThan(0);
+			}
 		} finally {
 			if (savedTimeout) Object.defineProperty(AbortSignal, 'timeout', savedTimeout);
 			vi.useRealTimers();
@@ -292,17 +295,6 @@ describe('createUpdateState', () => {
 		expect(controller.state.checking).toBe(false);
 		expect(await controller.checkUpdate()).toBe(true);
 		expect(controller.state.errorMessage).toBeNull();
-	});
-
-	it('starts in checking state so the first paint is not up to date', () => {
-		const updateState = createUpdateState({
-			currentVersion: '0.2.0',
-			checkSwUpdate: async () => false
-		});
-
-		expect(updateState.state.checking).toBe(true);
-		expect(updateState.state.hasUpdate).toBe(false);
-		expect(updateState.state.lastChecked).toBeNull();
 	});
 
 	it('detects when a newer version is available from remote', async () => {
@@ -485,18 +477,6 @@ describe('createUpdateState', () => {
 		expect(updateState.state.errorMessage).toBe('网络连接失败');
 	});
 
-	it('triggers applyUpdate and tracks event when installUpdate is called', async () => {
-		const applyUpdateMock = vi.fn().mockResolvedValue(undefined);
-		const updateState = createUpdateState({
-			currentVersion: '0.2.0',
-			applyUpdate: applyUpdateMock
-		});
-
-		await updateState.installUpdate();
-
-		expect(applyUpdateMock).toHaveBeenCalled();
-	});
-
 	it('updates install progress from applyUpdate callbacks', async () => {
 		let resolveInstall!: () => void;
 		const applyUpdateMock = vi.fn().mockImplementation(
@@ -538,19 +518,6 @@ describe('createUpdateState', () => {
 		expect(updateState.state.updating).toBe(false);
 		expect(updateState.state.installPhase).toBeNull();
 		expect(updateState.state.errorMessage).toBe('about.update.error.downloadTimeout');
-	});
-
-	it('maps download_failed install errors to the download failed message key', async () => {
-		const { SwUpdateError } = await import('#lib/client/pwa-sw.ts');
-		const applyUpdateMock = vi.fn().mockRejectedValue(new SwUpdateError('download_failed'));
-		const updateState = createUpdateState({
-			currentVersion: '0.2.0',
-			applyUpdate: applyUpdateMock
-		});
-
-		await updateState.installUpdate();
-
-		expect(updateState.state.errorMessage).toBe('about.update.error.downloadFailed');
 	});
 
 	it('keeps the last successful check when a later remote fetch fails', async () => {

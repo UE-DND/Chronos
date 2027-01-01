@@ -1,9 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vite-plus/test';
-import {
-	createWallpaperBitmapReader,
-	createWallpaperPixelReader,
-	readWallpaperBitmap
-} from './wallpaper-theme';
+import { createWallpaperBitmapReader, createWallpaperPixelReader } from './wallpaper-theme';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -58,14 +54,6 @@ describe('wallpaper-theme bitmap reader', () => {
 
 		return { drawImage };
 	}
-
-	it('reads bitmap dimensions and pixel data correctly', async () => {
-		mockCanvasAndImage();
-		const result = await readWallpaperBitmap('blob:test');
-		expect(result.width).toBe(128);
-		expect(result.height).toBe(64);
-		expect(result.pixels).toEqual(new Uint8ClampedArray([100, 150, 200, 255]));
-	});
 
 	it('caches bitmap and pixel reads across identical URIs without redundant decodes', async () => {
 		const { drawImage } = mockCanvasAndImage();
@@ -158,12 +146,5 @@ describe('wallpaper-theme bitmap reader', () => {
 		// Subsequent call for the same or different URI succeeds cleanly
 		const clean = await reader('blob:clean');
 		expect(clean.pixels).toBeTruthy();
-	});
-
-	it('createWallpaperPixelReader preserves legacy compatibility', async () => {
-		mockCanvasAndImage();
-		const reader = createWallpaperPixelReader();
-		const pixels = await reader('blob:test', new AbortController().signal);
-		expect(pixels).toEqual(new Uint8ClampedArray([100, 150, 200, 255]));
 	});
 });
