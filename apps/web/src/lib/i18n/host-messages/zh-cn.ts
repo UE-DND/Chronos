@@ -1,3 +1,4 @@
+import { zhCnStartup } from './startup';
 export const zhCn = {
 	'content.markdown.failed': '无法显示文档内容，请重试。',
 	'transfer.import.sourcesAria': '导入来源',
@@ -5,11 +6,7 @@ export const zhCn = {
 	'transfer.export.methodsAria': '导出方式',
 	'course.form.recurrence.label': '重复方式',
 	'plugins.progress.label': '安装插件：{name}',
-	'startup.failed': '启动未完成',
-	'startup.coreFailed': '无法准备本地应用数据，请重新启动后重试。',
-	'startup.pluginsFailed': '部分功能未能完成初始化。你可以重新启动，或先进入课表。',
-	'startup.restart': '重新启动',
-	'startup.enterTimetable': '进入课表',
+	...zhCnStartup,
 	'display.font.title': '字体大小',
 	'display.font.small': '小',
 	'display.font.standard': '标准',

@@ -87,12 +87,20 @@ describe('locale-sync', () => {
 
 	it('applySessionAppLocale updates engine without persisting preferences', async () => {
 		const savePreferences = vi.spyOn(engine.env.storage, 'savePreferences');
-		applySessionAppLocale(engine, 'en');
+		await applySessionAppLocale(engine, 'en');
 		expect(engine.locale).toBe('en');
 		expect(setParaglideLocale).toHaveBeenCalledWith('en', { reload: false });
 		expect(savePreferences).not.toHaveBeenCalled();
 	});
 
+	it('commits only the latest language when two requests overlap', async () => {
+		await Promise.all([
+			applySessionAppLocale(engine, 'en'),
+			applySessionAppLocale(engine, 'zh-cn')
+		]);
+		expect(engine.locale).toBe('zh-cn');
+		expect(setParaglideLocale).not.toHaveBeenCalledWith('en', { reload: false });
+	});
 	it('syncAppLocaleOnStartup follows the system language', () => {
 		mockBrowserNavigator(['en-GB']);
 		syncAppLocaleOnStartup(engine);

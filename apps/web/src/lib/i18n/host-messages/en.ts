@@ -1,3 +1,4 @@
+import { enStartup } from './startup';
 export const en = {
 	'content.markdown.failed': 'Unable to display this document. Try again.',
 	'transfer.import.sourcesAria': 'Import sources',
@@ -5,12 +6,7 @@ export const en = {
 	'transfer.export.methodsAria': 'Export methods',
 	'course.form.recurrence.label': 'Recurrence',
 	'plugins.progress.label': 'Installing plugin: {name}',
-	'startup.failed': 'Startup incomplete',
-	'startup.coreFailed': 'Local app data could not be prepared. Restart to try again.',
-	'startup.pluginsFailed':
-		'Some features could not finish initializing. Restart or open your timetable.',
-	'startup.restart': 'Restart',
-	'startup.enterTimetable': 'Open timetable',
+	...enStartup,
 	'display.font.title': 'Font size',
 	'display.font.small': 'Small',
 	'display.font.standard': 'Standard',

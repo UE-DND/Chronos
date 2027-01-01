@@ -56,6 +56,10 @@
 		"@chronos/plugin-source-cqut": "workspace:*"
 	},
 	"imports": {
+		"#host-messages-sync": {
+			"browser": "./src/lib/i18n/host-messages/sync-browser.ts",
+			"default": "./src/lib/i18n/host-messages/sync-node.ts"
+		},
 		"#lib/*": "./src/lib/*"
 	}
 }

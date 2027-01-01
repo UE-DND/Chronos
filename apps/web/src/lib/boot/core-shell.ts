@@ -5,21 +5,7 @@ import {
 	type ShellIconRef
 } from '@chronos/core';
 import { pwaInstallController } from '#lib/client/pwa-install.svelte.ts';
-import {
-	CORE_SHELL_MESSAGE_KEYS,
-	HOST_MESSAGES,
-	type HostMessageKey
-} from '#lib/i18n/host-messages.ts';
-
-const CORE_SHELL_PLUGIN_ID = 'core-shell';
-
-const pickShellMessages = (locale: 'zh-cn' | 'en') =>
-	Object.fromEntries(CORE_SHELL_MESSAGE_KEYS.map((key) => [key, HOST_MESSAGES[locale][key]]));
-
-const CORE_SHELL_MESSAGES = {
-	'zh-cn': pickShellMessages('zh-cn'),
-	en: pickShellMessages('en')
-} as const;
+import { CORE_SHELL_PLUGIN_ID, type HostMessageKey } from '#lib/i18n/host-messages/meta.ts';
 
 const BOTTOM_TABS = [
 	['timetable', 'tab.timetable', 10, 'view-week', 'view-week-fill', 'timetable'],
@@ -124,7 +110,6 @@ const MINE_ITEMS: ReadonlyArray<{
 ];
 
 export function registerHostShell(engine: ChronosEngine): void {
-	engine.i18nCatalog.register(CORE_SHELL_PLUGIN_ID, CORE_SHELL_MESSAGES);
 	const t = (key: string) => engine.translateForPlugin(CORE_SHELL_PLUGIN_ID, key);
 
 	for (const [id, labelKey, order, icon, iconFill, hostPanel] of BOTTOM_TABS) {

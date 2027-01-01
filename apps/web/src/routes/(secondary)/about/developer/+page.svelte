@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import type { AppLocale } from '@chronos/core';
 	import { Radio } from '@chronos/ui-kit';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
@@ -17,7 +18,9 @@
 	function selectLocale(locale: AppLocale) {
 		haptic.light();
 		trackEvent('settings_locale_change', { locale });
-		applySessionAppLocale(getAppEngine(), locale);
+		void applySessionAppLocale(getAppEngine(), locale).catch(() => {
+			snackbarKey('common.loadFailed');
+		});
 	}
 </script>
 
@@ -32,14 +35,13 @@
 				<MineRow
 					label={true}
 					title={hostT(option.id === 'en' ? 'display.locale.en' : 'display.locale.zh-cn')}
-					onclick={() => selectLocale(option.id)}
+					onclick={(event) => {
+						event.preventDefault();
+						selectLocale(option.id);
+					}}
 				>
 					{#snippet trailing()}
-						<Radio
-							name="developer-app-locale"
-							checked={selected}
-							onchange={() => selectLocale(option.id)}
-						/>
+						<Radio name="developer-app-locale" checked={selected} />
 					{/snippet}
 				</MineRow>
 			{/each}

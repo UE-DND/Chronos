@@ -38,6 +38,14 @@ test('starts and reloads offline without idle callbacks or a touch', async ({ pa
 	await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
 	await expect(page.locator('[data-startup-state]')).toHaveCount(0);
 	await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
+
+	await page.goto('/Chronos/about/developer');
+	await page.getByText('English', { exact: true }).first().click();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	await expect(page.getByText('Developer', { exact: true }).first()).toBeVisible();
+	await page.getByText('简体中文', { exact: true }).first().click();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+	await expect(page.getByText('开发者页面', { exact: true }).first()).toBeVisible();
 });
 
 test('opens the install dialog on demand offline and remembers snoozing', async ({
@@ -174,5 +182,23 @@ test.describe('bounded startup failures', () => {
 		await page.getByRole('tab', { name: '我的', exact: true }).click();
 		await page.getByRole('link', { name: '导入课程表', exact: true }).click();
 		await expect(page.locator('[data-startup-state="failed"]')).toBeVisible();
+	});
+});
+
+test.describe('session language', () => {
+	test.use({ serviceWorkers: 'block' });
+	test('keeps the active dictionary and selection after a language download fails', async ({
+		page
+	}) => {
+		await page.goto('/Chronos/about/developer');
+		const english = page.getByText('English', { exact: true }).first();
+		await expect(english).toBeVisible();
+		await page.route('**/_app/immutable/**/*.js', (route) => route.abort());
+		await english.click();
+		await expect(page.getByText('加载失败，请重试', { exact: true })).toBeVisible();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+		await expect(page.getByText('开发者页面', { exact: true }).first()).toBeVisible();
+		await expect(page.getByRole('radio', { name: '简体中文' })).toBeChecked();
+		await expect(page.locator('body')).not.toContainText('developer.markdown');
 	});
 });

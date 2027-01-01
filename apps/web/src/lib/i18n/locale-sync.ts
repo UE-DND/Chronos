@@ -1,5 +1,6 @@
 import type { AppLocale, ChronosEngine } from '@chronos/core';
 import { getTextDirection, setLocale as setParaglideLocale } from '#lib/paraglide/runtime.js';
+import { ensureHostLocaleRegistered } from '#lib/i18n/host-messages/loader.ts';
 
 export const APP_LOCALES: ReadonlyArray<{ id: AppLocale; label: string }> = [
 	{ id: 'zh-cn', label: '简体中文' },
@@ -52,8 +53,22 @@ export function syncParaglideLocale(locale: AppLocale): void {
 	}
 }
 
-/** Apply locale for the current session only (does not persist to preferences). */
-export function applySessionAppLocale(engine: ChronosEngine, locale: AppLocale): void {
+const pendingLocales = new WeakMap<ChronosEngine, symbol>();
+
+/** Keep the previous language visible until the latest request can be committed. */
+export async function applySessionAppLocale(
+	engine: ChronosEngine,
+	locale: AppLocale
+): Promise<void> {
+	const request = Symbol();
+	pendingLocales.set(engine, request);
+	try {
+		await ensureHostLocaleRegistered(engine, locale);
+	} catch (error) {
+		if (pendingLocales.get(engine) === request) throw error;
+		return;
+	}
+	if (pendingLocales.get(engine) !== request) return;
 	engine.setLocale(locale);
 	syncParaglideLocale(locale);
 }

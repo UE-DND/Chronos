@@ -1,7 +1,7 @@
 import { StorageClearError } from '@chronos/core';
 import { ChronosEngine } from '@chronos/core';
 import { createWebChronosEnv, type WebProviderOptions } from '#lib/providers/index.ts';
-import { ReactiveChronosController } from '@chronos/ui-kit';
+import { ReactiveChronosController } from '@chronos/ui-kit/reactivity/engine-controller.svelte.ts';
 import { getOverlayHistoryPort } from '#lib/navigation/nav-coordinator.ts';
 import { resolveActiveProfile } from '#lib/boot/profile-registry.ts';
 import { registerHostShell } from '#lib/boot/core-shell.ts';
@@ -15,8 +15,13 @@ import {
 import { snackbar } from '#lib/components/ui/snackbar-state.svelte.ts';
 import { bindAnalyticsPort, trackEvent } from '#lib/client/analytics.ts';
 import { deploymentHasServerPlugins } from '#lib/boot/plugin-proxy-meta.generated.ts';
+import { enStartup, zhCnStartup } from '#lib/i18n/host-messages/startup.ts';
+import { HOST_UI_PLUGIN_ID } from '#lib/i18n/host-messages/meta.ts';
 import { detectSystemAppLocale, syncAppLocaleOnStartup } from '#lib/i18n/locale-sync.ts';
-import { HOST_MESSAGES, HOST_UI_PLUGIN_ID } from '#lib/i18n/host-messages.ts';
+import {
+	ensureHostLocaleRegistered,
+	registerHostLocaleSyncIfAvailable
+} from '#lib/i18n/host-messages/loader.ts';
 import { openCourseDetail } from '#lib/timetable/course-detail.svelte.ts';
 import {
 	createCoursePaletteRef,
@@ -42,16 +47,21 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 		}
 	});
 	bindAnalyticsPort(env.analytics);
+	const initialLocale = detectSystemAppLocale();
 	const engine = new ChronosEngine({
 		env,
-		initialLocale: detectSystemAppLocale(),
-		presetI18nCatalogs: [{ pluginId: HOST_UI_PLUGIN_ID, messages: HOST_MESSAGES }],
+		initialLocale,
 		onNotification: (message) => {
 			if (typeof window !== 'undefined') {
 				snackbar(message);
 			}
 		}
 	});
+	if (!registerHostLocaleSyncIfAvailable(engine, initialLocale)) {
+		engine.i18nCatalog.register(HOST_UI_PLUGIN_ID, {
+			[initialLocale]: initialLocale === 'en' ? enStartup : zhCnStartup
+		});
+	}
 	env.coursePresentation = createWebCoursePresentationPort(paletteRef, () => engine);
 	return engine;
 }
@@ -116,7 +126,10 @@ class HostBootstrapSession {
 		const engine = this.ensureEngine(options);
 		return (this.coreReady ??= appStartup
 			.prepareCore(async () => {
-				await engine.init();
+				await Promise.all([
+					engine.init(),
+					ensureHostLocaleRegistered(engine, detectSystemAppLocale())
+				]);
 				this.assertActive();
 				registerHostShell(engine);
 				await this.plugins!.prepareProfile(resolveActiveProfile());
