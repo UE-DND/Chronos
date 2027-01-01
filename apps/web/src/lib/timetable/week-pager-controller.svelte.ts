@@ -87,13 +87,9 @@ export function createWeekPagerController(options: {
 		paintWeek = context?.displayedWeek ?? 0;
 		position();
 	}
-	function expand() {
-		clearTimeout(collapseTimer);
-		neighbors = true;
-	}
 	function collapse() {
 		clearTimeout(collapseTimer);
-		if (held || gestureStart !== null) return;
+		if (!neighbors || held || gestureStart !== null) return;
 		const task = generation;
 		collapseTimer = setTimeout(() => {
 			if (task === generation) neighbors = false;
@@ -140,8 +136,12 @@ export function createWeekPagerController(options: {
 			Math.abs(node.scrollLeft - settledOffset) <= TIMETABLE_POINTER_THRESHOLD_PX
 		)
 			return;
-		// Touch swipes are clamped to ±1 page (already mounted); only expand for multi-page scrolling.
-		if (!touch?.isActive) expand();
+		// Native paging can cross multiple weeks. A click or vertical wheel alone
+		// must not mount two extra grids.
+		if (!touch?.isActive && !neighbors) {
+			clearTimeout(collapseTimer);
+			neighbors = true;
+		}
 		if (gestureStart === null) {
 			generation++;
 			gestureStart = context.displayedWeek;
@@ -228,10 +228,8 @@ export function createWeekPagerController(options: {
 		element.addEventListener('scrollend', settled, eventOptions);
 		element.addEventListener(
 			'pointerdown',
-			(event) => {
+			() => {
 				held = true;
-				// Wait for touch scrolling so mounting extra weeks does not swallow iOS taps.
-				if (active && event.pointerType !== 'touch') expand();
 			},
 			eventOptions
 		);
@@ -247,17 +245,6 @@ export function createWeekPagerController(options: {
 			...eventOptions,
 			capture: true
 		});
-		for (const type of ['wheel', 'keydown'])
-			element.addEventListener(
-				type,
-				() => {
-					if (active) {
-						expand();
-						collapse();
-					}
-				},
-				eventOptions
-			);
 		const observer = new ResizeObserver((entries) => {
 			if (node !== element) return;
 			cachedPageWidth = measurePageWidth(element, entries?.[0]);
