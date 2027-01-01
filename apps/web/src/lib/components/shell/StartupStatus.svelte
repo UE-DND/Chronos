@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { tick, getContext } from 'svelte';
+	import type { Component } from 'svelte';
+	import { withStartupDeadline } from '#lib/boot/startup-deadline.ts';
 	import { appStartup } from '#lib/boot/startup.svelte.ts';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
@@ -8,22 +10,41 @@
 	import { isShellRoute } from '#lib/navigation/routes.ts';
 	import Button from '#lib/components/ui/Button.svelte';
 	import LoadingIndicator from '#lib/components/ui/LoadingIndicator.svelte';
-	import RouteMotionWarmup from './RouteMotionWarmup.svelte';
 	import { getHostPlatform } from '#lib/platform/host-platform.ts';
 	import { isReducedMotionActive } from '#lib/navigation/route-motion-controller.svelte.ts';
 
 	const shellTab = getContext<ShellTabController>('shellTab');
 	let motionReady = $state(false);
+	let RouteMotionWarmup = $state<Component<{ onready: () => void }> | null>(null);
 	const platform = getHostPlatform();
 	const needsMotionWarmup =
 		platform.isNative && platform.platformType === 'android' && !isReducedMotionActive();
+	$effect(() => {
+		if (!needsMotionWarmup || motionReady || RouteMotionWarmup) return;
+		const ac = new AbortController();
+		void withStartupDeadline(
+			'motion-warmup',
+			1000,
+			() => import('./RouteMotionWarmup.svelte'),
+			ac.signal
+		).then(
+			(module) => {
+				if (!ac.signal.aborted) RouteMotionWarmup = module.default;
+			},
+			() => {
+				if (!ac.signal.aborted) motionReady = true;
+			}
+		);
+		return () => ac.abort();
+	});
 	const startupState = $derived(appStartup.state);
 	const failed = $derived(startupState.core === 'failed' || startupState.plugins === 'failed');
 	const showing = $derived(
 		startupState.core === 'failed' ||
 			(startupState.core === 'ready' &&
 				startupState.plugins !== 'ready' &&
-				(!startupState.timetableFallback || !isShellRoute(page.url.pathname)))
+				(!(startupState.shellReady || startupState.timetableFallback) ||
+					!isShellRoute(page.url.pathname)))
 	);
 	$effect(() => {
 		if (startupState.core !== 'ready' && startupState.core !== 'failed') return;
@@ -53,7 +74,7 @@
 	}
 </script>
 
-{#if startupState.core === 'ready' && !showing && needsMotionWarmup && !motionReady}
+{#if startupState.core === 'ready' && !showing && needsMotionWarmup && !motionReady && RouteMotionWarmup}
 	<RouteMotionWarmup onready={() => (motionReady = true)} />
 {/if}
 

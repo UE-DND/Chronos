@@ -157,8 +157,17 @@ test.describe('bounded startup failures', () => {
 			finished();
 		});
 		await page.goto('/Chronos/');
+		await expect(page.getByRole('tab', { name: '课表', exact: true })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
+		expect(
+			await page.evaluate(() => performance.getEntriesByName('chronos-plugins-ready').length)
+		).toBe(0);
+		await page.getByRole('tab', { name: '我的', exact: true }).click();
+		await page.getByRole('link', { name: '导入课程表', exact: true }).click();
 		await expect(page.locator('[data-startup-state="loading"]')).toBeVisible();
-		expect(await page.evaluate(() => window.__chronosStartupDisplayReady === true)).toBe(false);
 		await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
 		await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
 		await page.clock.runFor(10_100);

@@ -22,7 +22,7 @@ import { dispatchSystemBack, navigateForward } from '#lib/navigation/nav-coordin
 import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 import { createTodayWidgetSyncService, type TodayWidgetSyncService } from './today-widget-sync';
-import { registerHyperellipse } from 'hyperellipse';
+import { ensureHyperellipseIfNeeded } from './hyperellipse-loader';
 import { resolveTodayTab } from '#lib/shell/resolve-navigation-tab.ts';
 
 export type PlatformBootstrapDeps = {
@@ -137,7 +137,7 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 				})
 			);
 
-			registerHyperellipse();
+			void ensureHyperellipseIfNeeded();
 			own(() => connectivity.destroy());
 			connectivity.init();
 			const retry = () => {

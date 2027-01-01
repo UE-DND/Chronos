@@ -1,9 +1,36 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { withStartupDeadline } from './startup-deadline';
 import { createStartupController } from './startup.svelte';
 
 afterEach(() => vi.useRealTimers());
 
 describe('startup readiness', () => {
+	it('lets the shell proceed after a stalled motion import and ignores a late module', async () => {
+		vi.useFakeTimers();
+		const chunk = Promise.withResolvers<string>();
+		const outcome = withStartupDeadline('motion-warmup', 1000, () => chunk.promise).catch(
+			() => 'skip'
+		);
+		await vi.advanceTimersByTimeAsync(1000);
+		chunk.resolve('run');
+		expect(await outcome).toBe('skip');
+	});
+	it('keeps the shell available when background plugins time out without reporting full readiness', async () => {
+		vi.useFakeTimers();
+		const boot = createStartupController(vi.fn());
+		await boot.prepareCore(async () => {});
+		const plugins = Promise.withResolvers<void>();
+		const pending = boot.restorePlugins(() => plugins.promise);
+		boot.markShellReady();
+		expect(boot.state).toMatchObject({ shellReady: true, plugins: 'running' });
+		const rejected = expect(pending).rejects.toThrow('plugins');
+		await vi.advanceTimersByTimeAsync(10000);
+		await rejected;
+		plugins.resolve();
+		await vi.runAllTimersAsync();
+		expect(boot.state).toMatchObject({ shellReady: true, plugins: 'failed' });
+	});
+
 	it('bounds core startup and never accepts a late completion', async () => {
 		vi.useFakeTimers();
 		const report = vi.fn();

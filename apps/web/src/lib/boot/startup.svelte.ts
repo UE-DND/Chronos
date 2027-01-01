@@ -6,6 +6,7 @@ type StartupState = {
 	readonly core: Phase;
 	readonly plugins: Phase;
 	readonly display: 'pending' | 'loading' | 'content' | 'error';
+	readonly shellReady: boolean;
 	readonly timetableFallback: boolean;
 	readonly failure: { stage: Stage; elapsedMs: number; reason: string } | null;
 };
@@ -13,6 +14,7 @@ const initial = (): StartupState => ({
 	core: 'pending',
 	plugins: 'pending',
 	display: 'pending',
+	shellReady: false,
 	timetableFallback: false,
 	failure: null
 });
@@ -63,6 +65,9 @@ export function createStartupController(
 		},
 		restorePlugins<T>(work: () => Promise<T>) {
 			return run('plugins', 10_000, work);
+		},
+		markShellReady() {
+			if (state.plugins === 'running') state = { ...state, shellReady: true };
 		},
 		enterTimetable() {
 			if (state.core !== 'ready' || state.plugins !== 'failed') return false;

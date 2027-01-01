@@ -66,9 +66,9 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 	return engine;
 }
 
-async function applyThemeFromPreferences(engine: ChronosEngine): Promise<void> {
-	const prefs = await engine.storage.getPreferences();
-	syncAppLocaleOnStartup(engine);
+function applyThemeFromPreferences(engine: ChronosEngine): void {
+	const prefs = engine.state.userPreferences;
+
 	engine.setTheme(engine.resolveThemeId(prefs.visualThemeId));
 }
 
@@ -128,13 +128,15 @@ class HostBootstrapSession {
 			.prepareCore(async () => {
 				await Promise.all([
 					engine.init(),
-					ensureHostLocaleRegistered(engine, detectSystemAppLocale())
+					ensureHostLocaleRegistered(engine, detectSystemAppLocale()),
+					this.plugins!.preload()
 				]);
 				this.assertActive();
+				syncAppLocaleOnStartup(engine);
 				registerHostShell(engine);
 				await this.plugins!.prepareProfile(resolveActiveProfile());
 				this.assertActive();
-				await applyThemeFromPreferences(engine);
+				applyThemeFromPreferences(engine);
 				return engine;
 			})
 			.then(() => {
@@ -154,9 +156,12 @@ class HostBootstrapSession {
 		this.assertActive();
 		if (this.pluginsReady) return;
 		this.pluginsReady = appStartup.restorePlugins(async () => {
-			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 			this.assertActive();
-			await this.plugins!.init();
+			await this.plugins!.init(() => {
+				this.assertActive();
+				applyThemeFromPreferences(engine);
+				appStartup.markShellReady();
+			});
 			this.assertActive();
 			const preferred = engine.state.userPreferences.visualThemeId;
 			if (preferred && !engine.themes.isSelectable(preferred)) {
@@ -172,7 +177,7 @@ class HostBootstrapSession {
 					);
 				if (!couldRecover) await engine.revertToDefaultThemes();
 			}
-			await applyThemeFromPreferences(engine);
+			applyThemeFromPreferences(engine);
 		});
 		void this.pluginsReady.catch(() => {});
 	}
@@ -267,7 +272,7 @@ async function performAppReset(
 			try {
 				await service.prepareProfile(profile);
 				await service.init();
-				await applyThemeFromPreferences(engine);
+				applyThemeFromPreferences(engine);
 			} catch (restoreError) {
 				console.error('[app-engine] Could not resume after failed data transaction:', restoreError);
 			}

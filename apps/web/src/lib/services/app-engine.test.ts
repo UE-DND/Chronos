@@ -310,7 +310,7 @@ describe('app-engine bootstrap', () => {
 		}
 	});
 	it('retains a failed full-readiness attempt without restarting plugin initialization', async () => {
-		await ensureEngineReady({ database: createMockDb(), localStorage: new MockLocalStorage() });
+		getAppEngine({ database: createMockDb(), localStorage: new MockLocalStorage() });
 		const initialize = vi
 			.spyOn(getOfficialPluginService(), 'init')
 			.mockRejectedValue(new Error('plugin initialization failed'));

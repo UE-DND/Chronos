@@ -20,12 +20,14 @@ import type {
 	PlatformType
 } from '@chronos/core';
 
+const utf8Encoder = new TextEncoder();
+
 /** Web runtime port: SHA-256 via Web Crypto. */
 export class WebRuntimeProvider implements IRuntimeService {
 	readonly platform = 'web' as const;
 
 	async sha256(data: string | Uint8Array): Promise<string> {
-		const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+		const bytes = typeof data === 'string' ? utf8Encoder.encode(data) : data;
 		const hashBuffer = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer);
 		return Array.from(new Uint8Array(hashBuffer), (b) => b.toString(16).padStart(2, '0')).join('');
 	}

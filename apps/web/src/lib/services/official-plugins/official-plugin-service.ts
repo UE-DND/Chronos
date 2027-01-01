@@ -42,6 +42,9 @@ import {
 export type { HostPluginPreparation, InstalledOfficialPluginRecord, PluginInstallStage };
 export { OfficialPluginInstallQueue };
 
+// The clock plugin can restore a frozen date, changing the first displayed week.
+const BACKGROUND_PLUGINS = new Set(['codec-share', 'tool-qrcode', 'source-cqut', 'tool-error-log']);
+
 class PluginReplacementRollbackError extends AggregateError {
 	constructor(pluginId: string, cause: unknown, rollbackError: unknown) {
 		super(
@@ -178,6 +181,11 @@ export class OfficialPluginService implements Disposable {
 		this.engine.assertPluginRemovable(id);
 	}
 
+	preload(): Promise<void> {
+		if (this.disposed) return Promise.resolve();
+		return this.hostUpdates.preload();
+	}
+
 	async prepareProfile(profile: ChronosProfile): Promise<void> {
 		this.lifecycle.signal.throwIfAborted();
 		validateProfile(profile);
@@ -229,6 +237,11 @@ export class OfficialPluginService implements Disposable {
 	}
 
 	async retryPreinstall(): Promise<void> {
+		await this.restorePreinstalls(() => true);
+		this.installedStore.notify();
+	}
+
+	private async restorePreinstalls(include: (id: string) => boolean): Promise<void> {
 		if (!this.profile) return;
 		const healthyIds = new Set(
 			this.listInstalled()
@@ -236,7 +249,7 @@ export class OfficialPluginService implements Disposable {
 				.map((record) => record.manifest.id)
 		);
 		for (const entry of this.profile.preinstall) {
-			if (healthyIds.has(entry.id)) continue;
+			if (!include(entry.id) || healthyIds.has(entry.id)) continue;
 			this.lifecycle.signal.throwIfAborted();
 			try {
 				const cached = this.installedStore.find(entry.id);
@@ -254,23 +267,52 @@ export class OfficialPluginService implements Disposable {
 		}
 		for (const id of this.installedStore.getRemoved()) {
 			const record = this.installedStore.find(id);
-			if (record && this.isPreinstalledPlugin(id)) await this.installedStore.upsert(record);
+			if (include(id) && record && this.isPreinstalledPlugin(id))
+				await this.installedStore.upsert(record);
 		}
-		this.installedStore.notify();
 	}
 
-	async init(): Promise<void> {
-		return (this.initPromise ??= this.initialize().catch((error) => {
+	async init(onShellReady?: () => void): Promise<void> {
+		return (this.initPromise ??= this.initialize(onShellReady).catch((error) => {
 			this.initPromise = undefined;
 			throw error;
 		}));
 	}
 
-	private async initialize(): Promise<void> {
+	private async initialize(onShellReady?: () => void): Promise<void> {
 		if (this.initialized || this.disposed) return;
 		await this.hostUpdates.start(this.lifecycle.signal);
-		await this.activateInstalledFromCache();
-		await this.retryPreinstall();
+		// Unknown plugins can contribute tabs or calendar data. Only defer known
+		// background providers and official themes that aren't selected.
+		const deferred = new Set<string>();
+		if (onShellReady) {
+			const preferred = this.engine.state.userPreferences.visualThemeId;
+			for (const entry of this.profile?.preinstall ?? []) {
+				if (BACKGROUND_PLUGINS.has(entry.id)) deferred.add(entry.id);
+			}
+			for (const { manifest, manifestUrl } of this.installedStore.getCache()) {
+				if (!isOfficialCatalogManifestUrl(manifestUrl, manifest.id)) continue;
+				if (
+					BACKGROUND_PLUGINS.has(manifest.id) ||
+					(manifest.type === 'theme' &&
+						manifest.themeId &&
+						manifest.themeId !== preferred &&
+						manifest.id !== this.profile?.defaultTheme.pluginId)
+				)
+					deferred.add(manifest.id);
+			}
+		}
+		const critical = (id: string) => !deferred.has(id);
+		await this.activateInstalledFromCache({ include: critical });
+		await this.restorePreinstalls(critical);
+		this.lifecycle.signal.throwIfAborted();
+		onShellReady?.();
+		if (deferred.size) {
+			const background = (id: string) => deferred.has(id);
+			await this.activateInstalledFromCache({ include: background });
+			await this.restorePreinstalls(background);
+		}
+		this.lifecycle.signal.throwIfAborted();
 		this.initialized = true;
 		this.installedStore.notify();
 		if (!this.skipNextHostSync && this.hostUpdates.hostBuild?.target !== 'mobile')
@@ -404,11 +446,18 @@ export class OfficialPluginService implements Disposable {
 		}
 	}
 
-	private async activateCachedRecord(record: InstalledOfficialPluginRecord): Promise<boolean> {
+	private async activateCachedRecord(
+		record: InstalledOfficialPluginRecord,
+		batch?: {
+			previous: Promise<void>;
+			finish: () => void;
+			refresh: () => Promise<unknown>;
+			styles?: DocumentFragment;
+		}
+	): Promise<boolean> {
 		return this.operations.run(
 			record.manifest.id,
 			async ({ signal }) => {
-				await this.installedStore.load();
 				signal.throwIfAborted();
 				const current = this.installedStore.find(record.manifest.id);
 				if (!current || current.revision !== record.revision || !this.isCompatible(current)) {
@@ -422,12 +471,24 @@ export class OfficialPluginService implements Disposable {
 					return true;
 				let activated = false;
 				try {
-					await this.runtimeActivator.activate(record);
+					await this.runtimeActivator.activate(record, {
+						beforeRegister: batch?.previous,
+						styles: batch?.styles,
+						signal
+					});
 					activated = true;
-					await this.installedStore.load();
+					if (batch) {
+						batch.finish();
+						await batch.refresh();
+					} else await this.installedStore.load();
 					signal.throwIfAborted();
 					const retained = this.installedStore.find(record.manifest.id);
-					if (!retained || retained.revision !== record.revision || !this.isCompatible(retained)) {
+					if (
+						this.installedStore.hostChanged ||
+						!retained ||
+						retained.revision !== record.revision ||
+						!this.isCompatible(retained)
+					) {
 						await this.runtimeActivator.deactivate(record.manifest.id, { revertThemes: false });
 						this.activeVersions.delete(record.manifest.id);
 						this.reconcileRequested = true;
@@ -472,10 +533,15 @@ export class OfficialPluginService implements Disposable {
 		});
 	}
 
-	private async activateInstalledFromCache(options?: { skipIds?: Set<string> }): Promise<void> {
+	private async activateInstalledFromCache(options?: {
+		skipIds?: Set<string>;
+		include?: (id: string) => boolean;
+	}): Promise<void> {
+		const eligible: InstalledOfficialPluginRecord[] = [];
 		for (const record of this.installedStore.getCache()) {
 			this.lifecycle.signal.throwIfAborted();
 			const id = record.manifest.id;
+			if (options?.include && !options.include(id)) continue;
 			if (options?.skipIds?.has(id) || this.operations.isBusy(id)) {
 				this.reconcileAfterOperation(id);
 				continue;
@@ -494,18 +560,49 @@ export class OfficialPluginService implements Disposable {
 				continue;
 			}
 			if (!this.runtimeActivator.isActive(id)) {
-				try {
-					if (!(await this.activateCachedRecord(record))) continue;
-					this.markReady(id);
-					this.installedStore.notify();
-				} catch (err) {
-					this.lifecycle.signal.throwIfAborted();
-					if (isAbortError(err)) continue;
-					this.markFailure(id, err);
-					console.error(`[OfficialPluginService] Failed to load plugin ${id}:`, err);
-				}
+				eligible.push(record);
 			}
 		}
+		if (eligible.length === 0) return;
+		// Reserve each operation until the shared post-activation revision check.
+		// A failed/skipped item also releases its successor, but cannot bypass an earlier item.
+		let previous = Promise.resolve();
+		const turns = eligible.map(() => {
+			let finish!: () => void;
+			const done = new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			const turn = { previous, finish };
+			previous = Promise.all([previous, done]).then(() => {});
+			return turn;
+		});
+		const styles =
+			typeof document !== 'undefined' && eligible.length > 1
+				? document.createDocumentFragment()
+				: undefined;
+		let refreshed: Promise<unknown> | undefined;
+		const refresh = () => (refreshed ??= previous.then(() => this.installedStore.load()));
+		let anyReady = false;
+		await Promise.all(
+			eligible.map(async (record, index) => {
+				const id = record.manifest.id;
+				const turn = turns[index]!;
+				try {
+					if (!(await this.activateCachedRecord(record, { ...turn, refresh, styles }))) return;
+					this.markReady(id);
+					anyReady = true;
+				} catch (err) {
+					if (this.lifecycle.signal.aborted || isAbortError(err)) return;
+					this.markFailure(id, err);
+					console.error(`[OfficialPluginService] Failed to load plugin ${id}:`, err);
+				} finally {
+					turn.finish();
+				}
+			})
+		);
+		this.lifecycle.signal.throwIfAborted();
+		if (styles?.childNodes.length) document.head.appendChild(styles);
+		if (anyReady && this.initialized) this.installedStore.notify();
 	}
 
 	onChanged(listener: () => void): Disposable {

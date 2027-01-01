@@ -2,7 +2,6 @@
 	import { browser } from '$app/env';
 	import { appStartup } from '#lib/boot/startup.svelte.ts';
 	import { getContext } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
@@ -13,13 +12,13 @@
 	import BottomTabBar from '#lib/components/BottomTabBar.svelte';
 	import AdaptiveEdgeBar from '#lib/components/ui/AdaptiveEdgeBar.svelte';
 	import TimetableWeekBadge from '#lib/components/timetable/TimetableWeekBadge.svelte';
+	import MountableSlotOutlet from '@chronos/ui-kit/plugin-screen/MountableSlotOutlet.svelte';
+	import { createPluginUiProps } from '@chronos/ui-kit/plugin-screen/plugin-ui-props.ts';
+	import { resolvePluginScreenSlot } from '@chronos/ui-kit/plugin-screen/resolve-plugin-screen-slot.ts';
 	import {
-		MountableSlotOutlet,
-		createPluginUiProps,
-		resolvePluginScreenSlot,
 		createEdgeBarActions,
 		setEdgeBarActions
-	} from '@chronos/ui-kit';
+	} from '@chronos/ui-kit/plugin-screen/edge-bar-actions.svelte.ts';
 	import { resolveLocalizedText } from '@chronos/core';
 	import EdgeBarActionButtons from '#lib/components/ui/EdgeBarActionButtons.svelte';
 	import { getAppController } from '#lib/services/app-engine.ts';
@@ -33,7 +32,7 @@
 	const edgeActions = createEdgeBarActions();
 	setEdgeBarActions(edgeActions);
 	const presentation = getNavigationPresentation();
-	const compactLandscape = new MediaQuery('(orientation: landscape) and (max-height: 500px)');
+	const compactLandscape = $derived(shell.state.compactLandscape);
 	const activeTab = $derived(
 		controller.getSlots('shell.bottom-bar.tab').find((tab) => tab.id === shellTab.activeTabId)
 	);
@@ -82,7 +81,9 @@
 	);
 
 	const ready = $derived(
-		appStartup.state.plugins === 'ready' || appStartup.state.timetableFallback
+		appStartup.state.shellReady ||
+			appStartup.state.plugins === 'ready' ||
+			appStartup.state.timetableFallback
 	);
 	let markedVisible = false;
 
@@ -142,21 +143,21 @@
 					{#if activeTab?.hostPanel === 'timetable' && timetableScreen.state.currentTimetable}
 						<TimetableWeekBadge screen={timetableScreen} />
 					{/if}
-					{#if compactLandscape.current && activePluginId && pluginTitle}
+					{#if compactLandscape && activePluginId && pluginTitle}
 						<h1 class="ui-heading-text edge-bar-title" title={pluginTitle} aria-label={pluginTitle}>
 							{pluginTitle}
 						</h1>
 					{/if}
 				{/snippet}
 				{#snippet content()}
-					{#if compactLandscape.current && activePluginId && pluginRail && railProps}
+					{#if compactLandscape && activePluginId && pluginRail && railProps}
 						{#key activePluginId}
 							<MountableSlotOutlet component={pluginRail} props={railProps} class="w-full" />
 						{/key}
 					{/if}
 				{/snippet}
 				{#snippet bottom()}
-					{#if compactLandscape.current && activePluginId && edgeActions.get(activePluginId).length}
+					{#if compactLandscape && activePluginId && edgeActions.get(activePluginId).length}
 						<EdgeBarActionButtons
 							actions={edgeActions.get(activePluginId)}
 							orientation="vertical"

@@ -9,6 +9,7 @@ import {
 	parseColorThemeJson,
 	parseIconThemeJson
 } from '@chronos/core';
+import { ensureHyperellipseIfNeeded } from '#lib/platform/hyperellipse-loader.ts';
 import { loadEsmPluginFromCode } from './plugin-bundle';
 import { PLUGIN_ASSET_SPECS, type InstalledOfficialPluginRecord } from './official-plugin-types';
 
@@ -46,14 +47,15 @@ export class OfficialPluginRuntimeActivator {
 		return this.activeHandles.has(pluginId);
 	}
 
-	private injectCss(pluginId: string, css: string): void {
+	private injectCss(pluginId: string, css: string, styles?: DocumentFragment): void {
 		if (typeof document === 'undefined') return;
 		this.removeCss(pluginId);
 		const el = document.createElement('style');
 		el.setAttribute('data-plugin-id', pluginId);
 		el.textContent = css;
-		document.head.appendChild(el);
+		(styles ?? document.head).appendChild(el);
 		this.styleElements.set(pluginId, el);
+		void ensureHyperellipseIfNeeded(css);
 	}
 
 	private removeCss(pluginId: string): void {
@@ -68,23 +70,52 @@ export class OfficialPluginRuntimeActivator {
 
 	async activate(
 		record: InstalledOfficialPluginRecord,
-		options?: { deferAcceptance?: boolean }
+		options?: {
+			deferAcceptance?: boolean;
+			beforeRegister?: Promise<void>;
+			signal?: AbortSignal;
+			styles?: DocumentFragment;
+		}
 	): Promise<Disposable> {
 		const manifest = record.manifest;
+		const assetChecks: Array<{ content: string; expected: string }> = [];
 		for (const { urlField, hashField, recordField } of PLUGIN_ASSET_SPECS) {
 			const url = manifest[urlField];
 			const expected = manifest[hashField];
 			const content = record[recordField];
 			if (!url && content == null) continue;
-			if (
-				!url ||
-				!content ||
-				!expected ||
-				(await this.engine.runtime.sha256(content)).toLowerCase() !== expected.toLowerCase()
-			) {
+			if (!url || !content || !expected) {
+				throw new Error('Cached plugin integrity mismatch');
+			}
+			assetChecks.push({ content, expected });
+		}
+
+		// Run all asset SHA-256 checks and cached wallpaper read/digest in parallel.
+		const wallpaperPromise =
+			record.wallpaperBlob || record.wallpaperAssetId
+				? (async () => {
+						const blob =
+							record.wallpaperBlob ??
+							(record.wallpaperAssetId
+								? await this.images.get(record.wallpaperAssetId)
+								: undefined);
+						if (!blob) return undefined;
+						const digest = await this.engine.runtime.sha256(
+							new Uint8Array(await blob.arrayBuffer())
+						);
+						return { blob, digest };
+					})()
+				: undefined;
+		const [assetDigests, resolved] = await Promise.all([
+			Promise.all(assetChecks.map(({ content }) => this.engine.runtime.sha256(content))),
+			wallpaperPromise
+		]);
+		for (let i = 0; i < assetChecks.length; i++) {
+			if (assetDigests[i]!.toLowerCase() !== assetChecks[i]!.expected.toLowerCase()) {
 				throw new Error('Cached plugin integrity mismatch');
 			}
 		}
+
 		const parsedColorTheme = record.colorsJson
 			? parseColorThemeJson(JSON.parse(record.colorsJson))
 			: undefined;
@@ -93,24 +124,24 @@ export class OfficialPluginRuntimeActivator {
 			: undefined;
 		const wallpaper = parsedColorTheme?.wallpaper;
 		let verifiedWallpaper: Blob | undefined;
-		if (record.wallpaperAssetId || wallpaper) {
-			const blob =
-				record.wallpaperBlob ??
-				(record.wallpaperAssetId ? await this.images.get(record.wallpaperAssetId) : undefined);
+		if (record.wallpaperAssetId || record.wallpaperBlob || wallpaper) {
 			if (
-				!blob ||
+				!resolved ||
 				!wallpaper ||
-				(
-					await this.engine.runtime.sha256(new Uint8Array(await blob.arrayBuffer()))
-				).toLowerCase() !== wallpaper.sha256.toLowerCase()
+				resolved.digest.toLowerCase() !== wallpaper.sha256.toLowerCase()
 			) {
 				throw new Error('Cached wallpaper integrity mismatch');
 			}
-			verifiedWallpaper = blob;
+			verifiedWallpaper = resolved.blob;
 		}
+		options?.signal?.throwIfAborted();
+		const plugin = await this.prepareBundledPlugin(record);
+		if (options?.beforeRegister) await options.beforeRegister;
+		options?.signal?.throwIfAborted();
 		await this.deactivate(manifest.id);
+		options?.signal?.throwIfAborted();
 
-		if (record.cssCode) this.injectCss(manifest.id, record.cssCode);
+		if (record.cssCode) this.injectCss(manifest.id, record.cssCode, options?.styles);
 
 		const disposables: Disposable[] = [];
 		try {
@@ -135,7 +166,7 @@ export class OfficialPluginRuntimeActivator {
 				disposables.push(this.engine.iconThemes.registerIconTheme(iconTheme, manifest.id));
 			}
 
-			const instance = await this.activateBundledPlugin(record);
+			const instance = await this.engine.loadPlugin(plugin, { deferAcceptance: true });
 			disposables.push(instance);
 			this.pendingAcceptance.set(manifest.id, instance);
 			if (record.code && staticColorTheme) {
@@ -194,9 +225,7 @@ export class OfficialPluginRuntimeActivator {
 		this.pendingAcceptance.delete(record.manifest.id);
 	}
 
-	private async activateBundledPlugin(
-		record: InstalledOfficialPluginRecord
-	): Promise<PluginLoadHandle> {
+	private async prepareBundledPlugin(record: InstalledOfficialPluginRecord) {
 		const manifest = record.manifest;
 		const plugin = record.code
 			? await loadEsmPluginFromCode(record.code)
@@ -218,16 +247,13 @@ export class OfficialPluginRuntimeActivator {
 					? plugin.allowedDomains
 					: []
 		);
-		return this.engine.loadPlugin(
-			{
-				...plugin,
-				defaultConfig: { ...plugin.defaultConfig, ...record.initialConfig },
-				configSchema: manifest.configSchema ?? plugin.configSchema,
-				allowedDomains,
-				capabilities: resolvePluginCapabilities(manifest.capabilities, plugin.capabilities)
-			},
-			{ deferAcceptance: true }
-		);
+		return {
+			...plugin,
+			defaultConfig: { ...plugin.defaultConfig, ...record.initialConfig },
+			configSchema: manifest.configSchema ?? plugin.configSchema,
+			allowedDomains,
+			capabilities: resolvePluginCapabilities(manifest.capabilities, plugin.capabilities)
+		};
 	}
 
 	providesTheme(pluginId: string, themeId: string): boolean {

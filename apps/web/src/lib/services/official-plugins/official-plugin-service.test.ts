@@ -25,6 +25,7 @@ import { loadEsmPluginFromCode } from './plugin-bundle';
 import type { HttpResponse, OfficialPluginCatalog, PluginManifest } from '@chronos/core';
 import {
 	SAMPLE_PLUGIN_BUNDLE as SAMPLE_BUNDLE,
+	makeOfficialManifest,
 	createOfficialPluginMockEnv as createMockEnv,
 	httpResponse,
 	type HttpMock
@@ -123,6 +124,50 @@ describe('OfficialPluginService', () => {
 		});
 		await engine.init();
 		service = createService(engine);
+	});
+	it('registers verified bundles in installation order when hashes finish out of order and one fails', async () => {
+		const order: string[] = [];
+		vi.stubGlobal('chronosRegistrations', order);
+		const first = Promise.withResolvers<void>();
+		const lastReady = Promise.withResolvers<void>();
+		for (const id of ['early', 'broken', 'late']) {
+			const code = `export default {id:'${id}', name:()=>'${id}',version:'1.0.0',apply(){globalThis.chronosRegistrations.push('${id}')}}`;
+			await service.installationStore.upsert({
+				manifest: makeOfficialManifest(id, {
+					bundleUrl: `/${id}.js`,
+					sha256: await engine.runtime.sha256(code)
+				}),
+				code: id === 'broken' ? code + ' ' : code,
+				acceptedHostVersion: '0.4.1',
+				origin: { kind: 'user' },
+				installedAt: 1
+			});
+		}
+		const hash = engine.runtime.sha256.bind(engine.runtime);
+		const runtime = engine.runtime;
+		const delay = vi.spyOn(engine, 'runtime', 'get').mockReturnValue({
+			...runtime,
+			sha256: async (value) => {
+				if (typeof value === 'string' && value.includes("id:'early'")) await first.promise;
+				const result = await hash(value);
+				if (typeof value === 'string' && value.includes("id:'late'")) lastReady.resolve();
+				return result;
+			}
+		});
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const pending = service.init();
+			await lastReady.promise;
+			expect(order).toEqual([]);
+			first.resolve();
+			await pending;
+			expect(order).toEqual(['early', 'late']);
+			expect(service.isPluginActive('broken')).toBe(false);
+		} finally {
+			first.resolve();
+			delay.mockRestore();
+			errors.mockRestore();
+		}
 	});
 	it('keeps ownership unchanged when native recovery times out, even if its response arrives later', async () => {
 		vi.useFakeTimers();

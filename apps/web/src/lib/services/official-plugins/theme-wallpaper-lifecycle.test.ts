@@ -176,9 +176,7 @@ describe('theme image replacement lifecycle', () => {
 			release.resolve();
 			await rejected;
 			await vi.waitFor(() => expect(service.isPluginActive(manifest.id)).toBe(true));
-			expect(runtime.activate).toHaveBeenLastCalledWith(
-				expect.objectContaining({ colorsJson: '{"replacement":true}' })
-			);
+			expect(runtime.activate.mock.calls.at(-1)?.[0].colorsJson).toBe('{"replacement":true}');
 		} finally {
 			release.resolve();
 			service.dispose();
