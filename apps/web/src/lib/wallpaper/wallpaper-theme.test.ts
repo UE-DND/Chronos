@@ -93,7 +93,7 @@ describe('wallpaper-theme bitmap reader', () => {
 	});
 
 	it('keeps a shared decode available when one caller aborts', async () => {
-		const { drawImage } = mockCanvasAndImage({ decodeDelayMs: () => 15 });
+		mockCanvasAndImage({ decodeDelayMs: () => 15 });
 		const reader = createWallpaperBitmapReader();
 		const firstController = new AbortController();
 		const first = reader('blob:shared', firstController.signal);
@@ -102,7 +102,18 @@ describe('wallpaper-theme bitmap reader', () => {
 		firstController.abort();
 		await expect(first).rejects.toThrow();
 		await expect(second).resolves.toMatchObject({ width: 128, height: 64 });
-		expect(drawImage).toHaveBeenCalledTimes(1);
+		expect(await reader('blob:shared')).toBe(await second);
+	});
+
+	it('isolates the cached samples from theme plugins that transfer their pixel buffer', async () => {
+		mockCanvasAndImage();
+		const read = createWallpaperPixelReader();
+		const signal = new AbortController().signal;
+		const pixels = await read('blob:transfer', signal);
+		structuredClone(pixels, { transfer: [pixels.buffer] });
+		expect(await read('blob:transfer', signal)).toEqual(
+			new Uint8ClampedArray([100, 150, 200, 255])
+		);
 	});
 
 	it('handles out-of-order race conditions safely', async () => {

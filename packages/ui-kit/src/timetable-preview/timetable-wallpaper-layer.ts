@@ -21,8 +21,10 @@ export function timetableWallpaperBackdropClass(blurred: boolean): string {
 	return blurred ? `${base} ${duration} blur-lg` : `${base} ${duration} blur-none`;
 }
 
-export function timetableWallpaperPreblurredClass(blurred: boolean): string {
-	const base = 'blur-lg transition-opacity will-change-[opacity] motion-reduce:transition-none';
+export function timetableWallpaperPreblurredClass(blurred: boolean, bakedBlur = false): string {
+	const base = bakedBlur
+		? 'transition-opacity motion-reduce:transition-none'
+		: 'blur-lg transition-opacity motion-reduce:transition-none';
 	const visibility = blurred ? 'opacity-100 duration-[120ms]' : 'opacity-[0.001] duration-[240ms]';
 	return `${base} ${visibility}`;
 }

@@ -88,4 +88,87 @@ describe('adaptive text over wallpaper', () => {
 			}
 		}
 	});
+
+	it('matches exact per-pixel contrast ratio across 10,000 rectangles across opaque and transparent regions', () => {
+		const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+		const darkLum =
+			0.2126 * linear(15 / 255) + 0.7152 * linear(23 / 255) + 0.0722 * linear(42 / 255);
+		const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+		function naiveReference(
+			pixels: Uint8ClampedArray,
+			w: number,
+			h: number,
+			viewportRect: { x: number; y: number; width: number; height: number },
+			vw: number,
+			vh: number,
+			isDark: boolean
+		) {
+			const rect = mapViewportRectToCoverImageRect(viewportRect, vw, vh, w, h);
+			const startX = Math.max(0, Math.min(w - 1, Math.floor(rect.x * w)));
+			const endX = Math.max(startX + 1, Math.min(w, Math.ceil((rect.x + rect.width) * w)));
+			const startY = Math.max(0, Math.min(h - 1, Math.floor(rect.y * h)));
+			const endY = Math.max(startY + 1, Math.min(h, Math.ceil((rect.y + rect.height) * h)));
+			const base = isDark ? 0 : 255;
+			let darkC = Number.POSITIVE_INFINITY;
+			let lightC = Number.POSITIVE_INFINITY;
+			let sum = 0;
+			let count = 0;
+			for (let y = startY; y < endY; y += 1) {
+				for (let x = startX; x < endX; x += 1) {
+					const idx = (y * w + x) * 4;
+					const alpha = pixels[idx + 3] / 255;
+					const lum =
+						0.2126 * linear((pixels[idx] * alpha + base * (1 - alpha)) / 255) +
+						0.7152 * linear((pixels[idx + 1] * alpha + base * (1 - alpha)) / 255) +
+						0.0722 * linear((pixels[idx + 2] * alpha + base * (1 - alpha)) / 255);
+					darkC = Math.min(darkC, contrast(darkLum, lum));
+					lightC = Math.min(lightC, contrast(1, lum));
+					sum += lum;
+					count += 1;
+				}
+			}
+			if (darkC >= 4.5 && darkC >= lightC) return 'dark';
+			if (lightC >= 4.5) return 'light';
+			return sum / count >= 0.2 ? 'dark-outline' : 'light-outline';
+		}
+
+		// Include bright, dark, mixed and partially transparent bands.
+		const w = 37;
+		const h = 53;
+		const img = new Uint8ClampedArray(w * h * 4);
+		let seed = 1337;
+		const nextRand = () => {
+			seed = (seed * 1664525 + 1013904223) >>> 0;
+			return seed / 0x100000000;
+		};
+		for (let y = 0; y < h; y += 1) {
+			for (let x = 0; x < w; x += 1) {
+				const idx = (y * w + x) * 4;
+				const band = y < 18 ? 245 : y < 36 ? 12 : Math.floor(nextRand() * 256);
+				img[idx] = band;
+				img[idx + 1] = band;
+				img[idx + 2] = band;
+				img[idx + 3] = y > 45 ? Math.floor(nextRand() * 256) : 255;
+			}
+		}
+
+		for (const isDark of [false, true]) {
+			const fast = createAdaptiveTextToneSelector(img, w, h, isDark);
+			for (let i = 0; i < 5000; i += 1) {
+				const x = nextRand() * 0.9;
+				const y = nextRand() * 0.9;
+				const rect = {
+					x,
+					y,
+					width: 0.01 + nextRand() * (1 - x),
+					height: 0.01 + nextRand() * (1 - y)
+				};
+				const [vw, vh] = i % 2 ? [390, 844] : [844, 390];
+				const expected = naiveReference(img, w, h, rect, vw, vh, isDark);
+				expect(fast(rect, vw, vh)).toBe(expected);
+				expect(selectAdaptiveTextTone(img, w, h, rect, vw, vh, isDark)).toBe(expected);
+			}
+		}
+	});
 });

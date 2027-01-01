@@ -21,6 +21,7 @@ describe('adaptive wallpaper text observer', () => {
 					onMutations = callback;
 				}
 				observe() {}
+				unobserve() {}
 				disconnect() {}
 			}
 		);
@@ -28,6 +29,7 @@ describe('adaptive wallpaper text observer', () => {
 			'ResizeObserver',
 			class {
 				observe() {}
+				unobserve() {}
 				disconnect() {}
 			}
 		);

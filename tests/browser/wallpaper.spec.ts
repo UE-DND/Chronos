@@ -498,3 +498,69 @@ test.describe('english preview localization', () => {
 		await expect(page.getByText(/课表预览|节次与时间|门课程重叠/)).toHaveCount(0);
 	});
 });
+
+test('the preblurred edit layer preserves transparency and follows viewport changes', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await importTimetable(page);
+	await page.goto('/Chronos/wallpaper/preview');
+	const png = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 400;
+		canvas.height = 900;
+		const ctx = canvas.getContext('2d')!;
+		ctx.fillStyle = 'white';
+		ctx.fillRect(0, 0, 400, 450);
+		return canvas.toDataURL().split(',')[1];
+	});
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'transparent.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(png, 'base64')
+	});
+	await confirm(page).click();
+	await expect(crop(page)).toHaveCount(0);
+	await page.goto('/Chronos/');
+	const layer = page.locator('[data-shell-wallpaper] img.timetable-wallpaper-preblurred');
+	await expect(layer).toHaveCSS('filter', 'none');
+	const first = await layer.getAttribute('src');
+	const alpha = await layer.evaluate(async (el: HTMLImageElement) => {
+		await el.decode();
+		const canvas = document.createElement('canvas');
+		const ctx = canvas.getContext('2d')!;
+		ctx.drawImage(el, 0, 0, 100, 100);
+		return [20, 80].map((y) => ctx.getImageData(50, y, 1, 1).data[3]);
+	});
+	expect(alpha).toEqual([255, 0]);
+	const grid = page
+		.locator('.timetable-week-page')
+		.getByRole('region', { name: '本周课程表', exact: true })
+		.first();
+	const pointer = {
+		pointerType: 'touch',
+		pointerId: 1,
+		isPrimary: true,
+		button: 0,
+		clientX: 100,
+		clientY: 180
+	};
+	await grid.dispatchEvent('pointerdown', pointer);
+	await expect(layer).toHaveCSS('opacity', '1');
+	await grid.dispatchEvent('pointerup', pointer);
+	await expect(layer).toHaveCSS('transition-duration', '0.12s');
+	await page.keyboard.press('Escape');
+	await expect(layer).toHaveCSS('opacity', '0.001');
+	await expect(layer).toHaveCSS('transition-duration', '0.24s');
+	await expect(layer).toHaveCSS('will-change', 'auto');
+	await page.setViewportSize({ width: 844, height: 390 });
+	await expect
+		.poll(() =>
+			layer.evaluate(
+				(el: HTMLImageElement) =>
+					el.naturalWidth > el.naturalHeight && getComputedStyle(el).filter === 'none'
+			)
+		)
+		.toBe(true);
+	expect(await layer.getAttribute('src')).not.toBe(first);
+});

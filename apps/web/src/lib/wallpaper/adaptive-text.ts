@@ -8,18 +8,17 @@ interface WallpaperTextGeometry {
 	image?: HTMLImageElement;
 }
 
-function isOutsideViewport(rect: DOMRect, viewport: DOMRect): boolean {
-	return (
-		rect.width <= 0 ||
-		rect.height <= 0 ||
-		rect.right <= viewport.left ||
-		rect.left >= viewport.right ||
-		rect.bottom <= viewport.top ||
-		rect.top >= viewport.bottom
-	);
+interface TextGroup {
+	page: HTMLElement | null;
+	scroll: HTMLElement | null;
+	elements: HTMLElement[];
+	targets: { element: HTMLElement; rect: DOMRect }[];
+	pageRect?: DOMRect;
+	startY: number;
 }
 
-/** Keep text colors aligned with the wallpaper as the grid scrolls and changes size. */
+/** Read geometry only when layout changes. Scrolling translates the measured
+ * rectangles of each week header and period column independently. */
 export function observeAdaptiveWallpaperText(
 	container: HTMLElement,
 	bitmap: DecodedWallpaperBitmap,
@@ -30,7 +29,6 @@ export function observeAdaptiveWallpaperText(
 		geometry.wallpaper ??
 		container.closest('.shell-page')?.querySelector<HTMLElement>('[data-shell-wallpaper]');
 	if (!wallpaper) return () => {};
-
 	const selectTone = createAdaptiveTextToneSelector(
 		bitmap.pixels,
 		bitmap.width,
@@ -38,88 +36,158 @@ export function observeAdaptiveWallpaperText(
 		isDark
 	);
 	const styled = new Set<HTMLElement>();
-	let targets: HTMLElement[] = [];
+	const groups = new Map<HTMLElement | null, TextGroup>();
+	let pager: HTMLElement | null = null;
+	let startX = 0;
+	let viewport: DOMRect;
+	let sample: DOMRect;
 	let targetsDirty = true;
+	let geometryDirty = true;
 	let frame = 0;
-	const clearTone = (element: HTMLElement) => {
-		if (element.dataset.adaptiveTone !== undefined) delete element.dataset.adaptiveTone;
+	const scrolling = new Set<EventTarget>();
+	const sizes = new ResizeObserver(scheduleFull);
+	sizes.observe(container);
+	sizes.observe(wallpaper);
+	if (geometry.image) sizes.observe(geometry.image);
+
+	function clearTone(element: HTMLElement) {
+		delete element.dataset.adaptiveTone;
 		styled.delete(element);
-	};
-	const update = () => {
-		frame = 0;
-		const viewport = wallpaper.getBoundingClientRect();
-		if (viewport.width <= 0 || viewport.height <= 0) return;
-		if (targetsDirty) {
-			targets = Array.from(container.querySelectorAll<HTMLElement>('[data-adaptive-text]'));
-			targetsDirty = false;
-		}
-		const imageRect = geometry.image?.getBoundingClientRect();
-		if (imageRect && (imageRect.width <= 0 || imageRect.height <= 0)) return;
-		const samplingRect = imageRect ?? viewport;
-		const nextTones: Array<[HTMLElement, AdaptiveTextTone]> = [];
-		const nextStyled = new Set<HTMLElement>();
+	}
+
+	function regroup() {
+		const previous = new Set(Array.from(groups.values()).flatMap((group) => group.elements));
+		groups.clear();
+		pager = geometry.image ? null : container.querySelector?.<HTMLElement>('.timetable-week-pager');
+		const targets = container.querySelectorAll<HTMLElement>('[data-adaptive-text]');
 		for (const element of targets) {
-			const rect = element.getBoundingClientRect();
-			if (isOutsideViewport(rect, viewport)) {
-				continue;
+			const page = element.closest<HTMLElement>('.timetable-week-page');
+			const scroll = geometry.image ? null : element.closest<HTMLElement>('.app-scroll-y');
+			const key = scroll ?? page;
+			let group = groups.get(key);
+			if (!group) {
+				group = { page, scroll, elements: [], targets: [], startY: 0 };
+				groups.set(key, group);
 			}
-			const tone = selectTone(
-				{
-					x: (rect.left - samplingRect.left) / samplingRect.width,
-					y: (rect.top - samplingRect.top) / samplingRect.height,
-					width: rect.width / samplingRect.width,
-					height: rect.height / samplingRect.height
-				},
-				imageRect ? bitmap.width : viewport.width,
-				imageRect ? bitmap.height : viewport.height
+			group.elements.push(element);
+			if (!previous.delete(element)) sizes.observe(element);
+		}
+		for (const element of previous) sizes.unobserve(element);
+		targetsDirty = false;
+	}
+
+	function update() {
+		frame = 0;
+		if (targetsDirty) regroup();
+		const full = geometryDirty || (pager && scrolling.has(pager));
+		if (geometryDirty) {
+			viewport = wallpaper!.getBoundingClientRect();
+			sample = geometry.image?.getBoundingClientRect() ?? viewport;
+			if (!viewport.width || !viewport.height || !sample.width || !sample.height) return;
+			startX = pager?.scrollLeft ?? 0;
+			for (const group of groups.values()) {
+				group.pageRect = group.page?.getBoundingClientRect();
+				group.startY = group.scroll?.scrollTop ?? 0;
+				group.targets = group.elements.map((element) => ({
+					element,
+					rect: element.getBoundingClientRect()
+				}));
+			}
+			geometryDirty = false;
+		}
+		const dx = (pager?.scrollLeft ?? 0) - startX;
+		const tones = new Map<HTMLElement, AdaptiveTextTone>();
+		const clear = full ? new Set(styled) : new Set<HTMLElement>();
+		function visible(rect: DOMRect, x: number, y: number) {
+			return (
+				rect.width > 0 &&
+				rect.height > 0 &&
+				x + rect.width > viewport.left &&
+				x < viewport.right &&
+				y + rect.height > viewport.top &&
+				y < viewport.bottom
 			);
-			nextTones.push([element, tone]);
-			nextStyled.add(element);
 		}
-		for (const element of styled) {
-			if (!nextStyled.has(element)) clearTone(element);
+		for (const group of groups.values()) {
+			if (!full && (!group.scroll || !scrolling.has(group.scroll))) continue;
+			const page = group.pageRect;
+			if (page && !visible(page, page.left - dx, page.top)) continue;
+			const dy = (group.scroll?.scrollTop ?? 0) - group.startY;
+			for (const { element, rect } of group.targets) {
+				const x = rect.left - (page ? dx : 0);
+				const y = rect.top - dy;
+				if (!visible(rect, x, y)) {
+					if (styled.has(element)) clear.add(element);
+					continue;
+				}
+				clear.delete(element);
+				tones.set(
+					element,
+					selectTone(
+						{
+							x: (x - sample.left) / sample.width,
+							y: (y - sample.top) / sample.height,
+							width: rect.width / sample.width,
+							height: rect.height / sample.height
+						},
+						geometry.image ? bitmap.width : viewport.width,
+						geometry.image ? bitmap.height : viewport.height
+					)
+				);
+			}
 		}
-		for (const [element, tone] of nextTones) {
+		scrolling.clear();
+		for (const element of clear) clearTone(element);
+		for (const [element, tone] of tones) {
 			if (element.dataset.adaptiveTone !== tone) element.dataset.adaptiveTone = tone;
 			styled.add(element);
 		}
-	};
-	const schedule = () => {
+	}
+
+	function scheduleFull() {
+		geometryDirty = true;
 		if (!frame) frame = requestAnimationFrame(update);
-	};
+	}
+	function onScroll(event: Event) {
+		const target = event.target as HTMLElement;
+		if (!geometry.image && (target === pager || groups.get(target)?.scroll === target)) {
+			scrolling.add(target);
+			if (!frame) frame = requestAnimationFrame(update);
+		} else scheduleFull();
+	}
+
 	const mutations = new MutationObserver((records) => {
-		if (
-			records.some(
-				(record) => record.type === 'childList' || record.attributeName === 'data-adaptive-text'
+		for (const record of records) {
+			const target = record.target;
+			if (target?.nodeType === 1 && (target as Element).closest('.timetable-grid-body')) continue;
+			if (
+				record.type === 'childList' ||
+				record.attributeName === 'data-adaptive-text' ||
+				(record.attributeName === 'class' &&
+					target?.nodeType === 1 &&
+					(target as Element).getAttribute('role') === 'region')
 			)
-		) {
-			targetsDirty = true;
+				targetsDirty = true;
+			scheduleFull();
 		}
-		schedule();
 	});
 	mutations.observe(container, {
 		subtree: true,
 		childList: true,
-		characterData: true,
 		attributes: true,
 		attributeFilter: ['class', 'data-adaptive-text']
 	});
 	if (geometry.image)
 		mutations.observe(geometry.image, { attributes: true, attributeFilter: ['style'] });
-	const sizes = new ResizeObserver(schedule);
-	sizes.observe(container);
-	sizes.observe(wallpaper);
-	if (geometry.image) sizes.observe(geometry.image);
-	container.addEventListener('scroll', schedule, true);
-	window.addEventListener('resize', schedule);
-	schedule();
-
+	container.addEventListener('scroll', onScroll, true);
+	window.addEventListener('resize', scheduleFull);
+	scheduleFull();
 	return () => {
 		cancelAnimationFrame(frame);
 		mutations.disconnect();
 		sizes.disconnect();
-		container.removeEventListener('scroll', schedule, true);
-		window.removeEventListener('resize', schedule);
+		container.removeEventListener('scroll', onScroll, true);
+		window.removeEventListener('resize', scheduleFull);
 		for (const element of styled) clearTone(element);
 	};
 }
