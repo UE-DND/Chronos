@@ -9,25 +9,54 @@ export function applyFontSizeScale(scale: FontSizeScale) {
 	}
 }
 
+function readRootFontPixels(): number {
+	return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
+function readBaseline(width: number): number {
+	return width >= 1366 ? 17 : width >= 768 ? 16 : 15;
+}
+
+let cachedPixels: number | null = null;
+let cachedBaseline: number | null = null;
+let subscribed = false;
+
 const subscribe = createSubscriber((update) => {
+	subscribed = true;
+	cachedPixels = readRootFontPixels();
+	cachedBaseline = readBaseline(window.innerWidth);
+
+	const check = () => {
+		const nextPixels = readRootFontPixels();
+		const nextBaseline = readBaseline(window.innerWidth);
+		if (nextPixels !== cachedPixels || nextBaseline !== cachedBaseline) {
+			cachedPixels = nextPixels;
+			cachedBaseline = nextBaseline;
+			update();
+		}
+	};
+
 	const probe = document.createElement('span');
 	probe.setAttribute('aria-hidden', 'true');
 	probe.style.cssText =
 		'position:fixed;visibility:hidden;pointer-events:none;width:1rem;height:1rem;inset:0;';
 	document.body.append(probe);
-	const resize = new ResizeObserver(update);
+	const resize = new ResizeObserver(check);
 	resize.observe(probe);
-	const mutation = new MutationObserver(update);
+	const mutation = new MutationObserver(check);
 	mutation.observe(document.documentElement, {
 		attributes: true,
 		attributeFilter: ['style', 'class']
 	});
-	window.addEventListener('resize', update);
+	window.addEventListener('resize', check);
 	return () => {
+		subscribed = false;
+		cachedPixels = null;
+		cachedBaseline = null;
 		resize.disconnect();
 		mutation.disconnect();
 		probe.remove();
-		window.removeEventListener('resize', update);
+		window.removeEventListener('resize', check);
 	};
 });
 
@@ -36,11 +65,14 @@ export const rootFontMetrics = {
 	get pixels() {
 		if (typeof document === 'undefined') return 16;
 		subscribe();
-		return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+		return subscribed && cachedPixels !== null ? cachedPixels : readRootFontPixels();
 	},
 	get scale() {
 		if (typeof window === 'undefined') return 1;
-		const baseline = window.innerWidth >= 1366 ? 17 : window.innerWidth >= 768 ? 16 : 15;
-		return this.pixels / baseline;
+		subscribe();
+		const pixels = subscribed && cachedPixels !== null ? cachedPixels : readRootFontPixels();
+		const baseline =
+			subscribed && cachedBaseline !== null ? cachedBaseline : readBaseline(window.innerWidth);
+		return pixels / baseline;
 	}
 };

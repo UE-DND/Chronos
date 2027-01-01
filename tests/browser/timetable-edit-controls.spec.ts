@@ -1,3 +1,9 @@
+import {
+	buildMiddleCandidate,
+	cutBoundaryIndices,
+	toGraphemes,
+	truncateMiddleByFit
+} from '../../packages/ui-kit/src/utils/middle-truncate';
 import { captureOptionalScreenshot } from './screenshot';
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
@@ -288,4 +294,69 @@ test.describe('first edit without cached controls', () => {
 			held.resolve();
 		}
 	});
+});
+
+test('course titles follow browser line breaks for narrow columns and mixed graphemes', async ({
+	page
+}) => {
+	await page.clock.install({ time: new Date('2026-03-02T08:00:00+08:00') });
+	const titles = [
+		'Java程序设计',
+		'C++程序设计',
+		'大学英语👩‍💻',
+		'数学（上）',
+		'高等数学',
+		'English',
+		'高等数学与计算机基础'.repeat(7) + '👨‍👩‍👧‍👦'
+	];
+	const mixed = await encodeSharePayload({
+		...source,
+		courses: titles.map((name, index) => ({
+			...source.courses[0]!,
+			id: 'title-' + index,
+			name,
+			dayOfWeek: Math.floor(index / 4) + 1,
+			startPeriod: (index % 4) + 1,
+			endPeriod: (index % 4) + 1
+		}))
+	});
+	await page.goto(`/Chronos/s#${mixed}`);
+	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
+	const week = page.locator('.timetable-week-page').first();
+	await expect(week.locator('.course-capsule')).toHaveCount(titles.length);
+	for (const [width, height] of [
+		[42, 38],
+		[31, 56],
+		[16, 38],
+		[86, 40]
+	]) {
+		const css = await page.addStyleTag({
+			content: `.course-capsule span.break-all{flex:none!important;width:${width}px!important;height:${height}px!important;font-size:14px!important;line-height:1.25!important}`
+		});
+		for (const name of titles) {
+			const title = week.locator(`.course-capsule[aria-label^="${name}，"] span.break-all`);
+			const glyphs = toGraphemes(name);
+			const cuts = cutBoundaryIndices(name, glyphs);
+			const candidates = [
+				name,
+				'…',
+				...glyphs.map((_, n) => buildMiddleCandidate(glyphs, n, '…', cuts))
+			];
+			const fits = await title.evaluate((el, options) => {
+				const probe = el.cloneNode(false) as HTMLElement;
+				el.after(probe);
+				try {
+					return options.filter((text) => {
+						probe.textContent = text;
+						return probe.scrollHeight <= probe.clientHeight;
+					});
+				} finally {
+					probe.remove();
+				}
+			}, candidates);
+			const expected = truncateMiddleByFit(name, (text) => fits.includes(text));
+			await expect(title).toHaveText(expected);
+		}
+		await css.evaluate((node) => node.parentNode?.removeChild(node));
+	}
 });
