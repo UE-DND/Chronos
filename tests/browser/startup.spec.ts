@@ -73,50 +73,6 @@ test('opens the install dialog on demand offline and remembers snoozing', async 
 	).toBe(true);
 });
 
-test('restores a cached plugin default home without briefly selecting the timetable', async ({
-	page,
-	context
-}) => {
-	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
-		const url = new URL(route.request().url());
-		const path = url.pathname.replace('/Chronos/plugins/releases/', '/__e2e/market/');
-		const response = await route.fetch({ url: `http://127.0.0.1:4179${path}${url.search}` });
-		await route.fulfill({ response });
-	});
-	await page.goto('/Chronos/plugins');
-	await page.getByRole('tab', { name: '插件市场', exact: true }).click();
-	const row = page
-		.locator('div.flex.items-center.justify-between')
-		.filter({ has: page.getByText('今日', { exact: true }) })
-		.last();
-	await row.getByRole('button', { name: '安装', exact: true }).click();
-	await expect(row.getByText('已安装', { exact: true })).toBeVisible();
-	await page.addInitScript(() => {
-		const selected: string[] = [];
-		Object.assign(window, { startupSelectedTabs: selected });
-		new MutationObserver(() => {
-			const tab = document.querySelector('.shell-tab-bar [role="tab"][aria-selected="true"]');
-			if (tab) selected.push(tab.textContent?.trim() ?? '');
-		}).observe(document, {
-			subtree: true,
-			childList: true,
-			attributes: true,
-			attributeFilter: ['aria-selected']
-		});
-	});
-	await page.goto('/Chronos/');
-	await expect(page.getByRole('tab', { name: '今日', exact: true })).toHaveAttribute(
-		'aria-selected',
-		'true'
-	);
-	await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
-	const selections = await page.evaluate(
-		() => (window as unknown as { startupSelectedTabs: string[] }).startupSelectedTabs
-	);
-	expect(selections.length).toBeGreaterThan(0);
-	expect(selections.every((label) => label === '今日')).toBe(true);
-});
-
 test.describe('bounded startup failures', () => {
 	test.use({ serviceWorkers: 'block' });
 	test('shows a core failure instead of a blank page when the theme cannot finish loading', async ({

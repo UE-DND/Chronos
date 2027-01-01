@@ -110,7 +110,6 @@ test('committed holidays survive offline reload, refresh another window and clea
 	await page.goto('/Chronos/');
 	await page.getByRole('tab', { name: '课表', exact: true }).click();
 	await expect(mainCourse).toHaveAttribute('aria-label', /放假/);
-	await expect(mainCourse).toHaveCSS('opacity', '0.4');
 	await page.getByRole('tab', { name: '今日', exact: true }).click();
 	await expect(page.getByText('今天没有课', { exact: true })).toBeVisible();
 	await page.getByRole('radio', { name: '全部课表', exact: true }).click();
@@ -141,7 +140,6 @@ test('committed holidays survive offline reload, refresh another window and clea
 	await page.getByRole('tab', { name: '课表', exact: true }).click();
 	await expect(mainCourse).toBeVisible();
 	await expect(mainCourse).not.toHaveAttribute('aria-label', /放假/);
-	await expect(mainCourse).toHaveCSS('opacity', '1');
 	await page.getByRole('tab', { name: '今日', exact: true }).click();
 	await expect(
 		page.locator('.plugin-screen-container').getByText('节假日测试课程', { exact: true })

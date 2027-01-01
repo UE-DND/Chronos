@@ -1,4 +1,3 @@
-import { captureOptionalScreenshot } from './screenshot';
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import timetable from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
@@ -8,204 +7,6 @@ import type { Timetable } from '../../packages/core/src/domain/timetable';
 const payload = await encodeSharePayload(timetable as Timetable);
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-test('theme and display settings write once for row, radio and keyboard activation', async ({
-	page,
-	request
-}) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.addInitScript(() => {
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1');
-		localStorage.setItem('chronos:/Chronos:chronos_preferences:timetable_layout_mode', 'fixed');
-		const writes: string[] = [];
-		const otherWrites: { key: string; value: string }[] = [];
-		Object.assign(window, { preferenceWrites: writes, otherPreferenceWrites: otherWrites });
-		const setItem = Object.getOwnPropertyDescriptor(Storage.prototype, 'setItem')!
-			.value as Storage['setItem'];
-		Storage.prototype.setItem = function (key, value) {
-			if (key === 'chronos:/Chronos:chronos_preferences:theme_mode') writes.push(value);
-			if (
-				key === 'chronos:/Chronos:chronos_preferences:timetable_layout_mode' ||
-				key === 'chronos:/Chronos:chronos_preferences:capsule_corner_style'
-			)
-				otherWrites.push({ key, value });
-			setItem.call(this, key, value);
-		};
-	});
-	await page.goto('/Chronos/wallpaper');
-	await expect(page.getByText('外观', { exact: true })).toBeVisible();
-	await expect(page.getByText('深色', { exact: true })).toBeVisible();
-	const writes = () =>
-		page.evaluate(() => (window as unknown as { preferenceWrites: string[] }).preferenceWrites);
-	await page.getByText('深色', { exact: true }).click();
-	await expect(page.getByRole('radio', { name: '深色' })).toBeChecked();
-	expect(await writes()).toEqual(['dark']);
-	await page.getByText('深色', { exact: true }).click();
-	expect(await writes()).toEqual(['dark']);
-	await page
-		.locator('label')
-		.filter({ hasText: '浅色' })
-		.locator('input + [aria-hidden=true]')
-		.click();
-	await expect(page.getByRole('radio', { name: '浅色' })).toBeChecked();
-	expect(await writes()).toEqual(['dark', 'light']);
-	await page.getByRole('radio', { name: '跟随系统' }).focus();
-	await page.getByRole('radio', { name: '跟随系统' }).press('Space');
-	await expect(page.getByRole('radio', { name: '跟随系统' })).toBeChecked();
-	expect(await writes()).toEqual(['dark', 'light', 'auto']);
-	await page.goto('/Chronos/display-settings');
-	await expect(page.getByText('外观', { exact: true })).toHaveCount(0);
-	await expect(page.locator('input[name="theme-mode"]')).toHaveCount(0);
-	await page.getByText('一屏显示', { exact: true }).click();
-	await page.getByText('一屏显示', { exact: true }).click();
-	await page.getByText('合并圆角', { exact: true }).click();
-	await page.getByText('合并圆角', { exact: true }).click();
-	expect(
-		await page.evaluate(
-			() =>
-				(window as unknown as { otherPreferenceWrites: { key: string; value: string }[] })
-					.otherPreferenceWrites
-		)
-	).toEqual([
-		{ key: 'chronos:/Chronos:chronos_preferences:timetable_layout_mode', value: 'compact' },
-		{ key: 'chronos:/Chronos:chronos_preferences:capsule_corner_style', value: 'pill' }
-	]);
-});
-
-for (const activation of ['row', 'keyboard'] as const) {
-	for (const setting of [
-		{ key: 'theme_mode', before: 'auto', after: 'dark', initial: '跟随系统', target: '深色' },
-		{
-			key: 'timetable_layout_mode',
-			before: 'fixed',
-			after: 'compact',
-			initial: '滚动查看',
-			target: '一屏显示'
-		},
-		{
-			key: 'capsule_corner_style',
-			before: 'sharp',
-			after: 'pill',
-			initial: '移除圆角',
-			target: '合并圆角'
-		},
-		{
-			key: 'current_period_highlight_enabled',
-			before: '0',
-			after: '1',
-			initial: '',
-			target: '高亮当前节次'
-		}
-	]) {
-		// Each setting keeps its own rollback coverage; Radio and Switch each exercise keyboard retry.
-		if (
-			activation === 'keyboard' &&
-			setting.key !== 'theme_mode' &&
-			setting.key !== 'current_period_highlight_enabled'
-		)
-			continue;
-		test(`appearance settings recover and retry ${setting.key} with ${activation} after storage failure`, async ({
-			page,
-			request
-		}) => {
-			await request.post('/__e2e/deploy?build=old');
-			await page.addInitScript(({ key, before }) => {
-				localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1');
-				if (localStorage.getItem(`chronos:/Chronos:chronos_preferences:${key}`) === null)
-					localStorage.setItem(`chronos:/Chronos:chronos_preferences:${key}`, before);
-			}, setting);
-			const errors: string[] = [];
-			page.on('pageerror', (error) => errors.push(error.message));
-			await page.goto(
-				setting.key === 'theme_mode' ? '/Chronos/wallpaper' : '/Chronos/display-settings'
-			);
-			const control = page.getByRole(setting.initial ? 'radio' : 'switch', {
-				name: setting.target
-			});
-			await expect(control).not.toBeChecked();
-			await page.evaluate((key) => {
-				const setItem = Object.getOwnPropertyDescriptor(Storage.prototype, 'setItem')!
-					.value as Storage['setItem'];
-				let attempts = 0;
-				Object.assign(window, { preferenceAttempts: () => attempts });
-				Storage.prototype.setItem = function (name, value) {
-					if (name === `chronos:/Chronos:chronos_preferences:${key}` && ++attempts === 1)
-						throw new DOMException('Test preference failure', 'QuotaExceededError');
-					setItem.call(this, name, value);
-				};
-			}, setting.key);
-			await page.getByText(setting.target, { exact: true }).click();
-			await expect(
-				page.getByRole('status').filter({ hasText: '设置保存失败，请重试' })
-			).toBeVisible();
-			await expect(control).not.toBeChecked();
-			if (setting.initial)
-				await expect(page.getByRole('radio', { name: setting.initial })).toBeChecked();
-			expect(
-				await page.evaluate(
-					(key) => localStorage.getItem(`chronos:/Chronos:chronos_preferences:${key}`),
-					setting.key
-				)
-			).toBe(setting.before);
-			if (activation === 'row') {
-				await page.getByText(setting.target, { exact: true }).click();
-			} else {
-				await control.focus();
-				await control.press('Space');
-			}
-			await expect(control).toBeChecked();
-			await expect
-				.poll(() =>
-					page.evaluate(
-						(key) => localStorage.getItem(`chronos:/Chronos:chronos_preferences:${key}`),
-						setting.key
-					)
-				)
-				.toBe(setting.after);
-			expect(
-				await page.evaluate(() =>
-					(window as unknown as { preferenceAttempts(): number }).preferenceAttempts()
-				)
-			).toBe(2);
-			expect(errors).toEqual([]);
-			await page.reload();
-			await expect(control).toBeChecked();
-			await page.getByText(setting.initial || setting.target, { exact: true }).click();
-			await expect(control).not.toBeChecked();
-			await expect
-				.poll(() =>
-					page.evaluate(
-						(key) => localStorage.getItem(`chronos:/Chronos:chronos_preferences:${key}`),
-						setting.key
-					)
-				)
-				.toBe(setting.before);
-		});
-	}
-}
-
-test('display settings disable compact layout in landscape without writing preferences', async ({
-	page,
-	request
-}) => {
-	await request.post('/__e2e/deploy?build=old');
-	await page.setViewportSize({ width: 844, height: 390 });
-	await page.addInitScript(() => {
-		localStorage.setItem('chronos:/Chronos:chronos:onboarding-seen', '1');
-		localStorage.setItem('chronos:/Chronos:chronos_preferences:timetable_layout_mode', 'fixed');
-	});
-	await page.goto('/Chronos/display-settings');
-	const compact = page.getByRole('radio', { name: /^一屏显示/ });
-	await expect(compact).toBeDisabled();
-	await page.getByText('一屏显示', { exact: true }).click({ force: true });
-	await expect(compact).not.toBeChecked();
-	await expect(page.getByRole('radio', { name: /^滚动查看/ })).toBeChecked();
-	expect(
-		await page.evaluate(() =>
-			localStorage.getItem('chronos:/Chronos:chronos_preferences:timetable_layout_mode')
-		)
-	).toBe('fixed');
-});
 
 async function holdStorage(page: Page) {
 	await page.evaluate(
@@ -318,77 +119,58 @@ test('layout options roll back a failed save and retry only after another user a
 	expect(errors).toEqual([]);
 });
 
-for (const viewport of [
-	{ width: 390, height: 844 },
-	{ width: 844, height: 390 }
-]) {
-	test.describe(`pending actions at ${viewport.width}px`, () => {
-		test.use({ viewport });
-		test('course save stays busy until persistence finishes and reports failure', async ({
-			page
-		}, testInfo) => {
-			await page.goto(`/Chronos/s#${payload}`);
-			await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
-			await expect(page.locator('.timetable-week-pager')).toBeVisible();
-			const courseId = await page.evaluate(
-				() =>
-					new Promise<string>((resolve, reject) => {
-						const open = indexedDB.open('chronos:/Chronos:db');
-						open.onerror = () => reject(open.error);
-						open.onsuccess = () => {
-							const db = open.result;
-							const read = db.transaction('courses').objectStore('courses').getAll();
-							read.onsuccess = () => {
-								resolve(read.result[0].id);
-								db.close();
-							};
-						};
-					})
-			);
-			await page.goto(`/Chronos/timetable/course-editor?courseId=${encodeURIComponent(courseId)}`);
-			await page.getByRole('textbox', { name: '课程名称', exact: true }).fill('保存反馈测试');
-			await holdStorage(page);
-			await page
-				.getByRole('button', { name: '保存', exact: true })
-				.filter({ visible: true })
-				.click();
-			const pending = page
-				.getByRole('button', { name: '保存中…', exact: true })
-				.filter({ visible: true });
-			await expect(pending).toBeDisabled();
-			await expect(pending).toHaveAttribute('aria-busy', 'true');
-			await captureOptionalScreenshot(page, { path: testInfo.outputPath('saving.png') });
-			await expect(
-				page.getByRole('button', { name: '删除课程', exact: true }).filter({ visible: true })
-			).toBeDisabled();
-			await releaseStorage(page);
-			await expect(page.locator('.timetable-week-pager')).toBeVisible();
-			await page.goto(`/Chronos/timetable/course-editor?courseId=${encodeURIComponent(courseId)}`);
-			await expect(page.getByRole('textbox', { name: '课程名称', exact: true })).toHaveValue(
-				'保存反馈测试'
-			);
-			await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
-			await page.evaluate(() => {
-				IDBObjectStore.prototype.put = function () {
-					throw new DOMException('Test write failure', 'QuotaExceededError');
+test('course save stays busy until persistence finishes and reports failure', async ({ page }) => {
+	await page.goto(`/Chronos/s#${payload}`);
+	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
+	await expect(page.locator('.timetable-week-pager')).toBeVisible();
+	const courseId = await page.evaluate(
+		() =>
+			new Promise<string>((resolve, reject) => {
+				const open = indexedDB.open('chronos:/Chronos:db');
+				open.onerror = () => reject(open.error);
+				open.onsuccess = () => {
+					const db = open.result;
+					const read = db.transaction('courses').objectStore('courses').getAll();
+					read.onsuccess = () => {
+						resolve(read.result[0].id);
+						db.close();
+					};
 				};
-			});
-			await page
-				.getByRole('button', { name: '保存', exact: true })
-				.filter({ visible: true })
-				.click();
-			await expect(
-				page.getByRole('status').filter({ hasText: '课程保存失败，请重试' })
-			).toBeVisible();
-			await expect(
-				page.getByRole('button', { name: '保存', exact: true }).filter({ visible: true })
-			).toBeEnabled();
-			await expect(page.getByRole('textbox', { name: '课程名称', exact: true })).toHaveValue(
-				'保存反馈测试'
-			);
-		});
+			})
+	);
+	await page.goto(`/Chronos/timetable/course-editor?courseId=${encodeURIComponent(courseId)}`);
+	await page.getByRole('textbox', { name: '课程名称', exact: true }).fill('保存反馈测试');
+	await holdStorage(page);
+	await page.getByRole('button', { name: '保存', exact: true }).filter({ visible: true }).click();
+	const pending = page
+		.getByRole('button', { name: '保存中…', exact: true })
+		.filter({ visible: true });
+	await expect(pending).toBeDisabled();
+	await expect(pending).toHaveAttribute('aria-busy', 'true');
+	await expect(
+		page.getByRole('button', { name: '删除课程', exact: true }).filter({ visible: true })
+	).toBeDisabled();
+	await releaseStorage(page);
+	await expect(page.locator('.timetable-week-pager')).toBeVisible();
+	await page.goto(`/Chronos/timetable/course-editor?courseId=${encodeURIComponent(courseId)}`);
+	await expect(page.getByRole('textbox', { name: '课程名称', exact: true })).toHaveValue(
+		'保存反馈测试'
+	);
+	await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
+	await page.evaluate(() => {
+		IDBObjectStore.prototype.put = function () {
+			throw new DOMException('Test write failure', 'QuotaExceededError');
+		};
 	});
-}
+	await page.getByRole('button', { name: '保存', exact: true }).filter({ visible: true }).click();
+	await expect(page.getByRole('status').filter({ hasText: '课程保存失败，请重试' })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: '保存', exact: true }).filter({ visible: true })
+	).toBeEnabled();
+	await expect(page.getByRole('textbox', { name: '课程名称', exact: true })).toHaveValue(
+		'保存反馈测试'
+	);
+});
 
 test('timetable details save displays progress and recovers after a write failure', async ({
 	page

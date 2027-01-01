@@ -1,6 +1,6 @@
 import { test as base, expect, type BrowserContext } from '@playwright/test';
 
-export const ONBOARDING_SEEN_KEY = 'chronos:/Chronos:chronos:onboarding-seen';
+const ONBOARDING_SEEN_KEY = 'chronos:/Chronos:chronos:onboarding-seen';
 
 export async function routeLocalMarket(context: BrowserContext): Promise<void> {
 	await context.route('https://ue-dnd.github.io/Chronos/plugins/releases/**', async (route) => {
@@ -11,16 +11,13 @@ export async function routeLocalMarket(context: BrowserContext): Promise<void> {
 	});
 }
 
-export const test = base.extend<{ skipOnboardingSeen: boolean; e2eSetup: void }>({
-	skipOnboardingSeen: [false, { option: true }],
+export const test = base.extend<{ e2eSetup: void }>({
 	e2eSetup: [
-		async ({ page, request, skipOnboardingSeen }, use) => {
+		async ({ page, request }, use) => {
 			await request.post('/__e2e/deploy?build=old');
-			if (!skipOnboardingSeen) {
-				await page.addInitScript((key) => {
-					localStorage.setItem(key, '1');
-				}, ONBOARDING_SEEN_KEY);
-			}
+			await page.addInitScript((key) => {
+				localStorage.setItem(key, '1');
+			}, ONBOARDING_SEEN_KEY);
 			await use();
 		},
 		{ auto: true }

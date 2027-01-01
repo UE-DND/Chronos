@@ -80,7 +80,7 @@ vp run test:browser
 
 CI 把检查、发行版构建和浏览器产物构建并行启动。浏览器产物只构建一次，再分给独立 job。分片按历史耗时分配，基准文件和更新方式在 [`scripts/e2e`](scripts/e2e)。不传 `--shard` 时运行全部用例。
 
-默认只保留失败截图。要看布局参考图时，使用 `CHRONOS_E2E_SCREENSHOTS=1 vp run test:browser`，或对已有产物执行 `CHRONOS_E2E_SCREENSHOTS=1 vpx playwright test`。截图、跟踪和 HTML 报告写在 `dist/e2e`，不要提交。
+默认只保留失败截图。截图、跟踪和 HTML 报告写在 `dist/e2e`，不要提交。
 
 插件边界改动还需运行 `vpx packages/ui-kit/tests/browser/verify-mountable.ts` 和 `vpx scripts/verify-plugin-storage.ts`。前者验证真实白名单、跨挂载弹层、渲染失败重载和卸载清理；后者使用 Chromium 的 IndexedDB 与 BroadcastChannel，验证修订隔离、原子卸载回滚、跨窗口同步和缓存恢复。
 
