@@ -4,4 +4,4 @@ export {
 	haptic,
 	isHapticFeedbackEnabled,
 	isVibrationSupported
-} from '@chronos/ui-kit';
+} from '@chronos/ui-kit/haptic/haptic.ts';

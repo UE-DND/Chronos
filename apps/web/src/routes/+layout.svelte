@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { pwaInstallController } from '#lib/client/pwa-install.svelte.ts';
+	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import { appRouteHref } from '#lib/navigation/routes.ts';
 	import { beforeNavigate, afterNavigate, onNavigate, goto } from '$app/navigation';
 	import { onMount, onDestroy, untrack } from 'svelte';
@@ -32,7 +34,8 @@
 	import ShellRouteHost from '#lib/components/shell/ShellRouteHost.svelte';
 	import StartupStatus from '#lib/components/shell/StartupStatus.svelte';
 	import { courseDetailState } from '#lib/timetable/course-detail.svelte.ts';
-	import { PREVIEW_PAINT_READY_CONTEXT, TIMETABLE_PRESENTATION_CONTEXT } from '@chronos/ui-kit';
+	import { PREVIEW_PAINT_READY_CONTEXT } from '@chronos/ui-kit/timetable-preview/preview-paint-ready.ts';
+	import { TIMETABLE_PRESENTATION_CONTEXT } from '@chronos/ui-kit/timetable-preview/timetable-presentation.ts';
 	import { toStore } from 'svelte/store';
 	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
 	import './layout.css';
@@ -149,13 +152,28 @@
 		});
 	});
 
-	onMount(() => {
-		const disposePlatform = platform.init();
-		void import('#lib/components/pwa/InstallPrompt.svelte').then((module) => {
-			InstallPrompt = module.default;
-		});
-		return disposePlatform;
+	$effect(() => {
+		if (
+			InstallPrompt ||
+			!(
+				pwaInstallController.installDialogOpen ||
+				pwaInstallController.iosGuideOpen ||
+				pwaInstallController.openInAppDialogOpen
+			)
+		)
+			return;
+		void import('#lib/components/pwa/InstallPrompt.svelte').then(
+			(module) => {
+				InstallPrompt = module.default;
+			},
+			() => {
+				pwaInstallController.dismiss({ track: false });
+				snackbarKey('common.loadFailed');
+			}
+		);
 	});
+
+	onMount(() => platform.init());
 </script>
 
 <svelte:document

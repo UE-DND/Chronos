@@ -1,4 +1,4 @@
-import { createSinglePointerSession } from '@chronos/ui-kit';
+import { createSinglePointerSession } from '@chronos/ui-kit/gesture/single-pointer-session.svelte.ts';
 import { haptic } from '#lib/haptic/haptic.ts';
 import { createRafCoalescer } from '#lib/utils/raf-coalescer.ts';
 import { createThrottledCallback } from '#lib/utils/throttle.ts';

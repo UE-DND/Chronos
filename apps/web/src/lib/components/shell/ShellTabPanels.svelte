@@ -9,7 +9,7 @@
 	import TimetableScreen from '#lib/components/timetable/TimetableScreen.svelte';
 	import EmptyTimetableState from '#lib/components/timetable/EmptyTimetableState.svelte';
 	import LoadingIndicator from '#lib/components/ui/LoadingIndicator.svelte';
-	import { isReducedMotionActive } from '@chronos/ui-kit';
+	import { isReducedMotionActive } from '@chronos/ui-kit/motion/motion.ts';
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import TopAppBar from '#lib/components/TopAppBar.svelte';

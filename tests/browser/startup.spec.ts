@@ -40,6 +40,31 @@ test('starts and reloads offline without idle callbacks or a touch', async ({ pa
 	await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
 });
 
+test('opens the install dialog on demand offline and remembers snoozing', async ({
+	page,
+	context
+}) => {
+	await page.goto('/Chronos/');
+	await expect
+		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+		.toBe(true);
+	await context.setOffline(true);
+	await page.evaluate(() =>
+		window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true }))
+	);
+	const dialog = page.getByRole('dialog', { name: '安装 Chronos' });
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: '稍后' }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(
+		await page.evaluate(
+			() =>
+				Number(localStorage.getItem('chronos:/Chronos:chronos:pwa-install-snoozed-until')) >
+				Date.now()
+		)
+	).toBe(true);
+});
+
 test('restores a cached plugin default home without briefly selecting the timetable', async ({
 	page,
 	context

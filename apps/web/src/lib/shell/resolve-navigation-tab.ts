@@ -5,7 +5,7 @@ import {
 	type BottomTabSlotContribution,
 	type StandardSlotMap
 } from '@chronos/core';
-import { resolvePluginScreenSlot } from '@chronos/ui-kit';
+import { resolvePluginScreenSlot } from '@chronos/ui-kit/plugin-screen/resolve-plugin-screen-slot.ts';
 
 interface NavigationContributions {
 	getSlots<K extends 'shell.bottom-bar.tab' | 'shell.route.screen'>(slot: K): StandardSlotMap[K][];

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cubicOut } from 'svelte/easing';
 	import { fly } from 'svelte/transition';
-	import { isReducedMotionActive } from '@chronos/ui-kit';
+	import { isReducedMotionActive } from '@chronos/ui-kit/motion/motion.ts';
 	import { dismissSnackbar, snackbarStore } from './snackbar-state.svelte';
 	import Button from './Button.svelte';
 

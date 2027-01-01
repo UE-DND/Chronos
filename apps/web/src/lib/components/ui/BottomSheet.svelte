@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import { BottomSheet as UiBottomSheet } from '@chronos/ui-kit';
+	import UiBottomSheet from '@chronos/ui-kit/overlay/BottomSheet.svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import { getOverlayHistoryPort } from '#lib/navigation/nav-coordinator.ts';
 

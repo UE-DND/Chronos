@@ -1,11 +1,16 @@
 import type { HostBuildIdentity } from '@chronos/core';
-import packageJson from '../../../package.json';
 
 declare const __BUILD_TIME__: string;
 
 declare const __HOST_BUILD__: HostBuildIdentity;
+declare const __SVELTEKIT_APP_VERSION__: string;
 declare const __ANDROID_SIGNING_CERTIFICATE__: string;
-export const APP_VERSION = packageJson.version;
+export const APP_VERSION =
+	typeof __HOST_BUILD__ !== 'undefined'
+		? __HOST_BUILD__.version
+		: typeof __SVELTEKIT_APP_VERSION__ !== 'undefined'
+			? __SVELTEKIT_APP_VERSION__
+			: '0.0.0';
 export const HOST_BUILD: HostBuildIdentity =
 	typeof __HOST_BUILD__ !== 'undefined'
 		? __HOST_BUILD__

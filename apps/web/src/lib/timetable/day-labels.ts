@@ -4,7 +4,7 @@ import {
 	timetableDayColumnHeaderLabel as uiDayColumnHeaderLabel,
 	timetableDayLabel as uiDayLabel,
 	timetableMonthLabel as uiMonthLabel
-} from '@chronos/ui-kit';
+} from '@chronos/ui-kit/timetable-preview/day-labels';
 
 const translate = (key: string) => hostT(key as HostMessageKey);
 

@@ -2,6 +2,9 @@
 	"name": "@chronos/ui-kit",
 	"version": "0.1.0",
 	"type": "module",
+	"sideEffects": [
+		"**/*.css"
+	],
 	"main": "./src/index.ts",
 	"module": "./src/index.ts",
 	"types": "./src/index.ts",
@@ -19,6 +22,11 @@
 		"./theme/font-families.css": "./src/theme/font-families.css",
 		"./theme/radius.css": "./src/theme/radius.css",
 		"./theme/theme-inline.generated.css": "./src/theme/theme-inline.generated.css",
+		"./haptic/haptic": {
+			"types": "./src/haptic/haptic.ts",
+			"import": "./src/haptic/haptic.ts",
+			"default": "./src/haptic/haptic.ts"
+		},
 		"./timetable-preview/day-labels": {
 			"types": "./src/timetable-preview/day-labels.ts",
 			"import": "./src/timetable-preview/day-labels.ts",

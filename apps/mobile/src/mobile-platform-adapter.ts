@@ -22,7 +22,7 @@ import type {
 	PlatformType,
 	TodayWidgetSnapshot
 } from '@chronos/core';
-import { CHRONOS_NATIVE_BRIDGE_KEY } from '@chronos/ui-kit';
+import { CHRONOS_NATIVE_BRIDGE_KEY } from '@chronos/ui-kit/haptic/haptic';
 import type {
 	HostPlatformAdapter,
 	HostPlatformInitCallbacks,

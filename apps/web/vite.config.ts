@@ -140,6 +140,12 @@ export default defineConfig(({ mode }) => {
 				output: {
 					codeSplitting: {
 						groups: [
+							{
+								name: 'vendor-bits-ui',
+								test: /[\\/]node_modules[\\/](?:bits-ui|@internationalized[\\/]date)[\\/]/,
+								priority: 15
+							},
+							{ name: 'vendor-svelte', test: /[\\/]node_modules[\\/]svelte[\\/]/, priority: 30 },
 							{ name: 'vendor-dexie', test: /[\\/]node_modules[\\/]dexie[\\/]/, priority: 20 },
 							{ name: 'vendor-marked', test: /[\\/]node_modules[\\/]marked[\\/]/, priority: 10 }
 						]
