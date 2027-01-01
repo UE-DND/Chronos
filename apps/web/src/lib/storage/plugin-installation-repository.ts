@@ -70,14 +70,15 @@ export function createPluginInstallationRepository(
 	const hydrate = async (
 		state: PluginInstallationState,
 		assets: Map<string, PluginResourceRow>,
-		refresh = false
+		reuseResources = true
 	) => {
-		const ids = [...new Set(allRecords(state).map((record) => record.resourceId!))].filter(
-			(key) => refresh || !assets.has(key)
-		);
-		if (ids.length) {
-			const rows = await database.pluginResources.bulkGet(ids);
-			ids.forEach((key, index) => {
+		// Resource IDs are immutable. A change of body always creates a new UUID.
+		const referenced = new Set(allRecords(state).map((record) => record.resourceId!));
+		for (const key of assets.keys()) if (!referenced.has(key)) assets.delete(key);
+		const missingIds = [...referenced].filter((key) => !reuseResources || !assets.has(key));
+		if (missingIds.length) {
+			const rows = await database.pluginResources.bulkGet(missingIds);
+			missingIds.forEach((key, index) => {
 				const row = rows[index];
 				if (row) assets.set(key, row);
 				else assets.delete(key);
@@ -94,9 +95,9 @@ export function createPluginInstallationRepository(
 		return state;
 	};
 	return {
-		read: () =>
+		read: (options) =>
 			database.transaction('r', [database.pluginData, database.pluginResources], async () =>
-				hydrate(await readMetadata(), cached, true)
+				hydrate(await readMetadata(), cached, options?.reuseResources ?? false)
 			),
 		async transaction(change, options) {
 			if (options?.deletePluginData?.includes(OFFICIAL_PLUGINS_PLUGIN_ID)) {

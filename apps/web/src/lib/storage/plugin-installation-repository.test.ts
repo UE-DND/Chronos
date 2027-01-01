@@ -250,6 +250,7 @@ describe('plugin installation resources', () => {
 		expect((await repository.read()).records[0]!.code).toBe('current');
 		database.pluginResources.put.mockClear();
 		database.pluginResources.bulkGet.mockClear();
+		expect((await repository.read({ reuseResources: true })).records[0]!.code).toBe('current');
 		await repository.transaction((state) => {
 			state.seeded = true;
 		});

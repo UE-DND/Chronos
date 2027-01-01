@@ -74,6 +74,82 @@ describe('OfficialPluginInstalledStore', () => {
 		}
 	);
 
+	it('uses a read-only same-build snapshot and retains another window’s preparation', async () => {
+		const host = {
+			version: '1',
+			buildId: 'current',
+			sourceCommit: 'commit',
+			profileId: 'default',
+			deploymentId: 'pages',
+			target: 'pages' as const
+		};
+		const current = {
+			...emptyInstallationState(),
+			generation: host.buildId,
+			prepared: {
+				target: { ...host, buildId: 'next' },
+				revision: 0,
+				records: [],
+				token: 'owned',
+				until: Date.now() + 10000
+			}
+		};
+		const restarted = new OfficialPluginInstalledStore(
+			{
+				read: async () => structuredClone(current),
+				transaction: async () => {
+					throw new Error('read-only startup attempted a write');
+				}
+			},
+			{ broadcast: false }
+		);
+		await restarted.startHost(host, host.buildId);
+		expect(restarted.isFrozen).toBe(true);
+		expect(restarted.prepared?.token).toBe('owned');
+		expect(restarted.hostChanged).toBe(false);
+	});
+
+	it('waits for the new generation if a broadcast supersedes a pending read', async () => {
+		let broadcast!: () => void;
+		vi.stubGlobal('window', {});
+		vi.stubGlobal(
+			'BroadcastChannel',
+			class {
+				set onmessage(handler: () => void) {
+					broadcast = handler;
+				}
+				close() {}
+			}
+		);
+		const oldRead = Promise.withResolvers<ReturnType<typeof emptyInstallationState>>();
+		const nextRead = Promise.withResolvers<ReturnType<typeof emptyInstallationState>>();
+		const reads = [oldRead, nextRead];
+		const restarting = new OfficialPluginInstalledStore({
+			read: () => reads.shift()!.promise,
+			transaction: async () => {
+				throw new Error('unexpected takeover');
+			}
+		});
+		const start = restarting.startHost(
+			{
+				version: '1',
+				buildId: 'current',
+				sourceCommit: 'commit',
+				profileId: 'default',
+				deploymentId: 'pages',
+				target: 'pages'
+			},
+			'current'
+		);
+		broadcast();
+		oldRead.resolve({ ...emptyInstallationState(), generation: 'current' });
+		await Promise.resolve();
+		nextRead.resolve({ ...emptyInstallationState(), generation: 'new' });
+		await expect(start).rejects.toThrow('Host generation changed');
+		expect(restarting.hostGeneration).toBe('new');
+		restarting.dispose();
+	});
+
 	it('rejects invalid development state without overwriting it', async () => {
 		const invalid = [{ obsolete: true }];
 		await engine.storage.setPluginData('core.official-plugins', 'installed_plugins', invalid);

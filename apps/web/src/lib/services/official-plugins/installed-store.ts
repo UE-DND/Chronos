@@ -23,7 +23,7 @@ export interface PluginInstallationState {
 }
 
 export interface PluginInstallationRepository {
-	read(): Promise<PluginInstallationState>;
+	read(options?: { reuseResources: boolean }): Promise<PluginInstallationState>;
 	transaction(
 		change: (state: PluginInstallationState) => void,
 		options?: { deletePluginData?: readonly string[] }
@@ -99,6 +99,8 @@ export class OfficialPluginInstalledStore {
 	private generation = '';
 	private listeners = new Set<() => void>();
 	private channel?: BroadcastChannel;
+	private loadingPromise?: Promise<InstalledOfficialPluginRecord[]>;
+	private writeSeq = 0;
 
 	constructor(
 		private readonly repository: PluginInstallationRepository,
@@ -111,6 +113,9 @@ export class OfficialPluginInstalledStore {
 		) {
 			this.channel = new BroadcastChannel(storageNamespace.key('plugin-installations'));
 			this.channel.onmessage = () => {
+				// A notification can supersede an in-flight read of the previous revision.
+				this.writeSeq++;
+				this.loadingPromise = undefined;
 				void this.load()
 					.then(() => this.notify())
 					.catch(console.error);
@@ -143,8 +148,23 @@ export class OfficialPluginInstalledStore {
 	}
 
 	async load(): Promise<InstalledOfficialPluginRecord[]> {
-		this.state = await this.repository.read();
-		return this.state.records;
+		if (this.loadingPromise) return this.loadingPromise;
+		const seq = this.writeSeq;
+		const pending: Promise<InstalledOfficialPluginRecord[]> = this.repository
+			.read({ reuseResources: true })
+			.then<InstalledOfficialPluginRecord[]>((state) => {
+				if (this.writeSeq === seq) this.state = state;
+				// Broadcast invalidation starts a newer read. Its callers must not
+				// accept the old revision while that replacement is still pending.
+				else if (this.loadingPromise && this.loadingPromise !== pending) return this.loadingPromise;
+				return this.state.records;
+			});
+		this.loadingPromise = pending;
+		try {
+			return await pending;
+		} finally {
+			if (this.loadingPromise === pending) this.loadingPromise = undefined;
+		}
 	}
 	getCache(): ReadonlyArray<InstalledOfficialPluginRecord> {
 		return this.state.records;
@@ -181,6 +201,23 @@ export class OfficialPluginInstalledStore {
 	}
 
 	async startHost(host: HostBuildIdentity, expectedGeneration?: string): Promise<void> {
+		await this.load();
+		const current = this.state;
+		if (
+			expectedGeneration !== undefined &&
+			current.generation !== expectedGeneration &&
+			current.generation !== host.buildId
+		) {
+			throw new Error('Host generation changed during initialization; reload');
+		}
+		const needsAdopt =
+			current.prepared?.target.buildId === host.buildId &&
+			current.prepared.revision === current.revision;
+		if (!needsAdopt && current.generation === host.buildId) {
+			this.generation = host.buildId;
+			return;
+		}
+		this.loadingPromise = undefined;
 		this.state = await this.repository.transaction((state) => {
 			if (
 				expectedGeneration !== undefined &&
@@ -204,6 +241,7 @@ export class OfficialPluginInstalledStore {
 				delete state.prepared;
 			}
 		});
+		this.writeSeq++;
 		this.generation = host.buildId;
 		this.broadcast({ generation: host.buildId });
 	}
@@ -212,6 +250,7 @@ export class OfficialPluginInstalledStore {
 		change: (state: PluginInstallationState) => void,
 		options?: { deletePluginData?: readonly string[] }
 	): Promise<void> {
+		this.loadingPromise = undefined;
 		this.state = await this.repository.transaction((state) => {
 			if (
 				state.generation !== this.generation ||
@@ -222,6 +261,7 @@ export class OfficialPluginInstalledStore {
 			state.revision++;
 			delete state.prepared;
 		}, options);
+		this.writeSeq++;
 		this.broadcast({ revision: this.state.revision });
 		this.notify();
 	}
@@ -272,6 +312,7 @@ export class OfficialPluginInstalledStore {
 	}
 
 	async prepare(update: PreparedPluginUpdate): Promise<void> {
+		this.loadingPromise = undefined;
 		this.state = await this.repository.transaction((state) => {
 			if (state.generation !== this.generation || state.revision !== update.revision)
 				throw new Error('Installed plugins changed; retry update');
@@ -283,18 +324,21 @@ export class OfficialPluginInstalledStore {
 				throw new Error('Update is already running in another window');
 			state.prepared = update;
 		});
+		this.writeSeq++;
 		this.broadcast({ transition: update.target.buildId });
 		this.notify();
 	}
 
 	async cancelPreparation(token: string): Promise<PreparedPluginUpdate | undefined> {
 		let cancelled: PreparedPluginUpdate | undefined;
+		this.loadingPromise = undefined;
 		this.state = await this.repository.transaction((state) => {
 			if (state.prepared?.token === token) {
 				cancelled = state.prepared;
 				delete state.prepared;
 			}
 		});
+		this.writeSeq++;
 		this.broadcast({ cancelled: token });
 		this.notify();
 		return cancelled;
@@ -306,6 +350,8 @@ export class OfficialPluginInstalledStore {
 	}
 
 	clear() {
+		this.writeSeq++;
+		this.loadingPromise = undefined;
 		this.state = emptyInstallationState();
 		this.generation = '';
 		this.notify();

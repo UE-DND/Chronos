@@ -29,16 +29,52 @@ interface HostUpdateTransactionDeps {
 
 export class HostUpdateTransactionService {
 	private loaded = false;
+	private preloadedStore?: Promise<InstalledOfficialPluginRecord[]>;
 	private preparations = 0;
+	private preloadedWorker?: {
+		controller: ServiceWorker;
+		promise: Promise<{ buildId: string }>;
+	};
 
 	constructor(
 		readonly hostBuild: HostBuildIdentity | undefined,
 		private readonly deps: HostUpdateTransactionDeps
 	) {}
 
+	private startWorkerIdentityCheck(): Promise<{ buildId: string }> | undefined {
+		if (
+			dev ||
+			!this.hostBuild ||
+			this.hostBuild.target === 'mobile' ||
+			typeof navigator === 'undefined' ||
+			!navigator.serviceWorker?.controller
+		) {
+			return undefined;
+		}
+		const controller = navigator.serviceWorker.controller;
+		if (this.preloadedWorker?.controller === controller) return this.preloadedWorker.promise;
+		const promise = import('#lib/client/pwa-sw.ts').then(({ readWorkerIdentity }) =>
+			readWorkerIdentity(controller)
+		);
+		// start() consumes the failure after the storage read, which may finish later.
+		promise.catch(() => {});
+		this.preloadedWorker = { controller, promise };
+		return promise;
+	}
+
+	async preload(): Promise<void> {
+		if (this.loaded) return;
+		void this.startWorkerIdentityCheck();
+		this.preloadedStore ??= this.deps.installedStore.load();
+		await this.preloadedStore;
+	}
 	async start(signal: AbortSignal): Promise<void> {
 		if (this.loaded) return;
-		await this.deps.installedStore.load();
+		const workerIdentityPromise = this.startWorkerIdentityCheck();
+		this.preloadedWorker = undefined;
+		const snapshot = this.preloadedStore ?? this.deps.installedStore.load();
+		this.preloadedStore = undefined;
+		await snapshot;
 		if (this.hostBuild?.target === 'mobile') {
 			const { getHostPlatform } = await import('#lib/platform/host-platform.ts');
 			// Recover an orphaned native lock before profile installation can write the store.
@@ -57,14 +93,8 @@ export class HostUpdateTransactionService {
 		}
 		const generation = this.deps.installedStore.hostGeneration;
 		if (this.hostBuild) {
-			if (
-				!dev &&
-				this.hostBuild.target !== 'mobile' &&
-				typeof navigator !== 'undefined' &&
-				navigator.serviceWorker?.controller
-			) {
-				const { readWorkerIdentity } = await import('#lib/client/pwa-sw.ts');
-				const controlling = await readWorkerIdentity(navigator.serviceWorker.controller);
+			if (workerIdentityPromise) {
+				const controlling = await workerIdentityPromise;
 				if (controlling.buildId !== this.hostBuild.buildId) {
 					window.location.reload();
 					throw new Error('Host controller changed; reloading');
@@ -182,5 +212,7 @@ export class HostUpdateTransactionService {
 
 	reset(): void {
 		this.loaded = false;
+		this.preloadedStore = undefined;
+		this.preloadedWorker = undefined;
 	}
 }
