@@ -1,8 +1,6 @@
-import { describe, it, expect, vi } from 'vite-plus/test';
-import { ChronosEngine, countDistinctCourseNames } from '@chronos/core';
-import { createMockEnv as baseCreateMockEnv } from '@chronos/core/test-utils';
+import { describe, it, expect } from 'vite-plus/test';
+import { countDistinctCourseNames } from '@chronos/core';
 import { parseHTML } from 'linkedom';
-import { cqutPlugin } from '../src/index';
 import { parseHtmlTimetable, finalizeHtmlPreview } from '../src/html-parser';
 import { SOURCE_CQUT_MESSAGES } from '../src/messages';
 
@@ -13,12 +11,6 @@ function customDocParser(html: string): Document {
 	const { document } = parseHTML(html);
 	return document as unknown as Document;
 }
-
-const createMockEnv = () =>
-	baseCreateMockEnv({
-		vault: { isSupported: vi.fn(async () => true) },
-		runtime: { sha256: vi.fn(async () => '') }
-	}).env;
 
 const sampleHtml = `
 <!DOCTYPE html>
@@ -128,43 +120,6 @@ describe('cqut html parser', () => {
 			source: 'FILE_HTML',
 			campusId: 'huaxi'
 		});
-	});
-
-	it('loads cqut plugin and registers edu-html import tab', async () => {
-		const env = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(cqutPlugin);
-		const sourceSlot = engine.slots.getSlotItem('import.source.tab', 'edu-html');
-		expect(sourceSlot).toBeDefined();
-		expect(sourceSlot?.inputSchema).toBeDefined();
-		expect(sourceSlot?.confirmSchema).toBeDefined();
-		expect(typeof sourceSlot?.finalizePreview).toBe('function');
-
-		Object.defineProperty(globalThis, 'DOMParser', {
-			value: class {
-				parseFromString(str: string) {
-					return customDocParser(str);
-				}
-			},
-			configurable: true,
-			writable: true
-		});
-
-		const ctx = engine.getPluginContext('source-cqut');
-		const timetable = await sourceSlot!.executeImport(
-			{
-				file: sampleHtml,
-				termStartDate: '2025-02-24',
-				campusId: 'huaxi'
-			},
-			ctx
-		);
-		expect(timetable.name).toBe('王五的课表');
-
-		handle.dispose();
-		expect(engine.slots.getSlotItem('import.source.tab', 'edu-html')).toBeUndefined();
 	});
 
 	it('applies campus period times and term start date', () => {

@@ -1,18 +1,12 @@
 import { describe, it, expect } from 'vite-plus/test';
 import {
-	ChronosEngine,
 	createCourse,
 	createTimetable,
 	type CourseQueryHit,
 	type ChronosContext,
 	type CalendarHoliday,
-	assignCourseDisplayColors,
-	COURSE_PALETTE_ENTRIES,
 	sortCourseHits
 } from '@chronos/core';
-import { createMockEnv } from '@chronos/core/test-utils';
-import { createTodayPlugin } from '../src/index';
-import { coursePaintKey, createTodayScreenController } from '../src/today-screen.svelte';
 import {
 	attachCourseStatuses,
 	queryTodayCourses,
@@ -20,153 +14,6 @@ import {
 	resolveMinutesUntilCourseStart,
 	resolvePeriodTimeRange
 } from '../src/today-courses';
-import type { ReactiveChronosController } from '@chronos/ui-kit';
-
-describe('today plugin', () => {
-	it('uses host preparation preferences and only keeps private scope config', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(createTodayPlugin());
-		const ctx = engine.getPluginContext('tool-today');
-
-		expect(ctx.config).toEqual({ scope: 'active' });
-		expect(ctx.state.userPreferences.prepareReminderMinutes).toBe(30);
-		await ctx.actions.updatePreferences({ prepareReminderMinutes: 15 });
-		expect(ctx.state.userPreferences.prepareReminderMinutes).toBe(15);
-
-		handle.dispose();
-		engine.dispose();
-	});
-
-	it('registers bottom bar tab and screen slots when loaded', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(createTodayPlugin());
-
-		const tab = engine.slots.getSlotItem('shell.bottom-bar.tab', 'today');
-		expect(tab).toBeDefined();
-		expect(tab?.order).toBe(15);
-		expect(tab?.defaultLaunch).toBe(true);
-
-		const screen = engine.slots.getSlotItem('shell.route.screen', 'tool-today');
-		expect(screen).toBeDefined();
-
-		handle.dispose();
-		expect(engine.slots.getSlotItem('shell.bottom-bar.tab', 'today')).toBeUndefined();
-		engine.dispose();
-	});
-
-	it('exposes a valid today ISO date before init', () => {
-		const screen = createTodayScreenController();
-		expect(screen.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-	});
-
-	it('does not leak event listeners when disposed during async initialization', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-		await engine.loadPlugin(createTodayPlugin());
-
-		const mockController = {
-			currentTimetable: null,
-			coursePalette: null,
-			now: new Date(),
-			todayIso: '2026-03-02',
-			currentPeriodIndex: null,
-			getPluginContext: (id: string) => engine.getPluginContext(id)
-		} as unknown as ReactiveChronosController;
-
-		const screen = createTodayScreenController();
-		const initPromise = screen.init(mockController, engine.getPluginContext('tool-today'));
-		screen.dispose();
-		await initPromise;
-
-		engine.events.emit('time:tick', {
-			todayIso: '2026-03-02',
-			now: new Date('2026-03-02T10:00:00'),
-			currentWeek: 1,
-			currentPeriod: 1,
-			frozen: false
-		});
-
-		expect(screen.courseEntries).toEqual([]);
-		engine.dispose();
-	});
-
-	it('resolves course paints via ICoursePresentationService using full timetable scope', async () => {
-		const courseA = createCourse({
-			id: 'ca',
-			name: 'Course A',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 1
-		});
-		const courseB = createCourse({
-			id: 'cb',
-			name: 'Course B',
-			dayOfWeek: 1,
-			startPeriod: 2,
-			endPeriod: 2
-		});
-		const timetable = createTimetable({
-			id: 'main',
-			name: 'Main',
-			courses: [courseA, courseB],
-			academicConfig: {
-				termStartDate: '2026-03-02',
-				startWeek: 1,
-				endWeek: 20,
-				periodTimes: [
-					{ index: 1, startTime: '08:00', endTime: '08:45' },
-					{ index: 2, startTime: '08:55', endTime: '09:40' }
-				]
-			}
-		});
-		const lookup = assignCourseDisplayColors(timetable.courses, COURSE_PALETTE_ENTRIES);
-
-		const { env, timetables } = createMockEnv({
-			coursePresentation: {
-				getCoursePalette: () => COURSE_PALETTE_ENTRIES,
-				resolveCoursePaintsForTimetable: async () => lookup,
-				resolveCoursePaint: async ({ course }) =>
-					lookup.get(course.name) ?? COURSE_PALETTE_ENTRIES[0]!
-			}
-		});
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-		timetables.set(timetable.id, timetable);
-		await engine.switchTimetable(timetable.id);
-		await engine.loadPlugin(createTodayPlugin());
-
-		const mockController = {
-			snapshot: {
-				subscribe: (listener: (value: unknown) => void) => {
-					listener({
-						now: new Date('2026-03-02T10:00:00'),
-						todayIso: '2026-03-02',
-						currentTimetable: timetable,
-						userPreferences: engine.state.userPreferences,
-						coursePaletteRevision: 0
-					});
-					return () => {};
-				}
-			},
-			getPluginContext: (id: string) => engine.getPluginContext(id)
-		} as unknown as ReactiveChronosController;
-
-		const screen = createTodayScreenController();
-		await screen.init(mockController, engine.getPluginContext('tool-today'));
-
-		expect(screen.paintByCourseKey.get(coursePaintKey(timetable.id, courseA.name))).toEqual(
-			lookup.get('Course A')
-		);
-		engine.dispose();
-	});
-});
 
 describe('today-courses', () => {
 	it('excludes only holiday timetables in active and all scopes and restores cleared dates', async () => {

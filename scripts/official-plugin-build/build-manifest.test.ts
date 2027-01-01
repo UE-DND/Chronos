@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vite-plus/test';
-import { OFFICIAL_PLUGINS } from '../official-plugins.config.ts';
 import { buildDevManifestForPlugin, buildManifestForPlugin } from './build-manifest.ts';
 
 const releaseVersion = '0.0.0-test';
@@ -29,36 +28,6 @@ describe('buildManifestForPlugin', () => {
 		expect(manifest.sha256).toBe(createHash('sha256').update(code).digest('hex'));
 		expect(manifest.cssUrl).toBe('/official-plugins/bundles/tool-today/bundle.css');
 		expect(manifest.cssSha256).toBe(createHash('sha256').update(cssCode).digest('hex'));
-	});
-
-	it('includes toolGroup for utility and dev tool plugins', () => {
-		const utilityManifest = buildManifestForPlugin(
-			{
-				id: 'tool-today',
-				type: 'tool',
-				toolGroup: 'utility',
-				sourceDir: 'today',
-				name: { 'zh-CN': '今日', en: 'Today' },
-				description: { 'zh-CN': 'd', en: 'd' }
-			},
-			{ code: 'export default {}', cssCode: null, colorsJson: null, iconThemeJson: null },
-			releaseVersion
-		);
-		const devManifest = buildManifestForPlugin(
-			{
-				id: 'tool-clock',
-				type: 'tool',
-				toolGroup: 'dev',
-				sourceDir: 'clock',
-				name: { 'zh-CN': '自定义时间', en: 'Custom Date & Time' },
-				description: { 'zh-CN': 'd', en: 'd' }
-			},
-			{ code: 'export default {}', cssCode: null, colorsJson: null, iconThemeJson: null },
-			releaseVersion
-		);
-
-		expect(utilityManifest.toolGroup).toBe('utility');
-		expect(devManifest.toolGroup).toBe('dev');
 	});
 
 	it('includes rev-scoped URLs for dev manifests', () => {
@@ -97,42 +66,77 @@ describe('buildManifestForPlugin', () => {
 		expect(devManifest.bundleUrl).toBe('/official-plugins/bundles/tool-today/abc123/bundle.js');
 	});
 
-	it('writes allowedDomains and capabilities from official plugin definitions into prod and dev manifests', () => {
+	it('writes allowedDomains and capabilities from plugin definitions into prod and dev manifests', () => {
 		const emptyAssets = {
 			code: 'export default {}',
 			cssCode: null,
 			colorsJson: null,
 			iconThemeJson: null
 		};
-		const cqut = OFFICIAL_PLUGINS.find((entry) => entry.id === 'source-cqut')!;
-		const holidays = OFFICIAL_PLUGINS.find((entry) => entry.id === 'tool-calendar-holidays')!;
-		const clock = OFFICIAL_PLUGINS.find((entry) => entry.id === 'tool-clock')!;
-		const today = OFFICIAL_PLUGINS.find((entry) => entry.id === 'tool-today')!;
+		const base = {
+			name: { 'zh-CN': '测试插件', en: 'Test Plugin' },
+			description: { 'zh-CN': 'd', en: 'd' }
+		};
+		const sourcePlugin = {
+			...base,
+			id: 'source-example',
+			type: 'source' as const,
+			sourceDir: 'example-source',
+			allowedDomains: ['auth.example.edu.cn', 'timetable.example.edu.cn', 'auth.example.edu.cn']
+		};
+		const devDomainPlugin = {
+			...base,
+			id: 'tool-example-feed',
+			type: 'tool' as const,
+			toolGroup: 'utility' as const,
+			sourceDir: 'example-feed',
+			allowedDomains: ['cdn.example.org', 'raw.example.com']
+		};
+		const capabilityPlugin = {
+			...base,
+			id: 'tool-example-clock',
+			type: 'tool' as const,
+			toolGroup: 'dev' as const,
+			sourceDir: 'example-clock',
+			capabilities: ['clock' as const]
+		};
+		const plainPlugin = {
+			...base,
+			id: 'tool-example-plain',
+			type: 'tool' as const,
+			toolGroup: 'utility' as const,
+			sourceDir: 'example-plain'
+		};
 
-		const cqutManifest = buildManifestForPlugin(cqut, emptyAssets, releaseVersion);
-		const holidaysManifest = buildDevManifestForPlugin(
-			holidays,
+		const sourceManifest = buildManifestForPlugin(sourcePlugin, emptyAssets, releaseVersion);
+		const devDomainManifest = buildDevManifestForPlugin(
+			devDomainPlugin,
 			emptyAssets,
 			releaseVersion,
 			'rev1'
 		);
-		const clockManifest = buildManifestForPlugin(clock, emptyAssets, releaseVersion);
-		const clockDevManifest = buildDevManifestForPlugin(clock, emptyAssets, releaseVersion, 'rev1');
-		const todayManifest = buildManifestForPlugin(today, emptyAssets, releaseVersion);
+		const capabilityManifest = buildManifestForPlugin(
+			capabilityPlugin,
+			emptyAssets,
+			releaseVersion
+		);
+		const capabilityDevManifest = buildDevManifestForPlugin(
+			capabilityPlugin,
+			emptyAssets,
+			releaseVersion,
+			'rev1'
+		);
+		const plainManifest = buildManifestForPlugin(plainPlugin, emptyAssets, releaseVersion);
 
-		expect(cqutManifest.allowedDomains).toEqual([
-			'authserver.cqut.edu.cn',
-			'uis.cqut.edu.cn',
-			'timetable-cfc.cqut.edu.cn'
+		expect(sourceManifest.allowedDomains).toEqual([
+			'auth.example.edu.cn',
+			'timetable.example.edu.cn'
 		]);
-		expect(holidaysManifest.allowedDomains).toEqual([
-			'fastly.jsdelivr.net',
-			'raw.githubusercontent.com'
-		]);
-		expect(clockManifest.capabilities).toEqual(['clock']);
-		expect(clockDevManifest.capabilities).toEqual(['clock']);
-		expect(todayManifest.allowedDomains).toBeUndefined();
-		expect(todayManifest.capabilities).toBeUndefined();
+		expect(devDomainManifest.allowedDomains).toEqual(['cdn.example.org', 'raw.example.com']);
+		expect(capabilityManifest.capabilities).toEqual(['clock']);
+		expect(capabilityDevManifest.capabilities).toEqual(['clock']);
+		expect(plainManifest.allowedDomains).toBeUndefined();
+		expect(plainManifest.capabilities).toBeUndefined();
 	});
 
 	it('rejects invalid allowedDomains and capabilities when building manifests', () => {

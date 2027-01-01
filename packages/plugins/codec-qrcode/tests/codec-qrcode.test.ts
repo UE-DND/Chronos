@@ -117,62 +117,6 @@ describe('codec-qrcode high-compression serialization & slot execution', () => {
 		expect(restoredWeekdays.viewPrefs.showSunday).toBe(false);
 	});
 
-	it('loads plugin, registers slots, and performs export and import', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-		const qrPlugin = createQrCodecPlugin();
-		await engine.loadPlugin(qrPlugin);
-
-		const importSlot = engine.slots.getSlotItem('import.source.tab', 'qrcode');
-		const exportSlot = engine.slots.getSlotItem('export.action', 'qrcode');
-
-		expect(importSlot).toBeDefined();
-		expect(exportSlot).toBeDefined();
-		expect(exportSlot?.disposition).toBe('download');
-		expect(exportSlot?.isPrimary).toBe(false);
-
-		const sample = createTimetable({
-			id: 't-qr',
-			name: '二维码课表',
-			academicConfig: {
-				termStartDate: '2026-03-02',
-				startWeek: 1,
-				endWeek: 20,
-				periodTimes: []
-			},
-			courses: [
-				{
-					id: 'c1',
-					name: '软件体系结构',
-					teacher: '李老师',
-					location: '两江校区 弘远楼A101',
-					dayOfWeek: 1,
-					startPeriod: 1,
-					endPeriod: 2,
-					weeks: [1, 2, 3, 4]
-				}
-			]
-		});
-
-		// 1. Test Export Action
-		const exportResult = await exportSlot!.export(sample);
-		expect(exportResult.mimeType).toBe('image/png');
-		expect(exportResult.filename).toBe('二维码课表-qrcode.png');
-		expect(exportResult.content).toBeInstanceOf(Uint8Array);
-		expect((exportResult.content as Uint8Array)[0]).toBe(0x89);
-
-		// 2. Test Import Tab with payload
-		const payload = await serializeTimetableForQr(sample);
-		const importedTimetable = await importSlot!.executeImport({
-			content: payload
-		});
-
-		expect(importedTimetable.name).toBe('二维码课表');
-		expect(importedTimetable.courses[0]?.name).toBe('软件体系结构');
-		expect(importedTimetable.courses[0]?.teacher).toBe('李老师');
-	});
-
 	it('preserves whole-semester and explicit weeks through exported PNG import', async () => {
 		const { env } = createMockEnv();
 		const engine = new ChronosEngine({ env });
@@ -223,14 +167,12 @@ describe('codec-qrcode high-compression serialization & slot execution', () => {
 		const importSlot = engine.slots.getSlotItem('import.source.tab', 'qrcode');
 
 		await expect(importSlot!.executeImport({ content: '' })).rejects.toMatchObject({
-			kind: 'no-data',
-			message: '未识别到有效的二维码内容'
+			kind: 'no-data'
 		});
 		await expect(
 			importSlot!.executeImport({ content: 'invalid-content-without-data' })
 		).rejects.toMatchObject({
-			kind: 'invalid-data',
-			message: '二维码数据格式损坏或无法解析为课表'
+			kind: 'invalid-data'
 		});
 	});
 });

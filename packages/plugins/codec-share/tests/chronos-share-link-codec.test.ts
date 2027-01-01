@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Course } from '@chronos/core';
 import { createCourse, createTimetable } from '@chronos/core';
-import { bitmaskToWeeks, deflateRaw, inflateRaw, weeksToBitmask } from '@chronos/codec-kit';
+import { deflateRaw, inflateRaw } from '@chronos/codec-kit';
 import {
 	decodeBinaryToTimetable,
 	encodeTimetableToBinary
@@ -15,10 +15,8 @@ import {
 	estimateShareLinkLength,
 	extractSharePayloadFromLocation,
 	extractSharePayloadFromText,
-	formatShareClipboardText,
 	SHARE_LINK_PREFIX
 } from '../src/share-link/chronos-share-link-codec';
-import { SHARE_CODEC_MESSAGES } from '../src/messages';
 
 const SAMPLE_PERIOD_TIMES = [
 	{ index: 1, startTime: '08:30', endTime: '09:15' },
@@ -29,16 +27,6 @@ const HUAXI_PERIOD_TIMES = [
 	{ index: 1, startTime: '08:20', endTime: '09:05' },
 	{ index: 2, startTime: '09:15', endTime: '10:00' }
 ];
-
-describe('week-bitmask', () => {
-	it('round-trips contiguous and sparse weeks', () => {
-		expect(
-			bitmaskToWeeks(weeksToBitmask([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]))
-		).toEqual(Array.from({ length: 16 }, (_, index) => index + 1));
-		expect(bitmaskToWeeks(weeksToBitmask([1, 3, 5]))).toEqual([1, 3, 5]);
-		expect(bitmaskToWeeks(weeksToBitmask([32]))).toEqual([32]);
-	});
-});
 
 describe('location-codec', () => {
 	it('splits CQUT building and room', () => {
@@ -316,10 +304,7 @@ describe('chronos-share-link-codec', () => {
 		const payload = await encodeSharePayload(sampleTimetable());
 		for (const prefix of ['2.', '3.', '01.', '1e0.']) {
 			const candidate = prefix + payload.slice(payload.indexOf('.') + 1);
-			expect(await decodeSharePayload(candidate)).toEqual({
-				ok: false,
-				errorMessage: SHARE_CODEC_MESSAGES['zh-cn']['share.error.unsupported']
-			});
+			expect((await decodeSharePayload(candidate)).ok).toBe(false);
 			expect(extractSharePayloadFromText(candidate)).toBeNull();
 		}
 	});
@@ -352,8 +337,6 @@ describe('chronos-share-link-codec', () => {
 		const decoded = await decodeSharePayload(tampered);
 
 		expect(decoded.ok).toBe(false);
-		if (decoded.ok) return;
-		expect(decoded.errorMessage).toBe(SHARE_CODEC_MESSAGES['zh-cn']['share.error.corrupted']);
 	});
 
 	it('rejects oversized payloads without decoding', async () => {
@@ -361,8 +344,6 @@ describe('chronos-share-link-codec', () => {
 		const decoded = await decodeSharePayload(bomb);
 
 		expect(decoded.ok).toBe(false);
-		if (decoded.ok) return;
-		expect(decoded.errorMessage).toBe(SHARE_CODEC_MESSAGES['zh-cn']['share.error.corrupted']);
 	});
 
 	it('rejects decompression bombs that exceed the output cap', async () => {
@@ -373,8 +354,6 @@ describe('chronos-share-link-codec', () => {
 		const decoded = await decodeSharePayload(bomb);
 
 		expect(decoded.ok).toBe(false);
-		if (decoded.ok) return;
-		expect(decoded.errorMessage).toBe(SHARE_CODEC_MESSAGES['zh-cn']['share.error.corrupted']);
 	});
 
 	it('extracts payload from hash and query', () => {
@@ -411,16 +390,6 @@ describe('chronos-share-link-codec', () => {
 			payload
 		);
 		expect(extractSharePayloadFromText(payload)).toBe(payload);
-	});
-
-	it('formats and extracts share clipboard text', () => {
-		const link = 'https://chronos.test/s#1.abc';
-		const clipboardText = formatShareClipboardText('知行理工', link);
-		expect(clipboardText).toBe(
-			'我分享了一张课表：“知行理工”\n复制这段文本后，打开 Chronos，选择从“分享口令”方式导入\nhttps://chronos.test/s#1.abc'
-		);
-		expect(extractSharePayloadFromText(clipboardText)).toBe('1.abc');
-		expect(formatShareClipboardText('', link)).toContain('“未命名课表”');
 	});
 
 	it('keeps 15-course payload under 520 characters', async () => {

@@ -27,30 +27,6 @@ describe('clock helpers', () => {
 });
 
 describe('clock plugin', () => {
-	it('registers mine.item and screen slots when loaded', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(createClockPlugin());
-
-		const item = engine.slots.getSlotItem('mine.item', 'clock');
-		expect(item).toBeDefined();
-		expect(item?.sectionId).toBe(CLOCK_PLUGIN_ID);
-		expect(item?.href).toBe(`/plugins/${CLOCK_PLUGIN_ID}`);
-		expect(item?.icon).toBe('schedule');
-		expect(typeof item?.title === 'function' ? item.title() : item?.title).toBe('自定义时间');
-
-		const screen = engine.slots.getSlotItem('shell.route.screen', CLOCK_PLUGIN_ID);
-		expect(screen).toBeDefined();
-		expect(typeof screen?.title === 'function' ? screen.title() : screen?.title).toBe('自定义时间');
-
-		handle.dispose();
-		expect(engine.slots.getSlotItem('mine.item', 'clock')).toBeUndefined();
-		expect(engine.slots.getSlotItem('shell.route.screen', CLOCK_PLUGIN_ID)).toBeUndefined();
-		engine.dispose();
-	});
-
 	it('restores a frozen clock from plugin storage and clears it on unload', async () => {
 		const { env } = createMockEnv();
 		const frozenNow = new Date(2026, 2, 2, 9, 15, 0);

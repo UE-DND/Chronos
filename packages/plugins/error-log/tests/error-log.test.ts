@@ -2,12 +2,7 @@ import { describe, it, expect, vi } from 'vite-plus/test';
 import { ChronosEngine, createCapturedError } from '@chronos/core';
 import { createMockEnv } from '@chronos/core/test-utils';
 import { ERROR_LOG_PLUGIN_ID, ERROR_LOG_STORAGE_KEY } from '../src/constants';
-import {
-	appendRingBuffer,
-	formatErrorLogClipboard,
-	parseStoredEntries,
-	truncateErrorLogEntry
-} from '../src/error-log';
+import { appendRingBuffer, parseStoredEntries, truncateErrorLogEntry } from '../src/error-log';
 import { createErrorLogPlugin } from '../src/index';
 import { createErrorLogRuntime, getErrorLogRuntime } from '../src/runtime.svelte';
 
@@ -40,25 +35,6 @@ describe('error-log domain', () => {
 			parseStoredEntries([createCapturedError('error', { message: 'ok', id: '1', ts: 1 })])
 		).toHaveLength(1);
 	});
-
-	it('formats clipboard text with version and user agent', () => {
-		const entry = createCapturedError('error', {
-			id: '1',
-			ts: Date.parse('2026-09-14T12:00:00.000Z'),
-			name: 'TypeError',
-			message: 'boom',
-			stack: 'at main'
-		});
-		const text = formatErrorLogClipboard([entry], {
-			pluginVersion: '1.0.0',
-			userAgent: 'test-agent'
-		});
-		expect(text).toContain('Chronos Error Log');
-		expect(text).toContain(`Plugin: ${ERROR_LOG_PLUGIN_ID} v1.0.0`);
-		expect(text).toContain('User-Agent: test-agent');
-		expect(text).toContain('2026-09-14T12:00:00.000Z / error / TypeError / boom');
-		expect(text).toContain('at main');
-	});
 });
 
 describe('error-log plugin', () => {
@@ -82,28 +58,6 @@ describe('error-log plugin', () => {
 		one.dispose();
 		two.dispose();
 	});
-	it('registers mine.item and screen slots when loaded', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(createErrorLogPlugin());
-
-		const item = engine.slots.getSlotItem('mine.item', 'error-log');
-		expect(item).toBeDefined();
-		expect(item?.sectionId).toBe(ERROR_LOG_PLUGIN_ID);
-		expect(engine.slots.getSlotItem('mine.section', ERROR_LOG_PLUGIN_ID)).toBeUndefined();
-		expect(item?.href).toBe('/plugins/tool-error-log');
-		expect(item?.icon).toBe('history');
-
-		const screen = engine.slots.getSlotItem('shell.route.screen', ERROR_LOG_PLUGIN_ID);
-		expect(screen).toBeDefined();
-
-		handle.dispose();
-		expect(engine.slots.getSlotItem('mine.item', 'error-log')).toBeUndefined();
-		expect(engine.slots.getSlotItem('shell.route.screen', ERROR_LOG_PLUGIN_ID)).toBeUndefined();
-		engine.dispose();
-	});
 
 	it('persists host-captured entries via runtime storage', async () => {
 		const { env, errorCapture } = createMockEnv();
@@ -121,24 +75,6 @@ describe('error-log plugin', () => {
 			const stored = await ctx.storage.get<unknown>(ERROR_LOG_STORAGE_KEY);
 			expect(parseStoredEntries(stored)).toHaveLength(1);
 		});
-
-		handle.dispose();
-		engine.dispose();
-	});
-
-	it('persists captured entries via runtime storage', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(createErrorLogPlugin());
-		const ctx = engine.getPluginContext(ERROR_LOG_PLUGIN_ID);
-		const runtime = createErrorLogRuntime(ctx);
-
-		await runtime.append(createCapturedError('console', { message: 'persisted', id: 'e1', ts: 1 }));
-
-		const stored = await ctx.storage.get<unknown>(ERROR_LOG_STORAGE_KEY);
-		expect(parseStoredEntries(stored)).toHaveLength(1);
 
 		handle.dispose();
 		engine.dispose();

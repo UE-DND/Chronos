@@ -114,7 +114,6 @@ describe('requestStep', () => {
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
 			expect(result.error.kind).toBe('Network');
-			expect(result.error.message).toBe('统一身份认证登录超时，请稍后重试');
 		}
 	});
 

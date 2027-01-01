@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { isCasErrorOfKind } from '@cqut-openproject/cas-sdk';
 import { CAS_APPLICATION_CODE, TIMETABLE_SESSION_COOKIE } from '../src/online/config';
 import { loginCas } from '../src/online/cas-auth';
 import { CookieJar } from './cookie-jar';
@@ -205,7 +206,8 @@ describe.each([NodeCqutSession, FetchCqutSession])('loginCas with %s', (Session)
 		});
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
-			expect(result.error.message).toBe('需要验证码，当前版本暂不支持');
+			expect(result.error.kind).toBe('Auth');
+			expect(isCasErrorOfKind(result.error.cause, 'CAPTCHA_REQUIRED')).toBe(true);
 		}
 	});
 

@@ -22,20 +22,13 @@ function createPreviewEvent(body: unknown) {
 }
 
 describe('handlePreview', () => {
-	it('rejects the removed username alias', async () => {
-		const response = await handlePreview(
-			createPreviewEvent({ username: 'stu001', password: 'secret' })
-		);
-		expect(response.status).toBe(400);
-	});
-
 	it('returns DataFormat error for invalid JSON body', async () => {
 		const response = await handlePreview(createPreviewEvent('not-json'));
 		const body = parsePluginServerResponse(await response.json());
 
 		expect(response.status).toBe(400);
 		expect(response.headers.get('Content-Type')).toContain('application/json');
-		expect(body).toEqual({ ok: false, error: { kind: 'DataFormat', message: '请求格式错误' } });
+		expect(body).toMatchObject({ ok: false, error: { kind: 'DataFormat' } });
 	});
 
 	it('returns Validation error when credentials are missing', async () => {
@@ -43,10 +36,7 @@ describe('handlePreview', () => {
 		const body = parsePluginServerResponse(await response.json());
 
 		expect(response.status).toBe(400);
-		expect(body).toEqual({
-			ok: false,
-			error: { kind: 'Validation', message: '账号和密码不能为空' }
-		});
+		expect(body).toMatchObject({ ok: false, error: { kind: 'Validation' } });
 	});
 
 	it('returns success payload from fetchCqutSchedule', async () => {

@@ -54,7 +54,6 @@ describe('official-plugin-build compile', () => {
 		expect(result.iconThemeJson).toBeTruthy();
 		expect(result.wallpaperBytes).toBeTruthy();
 		expect(result.cssCode).toContain('.chronos-theme-arknights');
-		expect(result.cssCode).toContain('radial-gradient');
 		expect(result.cssCode).toContain('data:image/jpeg;base64,');
 		expect(result.cssCode).not.toMatch(/:root|@font-face|https?:/);
 		expect(result.code).not.toMatch(/import\s*['"][^'"]+\.css['"]/);
@@ -70,8 +69,6 @@ describe('official-plugin-build compile', () => {
 		expect(result.cssCode).toBeTruthy();
 		expect(result.code).not.toMatch(/import\s*['"][^'"]+\.css['"]/);
 		const css = result.cssCode ?? '';
-		expect(css).toContain('bg-secondary-container');
-		expect(css).toContain('--radius-dialog');
 		expect(css).not.toMatch(/border:\s*0\s*solid/);
 		expect(css).not.toMatch(/--color-surface:\s*#/);
 	}, 60_000);

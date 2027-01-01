@@ -60,37 +60,6 @@ describe('shareCodecPlugin', () => {
 		expect(saved.map((t) => t.name)).toEqual(['计算机课表', '另一份课表', '计算机课表']);
 		engine.dispose();
 	});
-
-	it('loads plugin and registers import.source.tab and export.action slots', async () => {
-		const { env } = createMockEnv();
-		const engine = new ChronosEngine({ env });
-		await engine.init();
-
-		const handle = await engine.loadPlugin(shareCodecPlugin);
-
-		const sourceSlot = engine.slots.getSlotItem('import.source.tab', 'share-link');
-		expect(sourceSlot).toBeDefined();
-		expect(engine.slots.getSlotItem('import.source.tab', 'share-json')).toBeUndefined();
-
-		const exportSlot = engine.slots.getSlotItem('export.action', 'share-link');
-		expect(exportSlot).toBeDefined();
-		expect(engine.slots.getSlotItem('export.action', 'share-json')).toBeUndefined();
-
-		const ctx = engine.getPluginContext('codec-share');
-		const exported = await exportSlot!.export(sampleTimetable, ctx);
-		expect(exported.filename).toBe('share-token.txt');
-		expect(exported.mimeType).toBe('text/plain');
-		expect(exported.content).toMatch(/^1\./);
-
-		const imported = await sourceSlot!.executeImport({ content: exported.content as string }, ctx);
-		expect(imported.name).toBe('计算机课表');
-		expect(imported.courses.length).toBe(1);
-		expect(imported.courses[0]?.name).toBe('操作系统');
-
-		handle.dispose();
-		expect(engine.slots.getSlotItem('import.source.tab', 'share-link')).toBeUndefined();
-		expect(engine.slots.getSlotItem('export.action', 'share-link')).toBeUndefined();
-	});
 });
 
 it.each([

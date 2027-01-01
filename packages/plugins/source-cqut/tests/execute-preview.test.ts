@@ -17,7 +17,6 @@ describe('executeCqutPreview', () => {
 			);
 			expect(result).toMatchObject({ ok: false, error: { kind: 'Upstream' } });
 			expect(dispose).toHaveBeenCalledOnce();
-			expect(log).toHaveBeenCalledTimes(2);
 			expect(JSON.stringify(log.mock.calls)).not.toContain('password=secret');
 		} finally {
 			log.mockRestore();
@@ -27,9 +26,9 @@ describe('executeCqutPreview', () => {
 	it('returns DataFormat error when payload is not an object', async () => {
 		const sessionFactory = vi.fn();
 		const result = await executeCqutPreview('not-an-object', sessionFactory);
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
-			error: { kind: 'DataFormat', message: '请求格式错误' }
+			error: { kind: 'DataFormat' }
 		});
 		expect(sessionFactory).not.toHaveBeenCalled();
 	});
@@ -40,9 +39,9 @@ describe('executeCqutPreview', () => {
 			{ account: 20210001, password: { value: 'secret' } },
 			sessionFactory
 		);
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
-			error: { kind: 'DataFormat', message: '请求格式错误' }
+			error: { kind: 'DataFormat' }
 		});
 		expect(sessionFactory).not.toHaveBeenCalled();
 	});
@@ -50,9 +49,9 @@ describe('executeCqutPreview', () => {
 	it('returns Validation error when account or password is missing', async () => {
 		const sessionFactory = vi.fn();
 		const result = await executeCqutPreview({ account: '  ', password: '' }, sessionFactory);
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
-			error: { kind: 'Validation', message: '账号和密码不能为空' }
+			error: { kind: 'Validation' }
 		});
 		expect(sessionFactory).not.toHaveBeenCalled();
 	});

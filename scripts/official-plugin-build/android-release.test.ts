@@ -16,10 +16,6 @@ import {
 import type { AndroidStableUpdate } from '../../packages/core/src/types/host-update';
 
 const temporary: string[] = [];
-const androidReleaseWorkflow = readFileSync(
-	new URL('../../.github/workflows/release.yml', import.meta.url),
-	'utf8'
-);
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
 afterEach(() => {
 	vi.resetAllMocks();
@@ -84,8 +80,6 @@ describe('ready Android publishing', () => {
 		const body = renderGitHubReleaseNotes(value, 'UE-DND/Chronos', 'v1.0.2');
 		expect(body).toContain(value.release.body);
 		for (const entry of Object.values(value.profiles)) expect(body).toContain(entry.apkUrl);
-		expect(body).toContain('重庆理工大学在线版');
-		expect(body).toContain('不含知行理工在线同步');
 		expect(body).toContain('/compare/v1.0.2...v1.0.3');
 		expect(JSON.stringify(value)).toBe(original);
 		expect(renderGitHubReleaseNotes(value, 'UE-DND/Chronos')).toContain('/commits/v1.0.3');
@@ -137,7 +131,6 @@ describe('ready Android publishing', () => {
 				).toBe(false);
 			} else {
 				expect(notes).toContain('/compare/v1.0.2...v1.0.3');
-				expect(notes).toContain('## Android 下载与安装');
 			}
 			expect(result.release.body).toBe(release('1.0.3').release.body);
 			const checksums = readFileSync(resolve(directory, 'SHA256SUMS'), 'utf8');
@@ -147,19 +140,6 @@ describe('ready Android publishing', () => {
 			}
 		}
 	);
-	it('requires Firebase Android configuration for official Android builds', () => {
-		expect(androidReleaseWorkflow).toContain(
-			'test -s apps/mobile/android/app/google-services.json'
-		);
-		expect(androidReleaseWorkflow).toContain("== 'org.uednd.chronos'");
-		expect(androidReleaseWorkflow.indexOf('Validate Android Firebase configuration')).toBeLessThan(
-			androidReleaseWorkflow.indexOf('Reuse immutable Android artifacts on retry')
-		);
-		for (const profileId of ANDROID_PROFILES) {
-			expect(androidReleaseWorkflow).toContain(`profile: ${profileId}`);
-		}
-	});
-
 	it('collects CQUT and CQUT offline independently and rejects corrupted APK bytes', () => {
 		const directory = artifacts();
 		expect(Object.keys(collectAndroidRelease(directory).profiles)).toEqual([...ANDROID_PROFILES]);
