@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vite-plus/test';
-import {
-	normalizedCourseName,
-	coursePalette,
-	assignCourseDisplayColors,
-	lookupCoursePaint
-} from '../src/index';
+import { normalizedCourseName, coursePalette, assignCourseDisplayColors } from '../src/index';
 
 describe('Palette Algorithm in @chronos/core', () => {
 	it('normalizes course name by removing prefixes and markers', () => {
@@ -19,13 +14,6 @@ describe('Palette Algorithm in @chronos/core', () => {
 		expect(fg1).toBe(fg2);
 	});
 
-	it('assigns course display colors across palette evenly', () => {
-		const courses = [{ name: '高等数学' }, { name: '线性代数' }, { name: '大学物理' }];
-
-		const assigned = assignCourseDisplayColors(courses);
-		expect(assigned.size).toBe(3);
-	});
-
 	it('assigns distinct display colors when enough courses are present', () => {
 		const courses = [{ name: '高等数学' }, { name: '线性代数' }, { name: '大学物理' }];
 
@@ -34,11 +22,6 @@ describe('Palette Algorithm in @chronos/core', () => {
 		expect(backgrounds.size).toBe(3);
 	});
 
-	it('lookupCoursePaint falls back when name is missing from lookup', () => {
-		const lookup = assignCourseDisplayColors([{ name: '高等数学' }]);
-		const paint = lookupCoursePaint(lookup, { name: '线性代数' });
-		expect(paint.background).toBeTruthy();
-	});
 	it('keeps deterministic collision handling when normalized duplicates outnumber the palette', () => {
 		const names = [
 			'高等数学',

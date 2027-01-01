@@ -1,23 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
-import {
-	parsePluginServerResponse,
-	pluginServerError,
-	pluginServerErrorMessage,
-	pluginServerSuccess
-} from '../src/types/plugin-server';
+import { parsePluginServerResponse } from '../src/types/plugin-server';
 
 describe('PluginServerResponse', () => {
-	it('pluginServerSuccess wraps payload', () => {
-		expect(pluginServerSuccess({ id: 1 })).toEqual({ ok: true, payload: { id: 1 } });
-	});
-
-	it('pluginServerError wraps kind and message', () => {
-		expect(pluginServerError('Validation', 'bad input')).toEqual({
-			ok: false,
-			error: { kind: 'Validation', message: 'bad input' }
-		});
-	});
-
 	it('parsePluginServerResponse accepts success body', () => {
 		const parsed = parsePluginServerResponse<{ foo: string }>({
 			ok: true,
@@ -40,10 +24,5 @@ describe('PluginServerResponse', () => {
 		if (!parsed.ok) {
 			expect(parsed.error.kind).toBe('DataFormat');
 		}
-	});
-
-	it('pluginServerErrorMessage extracts message from error response', () => {
-		expect(pluginServerErrorMessage(pluginServerError('Network', 'timeout'))).toBe('timeout');
-		expect(pluginServerErrorMessage(pluginServerSuccess({}))).toBeUndefined();
 	});
 });

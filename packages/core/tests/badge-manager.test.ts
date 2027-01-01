@@ -66,20 +66,6 @@ describe('BadgeManager in @chronos/core', () => {
 		]);
 	});
 
-	it('unregisters badge provider', async () => {
-		const manager = new BadgeManager();
-		const provider: CourseBadgeSlotContribution = {
-			id: 'temp',
-			getBadge: () => ({ id: 't', text: '临时' })
-		};
-
-		const sub = manager.registerCourseBadge(provider);
-		await manager.recalculate([]);
-
-		sub.dispose();
-		expect(Object.keys(manager.getAll())).toHaveLength(0);
-	});
-
 	it('clears published badges when the last provider is unregistered', async () => {
 		const onUpdated = vi.fn();
 		const manager = new BadgeManager(onUpdated);

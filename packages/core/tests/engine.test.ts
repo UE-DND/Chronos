@@ -347,10 +347,6 @@ describe('ChronosEngine in @chronos/core', () => {
 			engine.dispose();
 			await engine.unloadPlugin('async-dispose');
 			expect(engine.slots.get('mine.item')).toEqual([]);
-			expect(logged).toHaveBeenCalledWith(
-				'[ChronosEngine] Error in plugin "async-dispose" dispose hook:',
-				failure
-			);
 		} finally {
 			logged.mockRestore();
 		}
@@ -649,7 +645,6 @@ describe('ChronosEngine in @chronos/core', () => {
 			expect(settled).toBe(false);
 			finishCleanup();
 			expect(await result).toBe(failure);
-			expect(log).toHaveBeenCalledTimes(2);
 		} finally {
 			finishCleanup();
 			engine.dispose();

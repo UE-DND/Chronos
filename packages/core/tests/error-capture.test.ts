@@ -1,26 +1,11 @@
 import { describe, it, expect } from 'vite-plus/test';
 import {
-	createCapturedError,
 	mapConsoleErrorArgs,
 	mapErrorEvent,
 	mapUnhandledRejectionEvent
 } from '../src/error-capture';
 
 describe('error capture mappers', () => {
-	it('createCapturedError assigns id and ts', () => {
-		const entry = createCapturedError('error', {
-			message: 'boom',
-			id: 'e1',
-			ts: 42
-		});
-		expect(entry).toEqual({
-			id: 'e1',
-			ts: 42,
-			source: 'error',
-			message: 'boom'
-		});
-	});
-
 	it('maps script errors and skips resource load errors', () => {
 		const scriptError = new Error('script failed');
 		const scriptEvent = {

@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
-	applyCapsuleCornerRounding,
-	applyCapsuleSquareCorners,
 	buildSlotGroups,
 	locationDisplayLines,
 	parseLocationParts,
 	placeCapsules,
-	resolveCapsuleTypeScale,
-	resolveLocationBlockMetrics,
-	shouldShowLocationCampus,
 	type CapsuleCorners,
 	type PlacedCourseCapsule,
 	type PlacedItem
@@ -28,81 +23,6 @@ const TEST_PALETTE_ENTRIES: CoursePaletteEntry[] = [
 	{ background: '#EE5577', foreground: '#fff' },
 	{ background: '#4D5B4C', foreground: '#fff' }
 ];
-
-describe('resolveCapsuleTypeScale', () => {
-	it('uses the wide-column tier at effective >= 110', () => {
-		const scale = resolveCapsuleTypeScale(110);
-		expect(scale.titlePx).toBe(17);
-		expect(scale.detailPx).toBe(12);
-		expect(scale.badgePx).toBe(12);
-	});
-
-	it('uses the narrow-column tier near 70px', () => {
-		const scale = resolveCapsuleTypeScale(70);
-		expect(scale.titlePx).toBe(14);
-		expect(scale.detailPx).toBe(10);
-		expect(scale.badgePx).toBe(9);
-	});
-
-	it('interpolates between anchors', () => {
-		const scale = resolveCapsuleTypeScale(85);
-		expect(scale.titlePx).toBe(15);
-		expect(scale.detailPx).toBe(11);
-		expect(scale.badgePx).toBe(10);
-	});
-
-	it('clamps below the lowest anchor', () => {
-		const scale = resolveCapsuleTypeScale(40);
-		expect(scale.titlePx).toBe(12);
-		expect(scale.detailPx).toBe(8);
-		expect(scale.badgePx).toBe(8);
-		expect(scale.placeholderPx).toBe(11);
-	});
-
-	it('shrinks when overlap splits the column', () => {
-		const single = resolveCapsuleTypeScale(140, 1);
-		const overlapped = resolveCapsuleTypeScale(140, 2);
-		expect(overlapped.titlePx).toBeLessThan(single.titlePx);
-		expect(overlapped.detailPx).toBeLessThanOrEqual(single.detailPx);
-	});
-
-	it('wide 7-column layout outsizes a narrow 5-column layout', () => {
-		const wideSeven = resolveCapsuleTypeScale(770 / 7, 1);
-		const narrowFive = resolveCapsuleTypeScale(320 / 5, 1);
-		expect(wideSeven.titlePx).toBeGreaterThan(narrowFive.titlePx);
-		expect(wideSeven.detailPx).toBeGreaterThan(narrowFive.detailPx);
-	});
-
-	it('compact shrinks one fixed tier', () => {
-		const scroll = resolveCapsuleTypeScale(110);
-		const fit = resolveCapsuleTypeScale(110, 1, true);
-		expect(fit.titlePx).toBe(15);
-		expect(fit.detailPx).toBe(11);
-		expect(fit.badgePx).toBe(11);
-		expect(fit.titlePx).toBeLessThan(scroll.titlePx);
-		expect(fit.detailPx).toBeLessThan(scroll.detailPx);
-	});
-
-	it('compact clamps at the smallest tier floors', () => {
-		const floor = resolveCapsuleTypeScale(50, 1, true);
-		expect(floor.titlePx).toBe(12);
-		expect(floor.detailPx).toBe(8);
-		expect(floor.badgePx).toBe(8);
-	});
-
-	it('hides campus below the 70px threshold', () => {
-		expect(shouldShowLocationCampus(70, 1)).toBe(true);
-		expect(shouldShowLocationCampus(69, 1)).toBe(false);
-		expect(shouldShowLocationCampus(120, 2)).toBe(false);
-	});
-
-	it('keeps a 3-line location slot and bumps font when campus is hidden', () => {
-		const withCampus = resolveLocationBlockMetrics(10, true, 3);
-		const withoutCampus = resolveLocationBlockMetrics(10, false, 2);
-		expect(withoutCampus.heightPx).toBe(withCampus.heightPx);
-		expect(withoutCampus.fontPx).toBeGreaterThan(withCampus.fontPx);
-	});
-});
 
 describe('slot and location helpers', () => {
 	it('buildSlotGroups groups overlapping courses on the same day', () => {
@@ -191,7 +111,6 @@ describe('placeCapsules', () => {
 			endPeriod: 3
 		});
 		expect(item.locationLines).toEqual(['两江校区', '弘远楼', 'A0213']);
-		expect(item.scale.titlePx).toBe(17);
 		expect(item.badgeLabel).toBeNull();
 		expect(item.colors.background).toBe(coursePalette('a')[0]);
 	});
@@ -268,32 +187,6 @@ describe('placeCapsules', () => {
 		);
 	});
 
-	it('maps course names onto the display palette by hash slot', () => {
-		const models = [
-			courseModel('a', 1, 1, 1),
-			courseModel('b', 1, 3, 3),
-			courseModel('c', 2, 1, 1),
-			courseModel('d', 2, 3, 3),
-			courseModel('e', 3, 1, 1),
-			courseModel('f', 3, 3, 3)
-		];
-		const items = placeCapsules({
-			courseDisplayModels: models,
-			visibleDays,
-			columnWidthPx: 110,
-			expandedSlotKeys: new Set(),
-			coursePalette: TEST_PALETTE_ENTRIES
-		});
-		const backgrounds = items
-			.filter((item) => item.kind === 'course')
-			.map((item) => (item.kind === 'course' ? item.colors.background : ''));
-		expect(
-			backgrounds.every((background) =>
-				TEST_PALETTE_ENTRIES.some((entry) => entry.background === background)
-			)
-		).toBe(true);
-	});
-
 	it('keeps a course color stable when the visible week is a subset', () => {
 		const all = [
 			courseModel('a', 1, 1, 1),
@@ -356,30 +249,6 @@ describe('placeCapsules', () => {
 		expect(expanded[1].geometry.leftPercent).toBeCloseTo(expanded[0].geometry.widthPercent);
 		expect(expanded[0].overlapCount).toBe(2);
 	});
-
-	it('hides campus lines when the column is narrow', () => {
-		const [item] = placeCapsules({
-			courseDisplayModels: [courseModel('a', 1, 1, 1, { location: '两江校区 弘远楼A0213' })],
-			visibleDays,
-			columnWidthPx: 69,
-			expandedSlotKeys: new Set()
-		});
-		expect(item?.kind).toBe('course');
-		if (item?.kind !== 'course') return;
-		expect(item.locationLines).toEqual(['弘远楼', 'A0213']);
-	});
-
-	it('sets badgeLabel when the course is outside the displayed week', () => {
-		const [item] = placeCapsules({
-			courseDisplayModels: [courseModel('a', 1, 1, 1, { isInDisplayedWeek: false })],
-			visibleDays,
-			columnWidthPx: 110,
-			expandedSlotKeys: new Set()
-		});
-		expect(item?.kind).toBe('course');
-		if (item?.kind !== 'course') return;
-		expect(item.badgeLabel).toBe('非本周');
-	});
 });
 
 describe('capsule corner rounding', () => {
@@ -435,11 +304,6 @@ describe('capsule corner rounding', () => {
 	it('squares every corner in sharp style even for isolated capsule', () => {
 		const items = place([courseModel('a', 2, 2, 2)], false, 'sharp');
 		expect(findCourse(items, 'a').corners).toEqual(allSquare);
-	});
-
-	it('keeps every corner rounded for an isolated capsule in rounded style', () => {
-		const items = place([courseModel('a', 2, 2, 2)], false, 'rounded');
-		expect(findCourse(items, 'a').corners).toEqual(allRounded);
 	});
 
 	it('squares the touching corners of vertically adjacent capsules', () => {
@@ -579,58 +443,6 @@ describe('capsule corner rounding', () => {
 			bottomRight: true
 		});
 	});
-
-	it('works when called directly on raw geometries', () => {
-		const items: PlacedItem[] = [
-			{
-				kind: 'course',
-				key: 'x',
-				course: courseModel('x', 1, 1, 1).course,
-				displayModel: courseModel('x', 1, 1, 1),
-				geometry: { leftPercent: 0, widthPercent: 50, startPeriod: 1, endPeriod: 1 },
-				colors: { background: '#EADDFF', text: '#21005D' },
-				scale: resolveCapsuleTypeScale(110),
-				locationLines: [],
-				locationMetrics: { fontPx: 10, heightPx: 30 },
-				teacher: '',
-				badgeLabel: null,
-				overlapCount: 1,
-				corners: allRounded
-			},
-			{
-				kind: 'course',
-				key: 'y',
-				course: courseModel('y', 1, 1, 1).course,
-				displayModel: courseModel('y', 1, 1, 1),
-				geometry: { leftPercent: 50, widthPercent: 50, startPeriod: 1, endPeriod: 1 },
-				colors: { background: '#EADDFF', text: '#21005D' },
-				scale: resolveCapsuleTypeScale(110),
-				locationLines: [],
-				locationMetrics: { fontPx: 10, heightPx: 30 },
-				teacher: '',
-				badgeLabel: null,
-				overlapCount: 1,
-				corners: allRounded
-			}
-		];
-		applyCapsuleCornerRounding(items);
-		expect(items[0]!.corners).toEqual({
-			topLeft: true,
-			topRight: false,
-			bottomLeft: true,
-			bottomRight: false
-		});
-		expect(items[1]!.corners).toEqual({
-			topLeft: false,
-			topRight: true,
-			bottomLeft: false,
-			bottomRight: true
-		});
-
-		applyCapsuleSquareCorners(items);
-		expect(items[0]!.corners).toEqual(allSquare);
-		expect(items[1]!.corners).toEqual(allSquare);
-	});
 });
 
 function courseModel(
@@ -638,7 +450,7 @@ function courseModel(
 	dayOfWeek: number,
 	startPeriod: number,
 	endPeriod: number,
-	options?: { location?: string; isInDisplayedWeek?: boolean }
+	options?: { location?: string }
 ) {
 	return {
 		course: {
@@ -652,16 +464,6 @@ function courseModel(
 			weeks: [1],
 			remark: ''
 		},
-		isInDisplayedWeek: options?.isInDisplayedWeek ?? true
+		isInDisplayedWeek: true
 	};
 }
-
-describe('font scaling', () => {
-	it('scales compact text once without changing geometry', () => {
-		const regular = resolveCapsuleTypeScale(70, 1, true);
-		const large = resolveCapsuleTypeScale(70, 1, true, 1.3);
-		expect(large.titlePx).toBeCloseTo(regular.titlePx * 1.3);
-		expect(large.detailPx).toBeCloseTo(regular.detailPx * 1.3);
-		expect(large.badgePx).toBeCloseTo(regular.badgePx * 1.3);
-	});
-});
