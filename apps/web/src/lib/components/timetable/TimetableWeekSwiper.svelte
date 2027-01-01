@@ -3,7 +3,11 @@
 	import type { Attachment } from 'svelte/attachments';
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import { trackEvent } from '#lib/client/analytics.ts';
-	import type { CapsuleCornerStyle, TimetableLayoutMode } from '@chronos/core';
+	import {
+		assignCourseDisplayColors,
+		type CapsuleCornerStyle,
+		type TimetableLayoutMode
+	} from '@chronos/core';
 	import type { CoursePaletteEntry } from '@chronos/core';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 	import { shouldPaintPagerWeek } from '#lib/timetable/week-navigation.ts';
@@ -38,6 +42,14 @@
 		shell.controller.userPreferences.currentPeriodHighlightEnabled
 	);
 	const allowPagerTouch = $derived(!screenState.isEditing);
+
+	let viewport = $state({ width: 0, height: 0 });
+	function updateViewport(width: number, height: number) {
+		if (width !== viewport.width || height !== viewport.height) viewport = { width, height };
+	}
+	const paletteByName = $derived(
+		assignCourseDisplayColors(screenState.currentTimetable?.courses ?? [], coursePalette)
+	);
 
 	const pager = createWeekPagerController({
 		setPreview: (week) => pagerPreview?.setPreview(week),
@@ -107,6 +119,11 @@
 						courseBadges={shell.controller.courseBadges}
 						{hasDynamicBackground}
 						{coursePalette}
+						{paletteByName}
+						{viewport}
+						onViewportResize={week === (pager.state.paintWeek || screenState.displayedWeek)
+							? updateViewport
+							: undefined}
 						paletteCourses={screenState.currentTimetable?.courses}
 						{layoutMode}
 						{capsuleCornerStyle}
@@ -148,6 +165,7 @@
 	.timetable-week-page {
 		height: 100%;
 		overflow: hidden;
+		contain: style;
 		scroll-snap-align: start;
 		scroll-snap-stop: always;
 	}

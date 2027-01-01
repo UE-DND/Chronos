@@ -1,5 +1,5 @@
 import type { Course, PlacedCourseCapsule } from '@chronos/core';
-import { createSinglePointerSession } from '@chronos/ui-kit';
+import { createSinglePointerSession } from '@chronos/ui-kit/gesture/single-pointer-session.svelte.ts';
 import { TIMETABLE_CLICK_GUARD_MS } from './week-navigation';
 
 export const TIMETABLE_POINTER_THRESHOLD_PX = 5;
@@ -51,8 +51,7 @@ export interface GridHandlerOptions {
 	onClickEmpty?: (event: MouseEvent) => void;
 }
 
-export interface CourseCardHandlerOptions {
-	onCourseClick?: (course: Course) => void;
+interface CourseCardHandlerOptions {
 	onLongPress?: (course: Course, event: PointerEvent) => void;
 	onDragStart?: (course: Course, event: PointerEvent) => void;
 }
@@ -385,31 +384,31 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		};
 	}
 
-	function createCourseCardHandlers(course: Course, handlerOptions: CourseCardHandlerOptions = {}) {
-		const { onCourseClick, onLongPress, onDragStart } = handlerOptions;
-		return {
-			onpointerdown: (event: PointerEvent) => {
-				if (event.button !== 0 || !event.isPrimary) return;
-				resetClickFlags();
-				if (mode === 'dragging' || isClickGuarded()) return;
-				if (mode !== 'view') {
-					onDragStart?.(course, event);
-					return;
-				}
-				watchLongPress(event, (pressEvent) => onLongPress?.(course, pressEvent));
-			},
-			onpointermove: notePointerMove,
-			onpointerup: notePointerUp,
-			onpointerleave: notePointerLost,
-			onpointercancel: notePointerCancel,
-			onclick: (event: MouseEvent) => {
-				if (consumeClickSuppression() || mode !== 'view' || isClickGuarded()) {
-					event.preventDefault();
-					return;
-				}
-				onCourseClick?.(course);
-			}
-		};
+	function handleCourseCardPointerDown(
+		course: Course,
+		event: PointerEvent,
+		handlerOptions: CourseCardHandlerOptions = {}
+	) {
+		if (event.button !== 0 || !event.isPrimary) return;
+		resetClickFlags();
+		if (mode === 'dragging' || isClickGuarded()) return;
+		if (mode !== 'view') {
+			handlerOptions.onDragStart?.(course, event);
+			return;
+		}
+		watchLongPress(event, (pressEvent) => handlerOptions.onLongPress?.(course, pressEvent));
+	}
+
+	function handleCourseCardClick(
+		course: Course,
+		event: MouseEvent,
+		onCourseClick?: (course: Course) => void
+	) {
+		if (consumeClickSuppression() || mode !== 'view' || isClickGuarded()) {
+			event.preventDefault();
+			return;
+		}
+		onCourseClick?.(course);
 	}
 
 	function destroy() {
@@ -453,7 +452,8 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		notePointerLost,
 		notePointerCancel,
 		createGridHandlers,
-		createCourseCardHandlers,
+		handleCourseCardPointerDown,
+		handleCourseCardClick,
 		isClickGuarded,
 		destroy
 	};

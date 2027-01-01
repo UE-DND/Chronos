@@ -15,6 +15,10 @@
 	import type { CapsuleCornerStyle, CapsuleCorners, TimetableLayoutMode } from '@chronos/core';
 	import CourseCapsuleContent from '@chronos/ui-kit/timetable-preview/CourseCapsuleContent.svelte';
 	import { capsuleCornerAttrs } from '@chronos/ui-kit/timetable/capsule-corners';
+	import {
+		observeResize,
+		readResizeEntryBox
+	} from '@chronos/ui-kit/utils/shared-resize-observer.ts';
 	import { timetableDayColumnHeaderLabel, timetableMonthLabel } from '#lib/timetable/day-labels.ts';
 	import {
 		buildCourseCapsuleAriaLabel,
@@ -37,7 +41,7 @@
 		timetableSidebarTintClass,
 		timetableSolidBgClass,
 		timetableTopTextClass
-	} from '@chronos/ui-kit';
+	} from '@chronos/ui-kit/timetable-preview/timetable-grid-chrome.ts';
 	import type { TimetableDropController } from '#lib/timetable/timetable-drop.svelte.ts';
 	import { type TimetableInteraction } from '#lib/timetable/timetable-interaction.svelte.ts';
 	import { haptic } from '#lib/haptic/haptic.ts';
@@ -52,10 +56,6 @@
 		} else {
 			el.removeAttribute('data-pressed');
 		}
-	}
-
-	function clearCapsulePressed(event: PointerEvent) {
-		setCapsulePressed(event.currentTarget as HTMLButtonElement, false);
 	}
 
 	function estimateGridBodyWidth(): number {
@@ -77,6 +77,9 @@
 		hasDynamicBackground: boolean;
 		coursePalette: readonly CoursePaletteEntry[];
 		paletteCourses?: readonly { name: string }[];
+		paletteByName?: ReadonlyMap<string, CoursePaletteEntry>;
+		viewport?: { width: number; height: number };
+		onViewportResize?: (width: number, height: number) => void;
 		layoutMode?: TimetableLayoutMode;
 		capsuleCornerStyle?: CapsuleCornerStyle;
 		onCourseClick?: (course: Course) => void;
@@ -101,6 +104,9 @@
 		hasDynamicBackground,
 		coursePalette,
 		paletteCourses,
+		paletteByName,
+		viewport,
+		onViewportResize,
 		layoutMode = 'fixed',
 		capsuleCornerStyle = 'sharp',
 		onCourseClick,
@@ -118,10 +124,20 @@
 
 	let scrollContainer = $state<HTMLDivElement | undefined>();
 	let gridBodyEl = $state<HTMLDivElement | undefined>();
-	let bodyViewportHeight = $state(0);
-	let gridBodyWidth = $state(estimateGridBodyWidth());
+	let localViewport = $state({ width: 0, height: 0 });
+	// Preserve clientHeight/clientWidth rounding for period centering and capsule breakpoints.
+	const bodyViewportHeight = $derived(Math.round((viewport ?? localViewport).height));
 	let centeredFor = $state<string | null>(null);
 	let internalExpandedSlots = $state(new Set<string>());
+
+	const effectiveGridBodyWidth = $derived(
+		(viewport ?? localViewport).width
+			? Math.max(
+					0,
+					Math.round((viewport ?? localViewport).width - SIDEBAR_WIDTH_REM * rootFontMetrics.pixels)
+				)
+			: estimateGridBodyWidth()
+	);
 
 	const settling = $derived(drop.state.preview?.week === displayedWeek ? drop.state.preview : null);
 
@@ -152,7 +168,9 @@
 
 	const effectiveExpandedSlots = $derived(propExpandedSlots ?? internalExpandedSlots);
 	const visibleDayCount = $derived(gridModel.visibleDays.length);
-	const columnWidthPx = $derived(visibleDayCount > 0 ? gridBodyWidth / visibleDayCount : 0);
+	const columnWidthPx = $derived(
+		visibleDayCount > 0 ? effectiveGridBodyWidth / visibleDayCount : 0
+	);
 
 	const placements = $derived(
 		placeCapsules({
@@ -164,10 +182,19 @@
 			expandedSlotKeys: effectiveExpandedSlots,
 			coursePalette,
 			paletteCourses,
+			paletteByName,
 			layoutMode,
 			capsuleCornerStyle
 		})
 	);
+
+	const placedCourseByKey = $derived.by(() => {
+		const map = new Map<string, PlacedCourseCapsule>();
+		for (const item of placements) {
+			if (item.kind === 'course') map.set(item.key, item);
+		}
+		return map;
+	});
 
 	const todayDayOfWeek = $derived(
 		gridModel.visibleDays.find((day) => day.isToday)?.dayOfWeek ?? null
@@ -201,8 +228,7 @@
 				})
 			: calculatePeriodOffsetByIndex({
 					periodIndex: target,
-					rowHeightPx:
-						5.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16),
+					rowHeightPx: 5.5 * rootFontMetrics.pixels,
 					viewportHeight: bodyViewportHeight,
 					scrollHeight: scrollContainer.scrollHeight
 				});
@@ -260,46 +286,114 @@
 		}
 	}
 
-	function attachResizeObserver(
-		update: (node: HTMLElement) => void,
-		onCleanup?: (node: HTMLElement) => void
-	): Attachment {
-		return (node) => {
-			const el = node as HTMLElement;
-			const observer = new ResizeObserver(() => update(el));
-			$effect(() => {
-				if (!active) {
-					observer.disconnect();
-					return;
-				}
-				update(el);
-				observer.observe(el);
-				return () => observer.disconnect();
+	// All weeks have the same header and sidebar. Observe only the anchor week's
+	// scrollport, including scrollbar gutters. Standalone previews measure themselves.
+	const bodyScrollAttach: Attachment<HTMLDivElement> = (el) => {
+		scrollContainer = el;
+		$effect(() => {
+			const publish = onViewportResize;
+			if (!active || (viewport && !publish)) return;
+			return observeResize(el, (entry) => {
+				const { width, height } = readResizeEntryBox(entry);
+				if (width <= 0 || height <= 0) return;
+				if (publish) publish(width, height);
+				else localViewport = { width, height };
 			});
-			return () => {
-				observer.disconnect();
-				onCleanup?.(el);
-			};
+		});
+		return () => {
+			if (scrollContainer === el) scrollContainer = undefined;
 		};
+	};
+
+	let pressedCapsuleEl: HTMLButtonElement | null = null;
+	let pressedPointerId: number | null = null;
+
+	function clearPressedCapsule() {
+		if (pressedCapsuleEl) {
+			setCapsulePressed(pressedCapsuleEl, false);
+			pressedCapsuleEl = null;
+			pressedPointerId = null;
+		}
 	}
 
-	const bodyScrollAttach = attachResizeObserver(
-		(el) => {
-			scrollContainer = el as HTMLDivElement;
-			bodyViewportHeight = el.clientHeight;
-		},
-		(el) => {
-			if (scrollContainer === el) scrollContainer = undefined;
+	function findCapsuleFromTarget(
+		target: EventTarget | null
+	): { button: HTMLButtonElement; placed: PlacedCourseCapsule } | null {
+		const button = (target as HTMLElement | null)?.closest<HTMLButtonElement>(
+			'button.course-capsule[data-capsule-key]'
+		);
+		if (!button) return null;
+		const key = button.getAttribute('data-capsule-key');
+		if (!key) return null;
+		const placed = placedCourseByKey.get(key);
+		return placed ? { button, placed } : null;
+	}
+
+	function handleGridBodyPointerDown(event: PointerEvent) {
+		const hit = findCapsuleFromTarget(event.target);
+		if (!hit) return;
+		if (!isEditing && !interaction.isDragging) {
+			clearPressedCapsule();
+			pressedCapsuleEl = hit.button;
+			pressedPointerId = event.pointerId;
+			setCapsulePressed(hit.button, true);
 		}
-	);
-	const gridBodyWidthAttach = attachResizeObserver((el) => {
-		gridBodyWidth = el.clientWidth;
-	});
+		const { placed } = hit;
+		interaction.handleCourseCardPointerDown(placed.course, event, {
+			onLongPress: (_c, pressEvent) => {
+				interaction.enterEditFromLongPress(pressEvent);
+				if (placed.displayModel.isInDisplayedWeek) {
+					startDrag(placed, pressEvent, {
+						hapticOnStart: false,
+						persistAfterDrop: false,
+						waitForMove: true
+					});
+				}
+			},
+			onDragStart: (_c, dragEvent) => startDrag(placed, dragEvent, { hapticOnStart: false })
+		});
+	}
+
+	function handleGridBodyPointerUp(event: PointerEvent) {
+		if (pressedPointerId === event.pointerId) clearPressedCapsule();
+	}
+
+	function handleGridBodyPointerCancel(event: PointerEvent) {
+		if (pressedPointerId === event.pointerId) clearPressedCapsule();
+	}
+
+	function handleGridBodyPointerOut(event: PointerEvent) {
+		const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+			'button.course-capsule[data-capsule-key]'
+		);
+		if (!button) return;
+		if (event.relatedTarget && button.contains(event.relatedTarget as Node)) return;
+		if (pressedCapsuleEl === button && pressedPointerId === event.pointerId) {
+			clearPressedCapsule();
+		}
+		interaction.notePointerLost(event);
+	}
+
+	function handleGridBodyClick(event: MouseEvent) {
+		const hit = findCapsuleFromTarget(event.target);
+		if (!hit) return;
+		interaction.handleCourseCardClick(
+			hit.placed.course,
+			event,
+			isEditing ? undefined : onCourseClick
+		);
+	}
+
+	function handleGridBodyContextMenu(event: MouseEvent) {
+		if (findCapsuleFromTarget(event.target)) {
+			event.preventDefault();
+		}
+	}
 
 	function capturePointer(event: PointerEvent) {
 		const targetEl =
-			(event.currentTarget as HTMLElement | null) ??
-			(event.target as HTMLElement | null)?.closest<HTMLElement>('.course-capsule');
+			(event.target as HTMLElement | null)?.closest<HTMLElement>('.course-capsule') ??
+			(event.currentTarget as HTMLElement | null);
 		if (targetEl && typeof targetEl.setPointerCapture === 'function') {
 			try {
 				targetEl.setPointerCapture(event.pointerId);
@@ -547,9 +641,14 @@
 
 			<div
 				bind:this={gridBodyEl}
-				{@attach gridBodyWidthAttach}
 				class="timetable-grid-body relative min-w-0 flex-1"
 				style:height="calc(var(--row-height) * {gridModel.displayedPeriodCount})"
+				onpointerdown={handleGridBodyPointerDown}
+				onpointerup={handleGridBodyPointerUp}
+				onpointercancel={handleGridBodyPointerCancel}
+				onpointerout={handleGridBodyPointerOut}
+				onclick={handleGridBodyClick}
+				oncontextmenu={handleGridBodyContextMenu}
 			>
 				{#each gridModel.visibleDays as day, columnIndex (day.dayOfWeek)}
 					{#if day.holiday}
@@ -643,25 +742,12 @@
 		currentPeriodIndex: effectivePeriodIndex
 	})}
 	{@const colors = placed.colors}
-	{@const handlers = interaction.createCourseCardHandlers(placed.course, {
-		onCourseClick: isEditing ? undefined : onCourseClick,
-		onLongPress: (_c, event) => {
-			interaction.enterEditFromLongPress(event);
-			if (placed.displayModel.isInDisplayedWeek) {
-				startDrag(placed, event, {
-					hapticOnStart: false,
-					persistAfterDrop: false,
-					waitForMove: true
-				});
-			}
-		},
-		onDragStart: (_c, event) => startDrag(placed, event, { hapticOnStart: false })
-	})}
 	{@const pluginBadges = courseBadges[placed.course.id] ?? []}
 	{@const badgeText = placed.badgeLabel || pluginBadges[0]?.text}
 	<button
 		type="button"
 		draggable="false"
+		data-capsule-key={placed.key}
 		data-current-course={isCurrent ? '' : undefined}
 		aria-current={isCurrent ? 'true' : undefined}
 		class="course-capsule flex h-full min-h-0 w-full flex-col overflow-hidden border p-2 text-left select-none {isEditing
@@ -679,34 +765,18 @@
 			teacher: placed.teacher,
 			isHolidayMuted: placed.displayModel.isHolidayMuted
 		})}
-		onpointerdown={(event) => {
-			if (!isEditing && !interaction.isDragging) {
-				setCapsulePressed(event.currentTarget as HTMLButtonElement, true);
-			}
-			handlers.onpointerdown(event);
-		}}
-		onpointermove={handlers.onpointermove}
-		onpointerup={(event) => {
-			clearCapsulePressed(event);
-			handlers.onpointerup(event);
-		}}
-		onpointerleave={(event) => {
-			clearCapsulePressed(event);
-			handlers.onpointerleave(event);
-		}}
-		onpointercancel={(event) => {
-			clearCapsulePressed(event);
-			handlers.onpointercancel(event);
-		}}
-		onclick={handlers.onclick}
-		ondragstart={(event) => event.preventDefault()}
-		oncontextmenu={(event) => event.preventDefault()}
 	>
 		<CourseCapsuleContent item={placed} {badgeText} />
 	</button>
 {/snippet}
 
 <style>
+	/* Layout or paint containment snaps fractional rem positions to different pixels. */
+	.timetable-grid-body,
+	.course-capsule {
+		contain: style;
+	}
+
 	@media (max-height: 600px) {
 		.fit-layout .period-time {
 			display: none;

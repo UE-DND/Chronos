@@ -90,6 +90,8 @@ export interface PlaceCapsulesInput {
 	layoutMode?: TimetableLayoutMode;
 	coursePalette?: readonly CoursePaletteEntry[];
 	paletteCourses?: readonly { name: string }[];
+	/** Optional precomputed name→palette map shared across week grids to skip repeated palette assignment. */
+	paletteByName?: ReadonlyMap<string, CoursePaletteEntry>;
 	capsuleCornerStyle?: CapsuleCornerStyle;
 }
 
@@ -151,10 +153,12 @@ export function placeCapsules(input: PlaceCapsulesInput): PlacedItem[] {
 	const compact = layoutMode === 'compact';
 	const visibleDayCount = visibleDays.length;
 	if (visibleDayCount === 0) return [];
-	const paletteByName = assignCourseDisplayColors(
-		paletteCourses ?? courseDisplayModels.map((model) => model.course),
-		coursePalette
-	);
+	const paletteByName =
+		input.paletteByName ??
+		assignCourseDisplayColors(
+			paletteCourses ?? courseDisplayModels.map((model) => model.course),
+			coursePalette
+		);
 
 	const visibleDayIndexMap = new Map(visibleDays.map((day, index) => [day.dayOfWeek, index]));
 	const columnFraction = 100 / visibleDayCount;

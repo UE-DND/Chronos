@@ -116,7 +116,6 @@ describe('week pager lifecycle', () => {
 				weeks: [16]
 			});
 			const onCourseClick = vi.fn();
-			const handlers = interaction.createCourseCardHandlers(course, { onCourseClick });
 			const pointer = {
 				pointerId: 1,
 				pointerType: 'touch',
@@ -125,13 +124,13 @@ describe('week pager lifecycle', () => {
 				clientX: 100,
 				clientY: 100
 			} as PointerEvent;
-			handlers.onpointerdown(pointer);
+			interaction.handleCourseCardPointerDown(course, pointer);
 			h.pointer('pointerdown');
 			h.scroll(h.node.scrollLeft + delta);
 			h.pointer('pointerup');
-			handlers.onpointerup(pointer);
+			interaction.notePointerUp(pointer);
 			const click = new Event('click', { cancelable: true }) as MouseEvent;
-			handlers.onclick(click);
+			interaction.handleCourseCardClick(course, click, onCourseClick);
 			expect(onCourseClick).toHaveBeenCalledTimes(Math.abs(delta) > 5 ? 0 : 1);
 			expect(click.defaultPrevented).toBe(Math.abs(delta) > 5);
 			interaction.destroy();

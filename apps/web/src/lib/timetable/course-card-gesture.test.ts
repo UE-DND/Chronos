@@ -41,15 +41,18 @@ function createHarness() {
 	const onCourseClick = vi.fn<(course: Course) => void>();
 	const onLongPress = vi.fn<(course: Course, event: PointerEvent) => void>();
 	const onDragStart = vi.fn<(course: Course, event: PointerEvent) => void>();
-	const handlers = interaction.createCourseCardHandlers(sampleCourse, {
-		onCourseClick,
-		onLongPress,
-		onDragStart
-	});
+	const handlers = {
+		onpointerdown: (event: PointerEvent) =>
+			interaction.handleCourseCardPointerDown(sampleCourse, event, { onLongPress, onDragStart }),
+		onpointermove: interaction.notePointerMove,
+		onpointerup: interaction.notePointerUp,
+		onclick: (event: MouseEvent) =>
+			interaction.handleCourseCardClick(sampleCourse, event, onCourseClick)
+	};
 	return { interaction, handlers, onCourseClick, onLongPress, onDragStart };
 }
 
-describe('createCourseCardHandlers', () => {
+describe('course card gestures', () => {
 	it('triggers click callback on quick tap without movement', () => {
 		const { handlers, onCourseClick } = createHarness();
 
