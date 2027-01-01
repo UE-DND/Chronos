@@ -123,6 +123,10 @@ export interface IStorageService {
 	// Timetable persistence
 	getTimetable(id: string): Promise<Timetable | null>;
 	listTimetables(): Promise<TimetableSummary[]>;
+	/** Read summaries and the active (or most recent) timetable from the same snapshot. */
+	hydrateSnapshot?(
+		activeId: string | null
+	): Promise<{ list: TimetableSummary[]; current: Timetable | null }>;
 	/** requireExisting must be checked atomically with the write. */
 	saveTimetable(timetable: Timetable, options?: { requireExisting?: boolean }): Promise<void>;
 	/** Read and apply a synchronous domain change in the same persistence transaction. */

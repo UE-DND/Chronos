@@ -155,6 +155,29 @@ describe('TimetableRepository', () => {
 		engine.dispose();
 	});
 
+	it('hydrates the selected timetable or falls back to the newest in the same snapshot', async () => {
+		const database = createMockDb();
+		const repo = new TimetableRepository(database);
+		expect(await repo.hydrateSnapshot(null)).toEqual({ list: [], current: null });
+		const first = createTimetable({
+			id: 'first',
+			name: 'First',
+			updatedAt: 1,
+			courses: [
+				createCourse({ id: 'one', name: 'Math', dayOfWeek: 1, startPeriod: 1, endPeriod: 1 })
+			]
+		});
+		const second = createTimetable({ id: 'second', name: 'Second', updatedAt: 2 });
+		await repo.saveTimetable(first);
+		await repo.saveTimetable(second);
+		const list = await repo.listTimetables();
+		expect(await repo.hydrateSnapshot(first.id)).toMatchObject({ list, current: first });
+		expect(await repo.hydrateSnapshot('deleted')).toMatchObject({ list, current: second });
+		const [row] = await database.courses.toArray();
+		await database.courses.bulkPut([{ ...row!, weeksCsv: 1 as unknown as string }]);
+		await expect(repo.hydrateSnapshot(second.id)).rejects.toThrow('Invalid stored course weeks');
+	});
+
 	it('propagates getTimetable read failures', async () => {
 		const database = createMockDb();
 		const error = new Error('idb unavailable');

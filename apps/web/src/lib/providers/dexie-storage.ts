@@ -146,6 +146,10 @@ export class DexieStorageProvider implements IStorageService {
 		return this.timetables.getTimetable(id);
 	}
 
+	hydrateSnapshot(activeId: string | null) {
+		return this.timetables.hydrateSnapshot(activeId);
+	}
+
 	async listTimetables(): Promise<
 		Array<{ id: string; name: string; courseCount: number; updatedAt: number }>
 	> {

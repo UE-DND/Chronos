@@ -32,10 +32,13 @@ export class StorageSyncHandler {
 			storage.getPreferences(),
 			storage.getActiveTimetableId()
 		]);
-		const [list, storedCurrent] = await Promise.all([
-			storage.listTimetables(),
-			activeId ? storage.getTimetable(activeId) : null
-		]);
+		const snapshot = storage.hydrateSnapshot ? await storage.hydrateSnapshot(activeId) : undefined;
+		const [list, storedCurrent] = snapshot
+			? ([snapshot.list, snapshot.current] as const)
+			: await Promise.all([
+					storage.listTimetables(),
+					activeId ? storage.getTimetable(activeId) : null
+				]);
 		let current = storedCurrent;
 
 		if (!this.selection.isCurrent(revision) || this.disposed)

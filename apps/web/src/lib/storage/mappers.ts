@@ -18,6 +18,8 @@ export function courseToRow(course: Course, timetableId: string): CourseRow {
 	};
 }
 
+const WEEKS_CSV_FAST_RE = /^-?\d{1,15}(?:,-?\d{1,15})*$/;
+
 function parseWeeksCsv(weeksCsv: string): number[] {
 	if (weeksCsv === '') return [];
 	return weeksCsv.split(',').map((token) => {
@@ -27,6 +29,12 @@ function parseWeeksCsv(weeksCsv: string): number[] {
 		}
 		return week;
 	});
+}
+
+export function assertValidWeeksCsv(weeksCsv: string): void {
+	if (typeof weeksCsv !== 'string') throw new TypeError('Invalid stored course weeks');
+	if (weeksCsv === '' || WEEKS_CSV_FAST_RE.test(weeksCsv)) return;
+	parseWeeksCsv(weeksCsv);
 }
 
 export function courseFromRow(row: CourseRow): Course {

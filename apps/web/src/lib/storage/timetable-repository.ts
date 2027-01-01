@@ -1,24 +1,23 @@
-import type { Course, CourseQueryFilter, CourseQueryHit, Timetable } from '@chronos/core';
+import type { CourseQueryFilter, CourseQueryHit, Timetable } from '@chronos/core';
 import { countDistinctCourseNames, matchesCourseQuery } from '@chronos/core';
-import { estimateJsonRowsBytes, type ChronosDB } from '#lib/storage/db.ts';
+import { estimateJsonRowsBytes, type ChronosDB, type CourseRow } from '#lib/storage/db.ts';
 import {
+	assertValidWeeksCsv,
 	courseFromRow,
 	courseToRow,
 	timetableFromRow,
 	timetableToRow
 } from '#lib/storage/mappers.ts';
 
-function groupCoursesByTimetable(
-	courseRows: Array<{ timetableId: string } & Parameters<typeof courseFromRow>[0]>
-): Map<string, Course[]> {
-	const coursesByTimetable = new Map<string, Course[]>();
+function groupCourseRowsByTimetable(courseRows: CourseRow[]): Map<string, CourseRow[]> {
+	const coursesByTimetable = new Map<string, CourseRow[]>();
 	for (const row of courseRows) {
-		const course = courseFromRow(row);
+		assertValidWeeksCsv(row.weeksCsv);
 		const bucket = coursesByTimetable.get(row.timetableId);
 		if (bucket) {
-			bucket.push(course);
+			bucket.push(row);
 		} else {
-			coursesByTimetable.set(row.timetableId, [course]);
+			coursesByTimetable.set(row.timetableId, [row]);
 		}
 	}
 	return coursesByTimetable;
@@ -35,20 +34,34 @@ export class TimetableRepository {
 		return timetableFromRow(row, courses);
 	}
 
-	async listTimetables(): Promise<
-		Array<{ id: string; name: string; courseCount: number; updatedAt: number }>
-	> {
+	async listTimetables() {
+		return (await this.readTimetables()).list;
+	}
+
+	hydrateSnapshot(activeId: string | null) {
+		return this.database.transaction('r', this.database.timetables, this.database.courses, () =>
+			this.readTimetables(activeId)
+		);
+	}
+
+	private async readTimetables(activeId?: string | null) {
 		const [rows, courseRows] = await Promise.all([
 			this.database.timetables.orderBy('updatedAt').reverse().toArray(),
 			this.database.courses.toArray()
 		]);
-		const coursesByTimetable = groupCoursesByTimetable(courseRows);
-		return rows.map((r) => ({
+		const coursesByTimetable = groupCourseRowsByTimetable(courseRows);
+		const list = rows.map((r) => ({
 			id: r.id,
 			name: r.name,
 			courseCount: countDistinctCourseNames(coursesByTimetable.get(r.id) ?? []),
 			updatedAt: r.updatedAt
 		}));
+		const active =
+			activeId === undefined ? undefined : (rows.find((row) => row.id === activeId) ?? rows[0]);
+		return {
+			list,
+			current: active ? timetableFromRow(active, coursesByTimetable.get(active.id) ?? []) : null
+		};
 	}
 
 	async queryCourses(filter: CourseQueryFilter = {}): Promise<CourseQueryHit[]> {
