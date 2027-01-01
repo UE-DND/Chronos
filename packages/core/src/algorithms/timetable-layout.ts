@@ -14,27 +14,59 @@ import {
 import { placeCapsules, type PlacedItem } from './capsule-layout';
 import { COURSE_PALETTE_ENTRIES, type CoursePaletteEntry } from './palette';
 
-export interface TimetableWeekLayoutInput {
+export interface TimetableWeekInput {
 	timetable: ReadonlyTimetable;
 	holidays: readonly CalendarHoliday[];
 	displayedWeek: number;
 	todayIso: string;
+	academicCalendarService?: AcademicCalendarService;
+}
+
+export interface TimetableWeekLayoutInput extends TimetableWeekInput {
 	columnWidthPx?: number;
 	expandedSlotKeys?: ReadonlySet<string>;
 	layoutMode?: TimetableLayoutMode;
 	capsuleCornerStyle?: CapsuleCornerStyle;
 	coursePalette?: readonly CoursePaletteEntry[];
 	paletteCourses?: readonly { name: string; color?: string }[];
-	academicCalendarService?: AcademicCalendarService;
 }
 
-export interface TimetableWeekLayoutResult {
+export interface TimetableWeekModels {
 	gridModel: TimetableGridModel;
 	courseDisplayModels: TimetableCourseDisplayModel[];
+}
+
+export interface TimetableWeekLayoutResult extends TimetableWeekModels {
 	placements: PlacedItem[];
 	weekRangeText: string;
 	isCurrentWeek: boolean;
 	academicWeek: number;
+}
+
+// The live grid places capsules only once it knows the viewport and theme.
+export function computeTimetableWeekModels({
+	timetable,
+	holidays,
+	displayedWeek,
+	todayIso,
+	academicCalendarService
+}: TimetableWeekInput): TimetableWeekModels {
+	const gridModel = calculateTimetableGrid(todayIso, displayedWeek, timetable, holidays, {
+		academicCalendarService
+	});
+
+	const visibleDaySet = new Set(gridModel.visibleDays.map((day) => day.dayOfWeek));
+	const holidayMutedDayOfWeeks = new Set(
+		gridModel.visibleDays.filter((day) => day.holiday).map((day) => day.dayOfWeek)
+	);
+	const courseDisplayModels = buildTimetableCourseDisplayModels(
+		timetable,
+		visibleDaySet,
+		displayedWeek,
+		holidayMutedDayOfWeeks
+	);
+
+	return { gridModel, courseDisplayModels };
 }
 
 /**
@@ -64,20 +96,13 @@ export function computeTimetableWeekLayout(
 	);
 	const isCurrentWeek = displayedWeek === academicWeek;
 
-	const gridModel = calculateTimetableGrid(todayIso, displayedWeek, timetable, holidays, {
+	const { gridModel, courseDisplayModels } = computeTimetableWeekModels({
+		timetable,
+		holidays,
+		displayedWeek,
+		todayIso,
 		academicCalendarService
 	});
-
-	const visibleDaySet = new Set(gridModel.visibleDays.map((day) => day.dayOfWeek));
-	const holidayMutedDayOfWeeks = new Set(
-		gridModel.visibleDays.filter((day) => day.holiday).map((day) => day.dayOfWeek)
-	);
-	const courseDisplayModels = buildTimetableCourseDisplayModels(
-		timetable,
-		visibleDaySet,
-		displayedWeek,
-		holidayMutedDayOfWeeks
-	);
 
 	const placements = placeCapsules({
 		courseDisplayModels,
