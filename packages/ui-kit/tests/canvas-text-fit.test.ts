@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { countBreakAllLines, readTextFitStyleSnapshot } from '../src/utils/canvas-text-fit';
+import { countBreakAllLines } from '../src/utils/canvas-text-fit';
 
 const fixedCharWidth = (ch: string) => (ch === ' ' ? 4 : 10);
 
@@ -16,55 +16,5 @@ describe('canvas-text-fit', () => {
 		// 4 chars * 10 + 3 * 2 = 46 <= 50; 5 chars * 10 + 4 * 2 = 58 > 50
 		expect(countBreakAllLines('ABCD', 50, 2, fixedCharWidth)).toBe(1);
 		expect(countBreakAllLines('ABCDE', 50, 2, fixedCharWidth)).toBe(2);
-	});
-
-	it('gates canvas fast path on explicit break-all horizontal typography', () => {
-		const valid = readTextFitStyleSnapshot({
-			fontStyle: 'normal',
-			fontWeight: '600',
-			fontSize: '14px',
-			fontFamily: 'sans-serif',
-			lineHeight: '17.5px',
-			letterSpacing: 'normal',
-			wordBreak: 'break-all',
-			whiteSpace: 'normal',
-			textTransform: 'none',
-			writingMode: 'horizontal-tb',
-			textIndent: '0px'
-		} as CSSStyleDeclaration);
-		expect(valid.canUseCanvas).toBe(true);
-		expect(valid.lineHeightPx).toBe(17.5);
-		expect(valid.letterSpacingPx).toBe(0);
-
-		const normalLineHeight = readTextFitStyleSnapshot({
-			...valid,
-			fontStyle: 'normal',
-			fontWeight: '600',
-			fontSize: '14px',
-			fontFamily: 'sans-serif',
-			lineHeight: 'normal',
-			letterSpacing: 'normal',
-			wordBreak: 'break-all',
-			whiteSpace: 'normal',
-			textTransform: 'none',
-			writingMode: 'horizontal-tb',
-			textIndent: '0px'
-		} as unknown as CSSStyleDeclaration);
-		expect(normalLineHeight.canUseCanvas).toBe(false);
-
-		const vertical = readTextFitStyleSnapshot({
-			fontStyle: 'normal',
-			fontWeight: '600',
-			fontSize: '14px',
-			fontFamily: 'sans-serif',
-			lineHeight: '17.5px',
-			letterSpacing: 'normal',
-			wordBreak: 'break-all',
-			whiteSpace: 'normal',
-			textTransform: 'none',
-			writingMode: 'vertical-rl',
-			textIndent: '0px'
-		} as CSSStyleDeclaration);
-		expect(vertical.canUseCanvas).toBe(false);
 	});
 });

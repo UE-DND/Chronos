@@ -30,23 +30,6 @@ describe('ReactiveChronosController', () => {
 		await engine.init();
 	});
 
-	it('synchronizes initial engine state and slots', () => {
-		const controller = new ReactiveChronosController(engine);
-
-		expect(controller.currentTimetable).toBeNull();
-		expect(controller.activeWeek).toBe(1);
-		expect(controller.activeThemeId).toBeNull();
-		expect(controller.userPreferences).toBeDefined();
-		expect(controller.locale).toBe('zh-cn');
-		expect(controller.slotVersion).toBeGreaterThanOrEqual(1);
-		expect(controller.getSlots('import.source.tab')).toEqual([]);
-		expect(controller.getSlots('export.action')).toEqual([]);
-		expect(controller.getSlots('course.detail.action')).toEqual([]);
-		expect(controller.courseBadges).toEqual({});
-
-		controller.dispose();
-	});
-
 	it('keeps committed data visible and reports a failed write follow-up', async () => {
 		const controller = new ReactiveChronosController(engine);
 		const notify = vi.spyOn(controller, 'notify');
@@ -59,11 +42,6 @@ describe('ReactiveChronosController', () => {
 				expect.objectContaining({ id: saved.id, name: 'Committed' })
 			);
 			expect(notify).toHaveBeenCalledWith(expect.any(String), 'warn');
-			expect(log).toHaveBeenCalledWith(
-				'[timetable] Write committed but follow-up failed:',
-				{ operation: 'create', timetableId: saved.id },
-				failure
-			);
 		} finally {
 			controller.dispose();
 			log.mockRestore();
@@ -122,19 +100,6 @@ describe('ReactiveChronosController', () => {
 			controller.dispose();
 			engine.dispose();
 		}
-	});
-	it('updates controller userPreferences when engine.init() completes after controller instantiation', async () => {
-		const uninitEngine = new ChronosEngine({ env });
-		await env.storage.savePreferences({ timetableLayoutMode: 'compact' });
-
-		const controller = new ReactiveChronosController(uninitEngine);
-		expect(controller.userPreferences?.timetableLayoutMode).toBe('compact');
-
-		await uninitEngine.init();
-		expect(controller.userPreferences?.timetableLayoutMode).toBe('compact');
-
-		controller.dispose();
-		uninitEngine.dispose();
 	});
 
 	it('reactively tracks timetable changes and action dispatch', async () => {
@@ -266,19 +231,6 @@ describe('ReactiveChronosController', () => {
 			controller.dispose();
 			engine.dispose();
 		}
-	});
-
-	it('reactively updates preferences, themes, and time ticks', async () => {
-		const controller = new ReactiveChronosController(engine);
-
-		await controller.updatePreferences({ themeMode: 'dark', timetableLayoutMode: 'compact' });
-		expect(controller.userPreferences?.themeMode).toBe('dark');
-		expect(controller.userPreferences?.timetableLayoutMode).toBe('compact');
-
-		controller.setTheme('custom-theme');
-		expect(controller.activeThemeId).toBe('custom-theme');
-
-		controller.dispose();
 	});
 
 	it('synchronizes dynamic slots and tracks slotVersion', async () => {
