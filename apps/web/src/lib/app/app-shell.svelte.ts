@@ -23,7 +23,7 @@ import {
 	type TimetableLayoutMode,
 	type UserPreferences
 } from '@chronos/core';
-import { applyReduceMotionClass } from '@chronos/ui-kit';
+import { applyReduceMotionClass } from '@chronos/ui-kit/motion/motion.ts';
 import { applyFontSizeScale } from '@chronos/ui-kit/theme/font-size.svelte.ts';
 import type { FontSizeScale } from '@chronos/core';
 import { untrack } from 'svelte';
@@ -249,18 +249,45 @@ export function createAppShell() {
 		});
 	}
 
+	const shellState: {
+		initialized: boolean;
+		isDark: boolean;
+		compactLandscape: boolean;
+		effectiveTimetableLayoutMode: TimetableLayoutMode;
+		hasWallpaper: boolean;
+		wallpaperColorsAvailable: boolean;
+		wallpaperMaskEnabled: boolean;
+		wallpaperUri: string | null;
+	} = {
+		get initialized() {
+			return initialized;
+		},
+		get isDark() {
+			return isDark;
+		},
+		get compactLandscape() {
+			return compactLandscape;
+		},
+		get effectiveTimetableLayoutMode() {
+			return effectiveTimetableLayoutMode;
+		},
+		get hasWallpaper() {
+			return hasWallpaper;
+		},
+		get wallpaperColorsAvailable() {
+			return wallpaperColorsAvailable;
+		},
+		get wallpaperMaskEnabled() {
+			return controller.userPreferences.wallpaperMaskEnabled;
+		},
+		get wallpaperUri() {
+			return wallpaperUri;
+		}
+	};
+
 	return {
 		get state() {
-			return {
-				initialized,
-				isDark,
-				compactLandscape,
-				effectiveTimetableLayoutMode,
-				hasWallpaper,
-				wallpaperColorsAvailable,
-				wallpaperMaskEnabled: controller.userPreferences.wallpaperMaskEnabled,
-				wallpaperUri
-			};
+			return shellState;
 		},
 		get appearance() {
 			return appearance;

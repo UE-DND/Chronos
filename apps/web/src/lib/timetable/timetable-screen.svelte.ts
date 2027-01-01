@@ -39,6 +39,7 @@ interface TimetableScreenState {
 	today: string;
 	academicWeek: number;
 	displayedWeek: number;
+	navigationRevision: number;
 	displayedWeekTimetableId: string | null;
 	startWeek: number;
 	endWeek: number;
@@ -70,6 +71,7 @@ function createTimetableScreen() {
 			}
 		}
 	});
+	let navigationRevision = $state(0);
 	let displayedWeekMemory = $state(1);
 	let displayedWeekTimetableIdMemory = $state<string | null>(null);
 	let pendingWeekDelete = $state<{ course: Course; week: number } | null>(null);
@@ -145,54 +147,91 @@ function createTimetableScreen() {
 		displayedWeekTimetableIdMemory = timetableId;
 	});
 
-	const state = $derived.by(() => {
-		const shell = shellRef;
-		const now = shell?.controller.now ?? new Date();
-		const { timetable, today, academicWeek, displayedWeek, startWeek, endWeek, weeks } = navigation;
-		const { weekLayouts, weekGridModels, weekCourseDisplayModels } = weekViewport;
-		const hasLoadedAppState = shell?.state.initialized ?? false;
-		const isCurrentWeek = displayedWeek === academicWeek;
-		const slideIndex = slideIndexFromWeek(startWeek, displayedWeek, weeks.length);
-
-		const weekRangeText = formatWeekDateRange(
-			timetable?.academicConfig,
-			displayedWeek,
-			today,
-			timetable?.viewPrefs,
+	const hasLoadedAppState = $derived(shellRef?.state.initialized ?? false);
+	const isCurrentWeek = $derived(navigation.displayedWeek === navigation.academicWeek);
+	const slideIndex = $derived(
+		slideIndexFromWeek(navigation.startWeek, navigation.displayedWeek, navigation.weeks.length)
+	);
+	const weekRangeText = $derived(
+		formatWeekDateRange(
+			navigation.timetable?.academicConfig,
+			navigation.displayedWeek,
+			navigation.today,
+			navigation.timetable?.viewPrefs,
 			calendarService
-		);
+		)
+	);
+	const parsedPeriods = $derived(
+		parsePeriodRanges(navigation.timetable?.academicConfig.periodTimes ?? [])
+	);
+	const nowMinutes = $derived(currentTimeMinutes(shellRef?.controller.now ?? new Date()));
+	const currentPeriodIndex = $derived(
+		findCurrentPeriodIndex(parsedPeriods, nowMinutes, 'withinDay')
+	);
+	const scrollPeriodIndex = $derived(findCurrentPeriodIndex(parsedPeriods, nowMinutes));
 
-		const periods = timetable?.academicConfig.periodTimes ?? [];
-		const parsedPeriods = parsePeriodRanges(periods);
-		const currentPeriodIndex = findCurrentPeriodIndex(
-			parsedPeriods,
-			currentTimeMinutes(now),
-			'withinDay'
-		);
-		const scrollPeriodIndex = findCurrentPeriodIndex(parsedPeriods, currentTimeMinutes(now));
-
-		return {
-			currentTimetable: timetable,
-			hasLoadedAppState,
-			today,
-			academicWeek,
-			displayedWeek,
-			displayedWeekTimetableId: displayedWeekTimetableIdMemory,
-			startWeek,
-			endWeek,
-			weeks,
-			slideIndex,
-			weekRangeText,
-			isCurrentWeek,
-			currentPeriodIndex,
-			scrollPeriodIndex,
-			expandedSlots,
-			isEditing: interaction.isEditing,
-			weekGridModels,
-			weekCourseDisplayModels,
-			weekLayouts
-		} satisfies TimetableScreenState;
-	});
+	const state: TimetableScreenState = {
+		get currentTimetable() {
+			return navigation.timetable;
+		},
+		get hasLoadedAppState() {
+			return hasLoadedAppState;
+		},
+		get today() {
+			return navigation.today;
+		},
+		get academicWeek() {
+			return navigation.academicWeek;
+		},
+		get navigationRevision() {
+			return navigationRevision;
+		},
+		get displayedWeek() {
+			return navigation.displayedWeek;
+		},
+		get displayedWeekTimetableId() {
+			return displayedWeekTimetableIdMemory;
+		},
+		get startWeek() {
+			return navigation.startWeek;
+		},
+		get endWeek() {
+			return navigation.endWeek;
+		},
+		get weeks() {
+			return navigation.weeks;
+		},
+		get slideIndex() {
+			return slideIndex;
+		},
+		get weekRangeText() {
+			return weekRangeText;
+		},
+		get isCurrentWeek() {
+			return isCurrentWeek;
+		},
+		get currentPeriodIndex() {
+			return currentPeriodIndex;
+		},
+		get scrollPeriodIndex() {
+			return scrollPeriodIndex;
+		},
+		get expandedSlots() {
+			return expandedSlots;
+		},
+		get isEditing() {
+			return interaction.isEditing;
+		},
+		get weekGridModels() {
+			return weekViewport.weekGridModels;
+		},
+		get weekCourseDisplayModels() {
+			return weekViewport.weekCourseDisplayModels;
+		},
+		get weekLayouts() {
+			return weekViewport.weekLayouts;
+		}
+	};
 
 	function init(shell: AppShellController) {
 		if (shellRef) return;
@@ -214,6 +253,7 @@ function createTimetableScreen() {
 		if (!timetable) return;
 		interaction.exitEdit();
 		const { startWeek, endWeek } = academicBounds(timetable);
+		if (week === navigation.displayedWeek) navigationRevision++;
 		displayedWeekMemory = clampDisplayedWeek(week, startWeek, endWeek);
 		displayedWeekTimetableIdMemory = timetable.id;
 	}

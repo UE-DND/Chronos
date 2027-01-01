@@ -13,6 +13,7 @@ export interface WeekPagerContext {
 	startWeek: number;
 	endWeek: number;
 	displayedWeek: number;
+	navigationRevision?: number;
 	active: boolean;
 	allowTouch: boolean;
 }
@@ -42,6 +43,21 @@ export function createWeekPagerController(options: {
 	let collapseTimer: ReturnType<typeof setTimeout> | undefined;
 	let adjacentFrame = 0;
 
+	let cachedPageWidth = 0;
+
+	function measurePageWidth(element: HTMLElement, entry?: ResizeObserverEntry): number {
+		const boxWidth = entry?.contentBoxSize?.[0]?.inlineSize;
+		if (boxWidth && boxWidth > 0) return boxWidth;
+		return weekPagerPageWidth(element);
+	}
+
+	function getPageWidth(): number {
+		if (cachedPageWidth > 0) return cachedPageWidth;
+		if (!node) return 0;
+		cachedPageWidth = weekPagerPageWidth(node);
+		return cachedPageWidth;
+	}
+
 	function clearTimers() {
 		clearTimeout(settleTimer);
 		clearTimeout(collapseTimer);
@@ -49,12 +65,10 @@ export function createWeekPagerController(options: {
 		collapseTimer = undefined;
 	}
 	function position() {
-		if (!node || !context || node.clientWidth <= 0) return;
-		const left = scrollOffsetFromWeek(
-			context.displayedWeek,
-			weekPagerPageWidth(node),
-			context.startWeek
-		);
+		if (!node || !context) return;
+		const width = getPageWidth();
+		if (width <= 0) return;
+		const left = scrollOffsetFromWeek(context.displayedWeek, width, context.startWeek);
 		if (Math.abs(node.scrollLeft - left) >= 2) {
 			suppressUntil = Date.now() + 150;
 			node.scrollTo({ left, behavior: 'instant' });
@@ -83,11 +97,11 @@ export function createWeekPagerController(options: {
 		const task = generation;
 		collapseTimer = setTimeout(() => {
 			if (task === generation) neighbors = false;
-		}, 120);
+		}, 400);
 	}
-	function publish() {
+	function publish(commitPaintWeek = false) {
 		if (!node || !context) return;
-		const width = weekPagerPageWidth(node);
+		const width = getPageWidth();
 		const preview = pagerPreviewWeekFromScroll(
 			node.scrollLeft,
 			width,
@@ -97,6 +111,8 @@ export function createWeekPagerController(options: {
 		if (preview === null) return;
 		options.setPreview(preview);
 		const week = Math.round(preview);
+		// Keep mounted pages stable while touch drag/settle is animating; shift only after settle.
+		if (!commitPaintWeek && touch?.isActive) return;
 		paintWeek = week;
 		if (week !== context.displayedWeek) {
 			context = { ...context, displayedWeek: week };
@@ -108,7 +124,7 @@ export function createWeekPagerController(options: {
 			return;
 		clearTimeout(settleTimer);
 		const start = gestureStart;
-		publish();
+		publish(true);
 		gestureStart = null;
 		settledOffset = node.scrollLeft;
 		options.clearPreview();
@@ -116,25 +132,26 @@ export function createWeekPagerController(options: {
 		collapse();
 	}
 	function scroll() {
-		if (!active || !node || !context || Date.now() < suppressUntil) return;
-		if (node.clientWidth <= 0) return;
+		if (!active || !node || !context || (!touch?.isActive && Date.now() < suppressUntil)) return;
+		if (getPageWidth() <= 0) return;
 		// Ignore stationary scroll events and snap corrections within the course tap threshold.
 		if (
 			gestureStart === null &&
 			Math.abs(node.scrollLeft - settledOffset) <= TIMETABLE_POINTER_THRESHOLD_PX
 		)
 			return;
-		expand();
+		// Touch swipes are clamped to ±1 page (already mounted); only expand for multi-page scrolling.
+		if (!touch?.isActive) expand();
 		if (gestureStart === null) {
 			generation++;
 			gestureStart = context.displayedWeek;
 			options.onFirstMove();
 		}
-		publish();
+		publish(false);
 		clearTimeout(settleTimer);
 		const task = generation;
 		settleTimer = setTimeout(() => {
-			if (task === generation && gestureStart !== null) publish();
+			if (task === generation && gestureStart !== null) publish(false);
 		}, 90);
 	}
 	function sync(next: WeekPagerContext) {
@@ -148,6 +165,7 @@ export function createWeekPagerController(options: {
 				previous.endWeek !== next.endWeek ||
 				// publish() updates context before echoing a pager-driven week.
 				previous.displayedWeek !== next.displayedWeek ||
+				previous.navigationRevision !== next.navigationRevision ||
 				(previous.active && !next.active) ||
 				(previous.allowTouch && !next.allowTouch));
 		if (changed) interrupt();
@@ -166,6 +184,7 @@ export function createWeekPagerController(options: {
 	function attach(element: HTMLElement) {
 		dispose?.();
 		node = element;
+		cachedPageWidth = weekPagerPageWidth(element);
 		ready = false;
 		held = false;
 		generation++;
@@ -174,11 +193,36 @@ export function createWeekPagerController(options: {
 		const settled = () => {
 			if (node === element) finish();
 		};
-		snap = createWeekPagerSnap(element, settled);
+		snap = createWeekPagerSnap(element, settled, getPageWidth);
 		touch = createWeekPagerTouch(element, {
 			enabled: () => active && Boolean(context?.allowTouch),
 			suspendSnap: (value) => snap?.setSuspended(value),
-			onSettled: settled
+			onSettled: () => {
+				// A reduced-motion swipe can settle before the first browser scroll event.
+				if (node !== element) return;
+				if (
+					gestureStart === null &&
+					context &&
+					Math.abs(element.scrollLeft - settledOffset) > TIMETABLE_POINTER_THRESHOLD_PX
+				) {
+					gestureStart = context.displayedWeek;
+					options.onFirstMove();
+				}
+				finish();
+			},
+			getPageWidth,
+			onTouchStartPage: (startPage) => {
+				if (!context) return;
+				const nextPaintWeek = context.startWeek + startPage;
+				if (paintWeek === nextPaintWeek) return;
+				// A second swipe can interrupt the first settle. Advance the model
+				// window too, or a chain of swipes can outrun the prepared grids.
+				paintWeek = nextPaintWeek;
+				if (nextPaintWeek !== context.displayedWeek) {
+					context = { ...context, displayedWeek: nextPaintWeek };
+					options.setDisplayedWeek(nextPaintWeek);
+				}
+			}
 		});
 		element.addEventListener('scroll', scroll, eventOptions);
 		element.addEventListener('scrollend', settled, eventOptions);
@@ -214,8 +258,9 @@ export function createWeekPagerController(options: {
 				},
 				eventOptions
 			);
-		const observer = new ResizeObserver(() => {
+		const observer = new ResizeObserver((entries) => {
 			if (node !== element) return;
+			cachedPageWidth = measurePageWidth(element, entries?.[0]);
 			// Native snapping can align a resized page before delivering its scroll event.
 			suppressUntil = Date.now() + 150;
 			interrupt();
@@ -239,20 +284,30 @@ export function createWeekPagerController(options: {
 			touch = undefined;
 			snap = undefined;
 			node = undefined;
+			cachedPageWidth = 0;
 			adjacent = false;
 			held = false;
 			ready = false;
 		};
 		return dispose;
 	}
+	const state = {
+		get ready() {
+			return ready;
+		},
+		get paintWeek() {
+			return paintWeek;
+		},
+		get paintAdjacent() {
+			return adjacent;
+		},
+		get paintRadius() {
+			return !active ? 0 : neighbors ? WEEK_PAGER_NEIGHBOR_RADIUS : 1;
+		}
+	};
 	return {
 		get state() {
-			return {
-				ready,
-				paintWeek,
-				paintAdjacent: adjacent,
-				paintRadius: !active ? 0 : neighbors ? WEEK_PAGER_NEIGHBOR_RADIUS : 1
-			};
+			return state;
 		},
 		attach,
 		sync,

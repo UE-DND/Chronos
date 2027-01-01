@@ -124,6 +124,41 @@ test('opens course details without mounting more weeks on a stationary tap', asy
 	await expect.poll(position).toBeCloseTo(initial, 1);
 });
 
+test('keeps the same week grids mounted until the finger lifts', async ({ page, request }) => {
+	const { pager, position } = await importTimetable(page, request);
+	const initial = await position();
+	const direction = initial >= 15 ? 1 : -1;
+	const grids = await pager.evaluateHandle((node) =>
+		Array.from(node.querySelectorAll('.timetable-grid-body'))
+	);
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (x: number) => [{ x, y: 320, id: 1 }];
+	try {
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(215) });
+		for (const delta of [40, 90, 180]) {
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: touch(215 + direction * delta)
+			});
+		}
+		await expect.poll(async () => Math.abs((await position()) - initial)).toBeGreaterThan(0.25);
+		expect(
+			await pager.evaluate((node, original) => {
+				const active = Array.from(node.querySelectorAll('.timetable-grid-body'));
+				return (
+					active.length === original.length &&
+					active.every((grid, index) => grid === original[index])
+				);
+			}, grids)
+		).toBe(true);
+	} finally {
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await cdp.detach();
+		await grids.dispose();
+	}
+	await expect.poll(position).toBeCloseTo(initial - direction, 1);
+});
+
 test('keeps vertical scrolling on its week and limits a touch swipe to one week', async ({
 	page,
 	request

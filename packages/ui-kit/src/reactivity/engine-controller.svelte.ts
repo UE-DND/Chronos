@@ -35,6 +35,7 @@ export class ReactiveChronosController implements ChronosUiController {
 	readonly overlayHistoryPort?: OverlayHistoryPort;
 	readonly snapshot: Readable<ChronosUiSnapshot>;
 	private readonly snapshotStore: Writable<ChronosUiSnapshot>;
+	private hasSnapshotSubscribers = false;
 	private engine: ChronosEngine;
 	private disposables: Disposable[] = [];
 
@@ -70,7 +71,13 @@ export class ReactiveChronosController implements ChronosUiController {
 	constructor(engine: ChronosEngine, options: ReactiveChronosControllerOptions = {}) {
 		this.overlayHistoryPort = options.overlayHistoryPort;
 		this.engine = engine;
-		this.snapshotStore = writable(this.readSnapshot());
+		this.snapshotStore = writable<ChronosUiSnapshot>(undefined, (set) => {
+			this.hasSnapshotSubscribers = true;
+			set(this.readSnapshot());
+			return () => {
+				this.hasSnapshotSubscribers = false;
+			};
+		});
 		this.snapshot = Object.freeze({ subscribe: this.snapshotStore.subscribe });
 		this.syncAllState();
 
@@ -115,11 +122,11 @@ export class ReactiveChronosController implements ChronosUiController {
 			this._userPreferences = this.engine.state.userPreferences;
 		});
 		listen('time:tick', ({ currentWeek, currentPeriod, now, todayIso, frozen }) => {
-			this.activeWeek = currentWeek;
-			this.currentPeriodIndex = currentPeriod;
-			this.now = now;
-			this.todayIso = todayIso;
-			this.clockFrozen = frozen;
+			if (this.activeWeek !== currentWeek) this.activeWeek = currentWeek;
+			if (this.currentPeriodIndex !== currentPeriod) this.currentPeriodIndex = currentPeriod;
+			if (this.now.getTime() !== now.getTime()) this.now = now;
+			if (this.todayIso !== todayIso) this.todayIso = todayIso;
+			if (this.clockFrozen !== frozen) this.clockFrozen = frozen;
 		});
 		listen('theme:changed', ({ themeId }) => {
 			this.activeThemeId = themeId;
@@ -178,6 +185,7 @@ export class ReactiveChronosController implements ChronosUiController {
 	}
 
 	private pushSnapshot(): void {
+		if (!this.hasSnapshotSubscribers) return;
 		this.snapshotStore.set(this.readSnapshot());
 	}
 

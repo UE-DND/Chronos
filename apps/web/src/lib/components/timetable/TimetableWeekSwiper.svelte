@@ -64,6 +64,7 @@
 			startWeek: screenState.startWeek,
 			endWeek: screenState.endWeek,
 			displayedWeek: screenState.displayedWeek,
+			navigationRevision: screenState.navigationRevision,
 			active,
 			allowTouch: allowPagerTouch
 		};
@@ -83,6 +84,7 @@
 				startWeek: screen.state.startWeek,
 				endWeek: screen.state.endWeek,
 				displayedWeek: screen.state.displayedWeek,
+				navigationRevision: screen.state.navigationRevision,
 				active,
 				allowTouch: allowPagerTouch
 			});

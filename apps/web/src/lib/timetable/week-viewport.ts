@@ -24,18 +24,31 @@ export interface WeekViewportMaps {
 	weekCourseDisplayModels: Map<number, TimetableCourseDisplayModel[]>;
 }
 
+function holidaysEqual(a: readonly CalendarHoliday[], b: readonly CalendarHoliday[]): boolean {
+	if (a === b) return true;
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i += 1) {
+		const left = a[i];
+		const right = b[i];
+		if (left !== right && (left.date !== right.date || left.label !== right.label)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 export class WeekLayoutCache {
 	private cachedTimetable: ReadonlyTimetable | null = null;
 	private cachedToday = '';
 	private cachedExpandedKey = '';
-	private cachedHolidaysKey = '';
+	private cachedHolidays: readonly CalendarHoliday[] = [];
 	readonly layouts = new Map<number, TimetableWeekLayoutResult>();
 
 	invalidateAll(): void {
 		this.cachedTimetable = null;
 		this.cachedToday = '';
 		this.cachedExpandedKey = '';
-		this.cachedHolidaysKey = '';
+		this.cachedHolidays = [];
 		this.layouts.clear();
 	}
 
@@ -45,13 +58,12 @@ export class WeekLayoutCache {
 		expandedKey: string,
 		holidays: readonly CalendarHoliday[]
 	): void {
-		const holidaysKey = JSON.stringify(holidays);
 		if (
 			timetable != null &&
 			timetable === this.cachedTimetable &&
 			todayIso === this.cachedToday &&
 			expandedKey === this.cachedExpandedKey &&
-			holidaysKey === this.cachedHolidaysKey
+			holidaysEqual(holidays, this.cachedHolidays)
 		) {
 			return;
 		}
@@ -59,7 +71,7 @@ export class WeekLayoutCache {
 		this.cachedTimetable = timetable;
 		this.cachedToday = todayIso;
 		this.cachedExpandedKey = expandedKey;
-		this.cachedHolidaysKey = holidaysKey;
+		this.cachedHolidays = holidays;
 	}
 }
 

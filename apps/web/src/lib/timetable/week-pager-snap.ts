@@ -1,4 +1,4 @@
-import { isReducedMotionActive } from '@chronos/ui-kit';
+import { isReducedMotionActive } from '@chronos/ui-kit/motion/motion.ts';
 import { weekPagerPageWidth } from './week-navigation';
 
 const MAX_FINISH_MS = 120;
@@ -20,7 +20,11 @@ function shouldLeaveSnapToNative(
 }
 
 /** Shorten only the slow end of native snapping, retaining native drag and fling travel. */
-export function createWeekPagerSnap(node: HTMLElement, onSettled: () => void) {
+export function createWeekPagerSnap(
+	node: HTMLElement,
+	onSettled: () => void,
+	getPageWidth = () => weekPagerPageWidth(node)
+) {
 	const listeners = new AbortController();
 	const options = { passive: true, capture: true, signal: listeners.signal };
 	let pointerDown = false;
@@ -46,7 +50,7 @@ export function createWeekPagerSnap(node: HTMLElement, onSettled: () => void) {
 	function finishSnap(target: number, velocity: number, now: number) {
 		const from = node.scrollLeft;
 		const distance = target - from;
-		const width = weekPagerPageWidth(node);
+		const width = getPageWidth();
 		const scrollWidth = node.scrollWidth;
 		const duration = (4 * Math.abs(distance / velocity)) / 3;
 		// Clamping the duration would force a second acceleration toward the page.
@@ -68,7 +72,7 @@ export function createWeekPagerSnap(node: HTMLElement, onSettled: () => void) {
 
 		function step(time: number) {
 			if (animation !== running) return;
-			if (weekPagerPageWidth(node) !== width || node.scrollWidth !== scrollWidth) {
+			if (getPageWidth() !== width || node.scrollWidth !== scrollWidth) {
 				cancel();
 				return;
 			}
@@ -107,7 +111,7 @@ export function createWeekPagerSnap(node: HTMLElement, onSettled: () => void) {
 		lastVelocity = velocity;
 		if (inputOwnsScroll(now)) return;
 
-		const width = weekPagerPageWidth(node);
+		const width = getPageWidth();
 		const maxOffset = Math.max(0, node.childElementCount - 1) * width;
 		if (width <= 0 || offset < 0 || offset > maxOffset) return;
 		const target = Math.max(0, Math.min(maxOffset, Math.round(offset / width) * width));

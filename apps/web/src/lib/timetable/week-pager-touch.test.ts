@@ -220,6 +220,7 @@ describe('week pager touch', () => {
 		h.pointer('pointermove', 493);
 		expect(h.node.scrollLeft).toBe(9000);
 		h.pointer('pointermove', 491);
+		h.advance(17);
 		expect(h.node.scrollLeft).toBe(9009);
 		expect(h.touchMove(491).defaultPrevented).toBe(true);
 		h.touch.destroy();
@@ -231,6 +232,9 @@ describe('week pager touch', () => {
 		h.pointer('pointermove', 470, 502);
 		expect(h.touchMove(470, 502).defaultPrevented).toBe(true);
 		h.pointer('pointermove', 200, 620);
+		expect(h.node.scrollLeft).toBe(9000);
+		h.advance(17);
+		expect(h.positions).toEqual([9300]);
 		expect(h.node.scrollLeft).toBe(9300);
 		expect(h.touchMove(200, 620).defaultPrevented).toBe(true);
 		h.pointer('pointerup', 200, 620);
@@ -259,6 +263,9 @@ describe('week pager touch', () => {
 		const h = createHarness({ enabled: () => enabled });
 		h.pointer('pointerdown', 500);
 		h.pointer('pointermove', 200, 620);
+		expect(h.node.scrollLeft).toBe(9000);
+		h.advance(17);
+		expect(h.positions).toEqual([]);
 		expect(h.touchMove(200, 620).defaultPrevented).toBe(false);
 		expect(h.node.scrollLeft).toBe(9000);
 		enabled = true;
@@ -360,6 +367,7 @@ describe('week pager touch', () => {
 			h.advance(40);
 			expect(h.node.scrollLeft).toBe(interruptedOffset);
 			h.pointer('pointermove', 500 + direction * 300);
+			h.advance(17);
 			expect(h.node.scrollLeft).toBe(interruptedOffset - direction * 300);
 			h.pointer('pointerup', 500 + direction * 300);
 			h.advance(400);

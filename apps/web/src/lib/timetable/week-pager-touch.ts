@@ -1,4 +1,5 @@
-import { createHorizontalGesture, isReducedMotionActive } from '@chronos/ui-kit';
+import { createHorizontalGesture } from '@chronos/ui-kit/gesture/horizontal-gesture.ts';
+import { isReducedMotionActive } from '@chronos/ui-kit/motion/motion.ts';
 import { weekPagerPageWidth } from './week-navigation';
 
 const COMMIT_DISTANCE_RATIO = 0.23;
@@ -13,8 +14,16 @@ export function createWeekPagerTouch(
 	{
 		enabled,
 		suspendSnap,
-		onSettled
-	}: { enabled: () => boolean; suspendSnap: (value: boolean) => void; onSettled: () => void }
+		onSettled,
+		getPageWidth,
+		onTouchStartPage
+	}: {
+		enabled: () => boolean;
+		suspendSnap: (value: boolean) => void;
+		onSettled: () => void;
+		getPageWidth?: () => number;
+		onTouchStartPage?: (page: number) => void;
+	}
 ) {
 	const listeners = new AbortController();
 	const options = { signal: listeners.signal };
@@ -32,9 +41,17 @@ export function createWeekPagerTouch(
 	let savedSnapType = '';
 	let frame = 0;
 	let animationGeneration = 0;
+	let moveFrame = 0;
+	let pendingOffset = 0;
+	function flushMove() {
+		moveFrame = 0;
+		node.scrollLeft = pendingOffset;
+	}
 
 	function stopAnimation() {
 		animationGeneration++;
+		if (moveFrame) cancelAnimationFrame(moveFrame);
+		moveFrame = 0;
 		if (frame) cancelAnimationFrame(frame);
 		frame = 0;
 	}
@@ -92,15 +109,13 @@ export function createWeekPagerTouch(
 	node.addEventListener(
 		'pointerdown',
 		(event) => {
-			if (
-				event.pointerType !== 'touch' ||
-				!event.isPrimary ||
-				pointerId !== null ||
-				!enabled() ||
-				node.clientWidth <= 0
-			)
+			if (event.pointerType !== 'touch' || !event.isPrimary || pointerId !== null || !enabled())
 				return;
-			pageWidth = weekPagerPageWidth(node);
+			pageWidth = getPageWidth
+				? getPageWidth()
+				: node.clientWidth > 0
+					? weekPagerPageWidth(node)
+					: 0;
 			if (pageWidth <= 0) return;
 			maxPage = Math.max(0, node.childElementCount - 1);
 			const wasSettling = frame !== 0;
@@ -113,6 +128,7 @@ export function createWeekPagerTouch(
 			startTime = performance.now();
 			startOffset = node.scrollLeft;
 			startPage = Math.round(startOffset / pageWidth);
+			onTouchStartPage?.(startPage);
 			needsSettle = wasSettling || Math.abs(startOffset - startPage * pageWidth) >= 1;
 			if (!wasSettling) savedSnapType = node.style.scrollSnapType;
 			suspendSnap(true);
@@ -137,7 +153,8 @@ export function createWeekPagerTouch(
 			const width = pageWidth;
 			const minOffset = Math.max(0, (startPage - 1) * width);
 			const maxOffset = Math.min(maxPage * width, (startPage + 1) * width);
-			node.scrollLeft = Math.max(minOffset, Math.min(maxOffset, startOffset - dx));
+			pendingOffset = Math.max(minOffset, Math.min(maxOffset, startOffset - dx));
+			if (!moveFrame) moveFrame = requestAnimationFrame(flushMove);
 		},
 		options
 	);
@@ -185,6 +202,10 @@ export function createWeekPagerTouch(
 			(Math.abs(dx) >= width * COMMIT_DISTANCE_RATIO ||
 				(Math.abs(dx) >= FLING_DISTANCE_PX && Math.abs(dx) / elapsed >= FLING_VELOCITY_PX_MS));
 		const page = Math.max(0, Math.min(maxPage, startPage + (advance ? -Math.sign(dx) : 0)));
+		if (moveFrame) {
+			cancelAnimationFrame(moveFrame);
+			flushMove();
+		}
 		settle(page * width);
 	}
 

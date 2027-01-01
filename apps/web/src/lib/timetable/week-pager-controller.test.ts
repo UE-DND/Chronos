@@ -40,6 +40,7 @@ function harness(pageWidth = 1000) {
 		startWeek: 1,
 		endWeek: 20,
 		displayedWeek: 1,
+		navigationRevision: 0,
 		active: true,
 		allowTouch: true
 	};
@@ -209,9 +210,12 @@ describe('week pager lifecycle', () => {
 		h.scroll(600);
 		h.node.dispatchEvent(new Event('scrollend'));
 		expect(h.calls).not.toContain('clear');
+		expect(h.calls).toEqual(['preview:1.6']);
+		expect(h.pager.state.paintWeek).toBe(1);
 		h.sync({ allowTouch: false });
 		expect(h.calls.at(-1)).toBe('clear');
-		expect(h.node.scrollLeft).toBe(1000);
+		// Interrupting before settle keeps the committed week.
+		expect(h.node.scrollLeft).toBe(0);
 		h.pointer('pointerup');
 		h.detach();
 		expect(h.complete).not.toHaveBeenCalled();
@@ -231,13 +235,35 @@ describe('week pager lifecycle', () => {
 		expect(h.complete).toHaveBeenCalledOnce();
 		h.detach();
 	});
+	it('keeps the next grid available through repeatedly interrupted settles', () => {
+		const h = harness();
+		for (let index = 0; index < 3; index++) {
+			h.pointer('pointerdown');
+			h.pointer('pointermove', -200);
+			vi.advanceTimersByTime(16);
+			h.scroll(h.node.scrollLeft);
+			expect(h.pager.state.paintWeek).toBe(index + 1);
+			expect(h.pager.state.paintRadius).toBe(1);
+			h.pointer('pointerup', -200);
+			vi.advanceTimersByTime(80);
+		}
+		vi.advanceTimersByTime(400);
+		expect(h.calls.filter((call) => call.startsWith('week:'))).toEqual([
+			'week:2',
+			'week:3',
+			'week:4'
+		]);
+		expect(h.node.scrollLeft).toBe(3000);
+		expect(h.pager.state.paintWeek).toBe(4);
+		h.detach();
+	});
 	it('honors an external week jump while the touch animation is settling', () => {
 		const h = harness();
 		h.pointer('pointerdown');
 		h.pointer('pointermove', -100);
 		h.scroll(h.node.scrollLeft);
 		h.pointer('pointerup', -100);
-		h.sync({ displayedWeek: 1 });
+		h.sync({ displayedWeek: 1, navigationRevision: 1 });
 		expect(h.node.scrollLeft).toBe(0);
 		const calls = [...h.calls];
 		vi.advanceTimersByTime(500);
