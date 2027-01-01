@@ -46,15 +46,6 @@ export function pagerPreviewWeekFromScroll(
 	return Number.isFinite(raw) ? Math.min(end, Math.max(start, raw)) : null;
 }
 
-export function shouldPaintPagerWeek(
-	week: number,
-	displayedWeek: number,
-	paintAdjacent: boolean,
-	radius = 1
-): boolean {
-	return week === displayedWeek || (paintAdjacent && Math.abs(week - displayedWeek) <= radius);
-}
-
 export function academicBounds(timetable: ReadonlyTimetable | null): {
 	startWeek: number;
 	endWeek: number;

@@ -10,7 +10,6 @@
 	} from '@chronos/core';
 	import type { CoursePaletteEntry } from '@chronos/core';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
-	import { shouldPaintPagerWeek } from '#lib/timetable/week-navigation.ts';
 	import { createWeekPagerController } from '#lib/timetable/week-pager-controller.svelte.ts';
 	import type { CapsulePagerPreview } from '#lib/timetable/capsule-pager-preview.ts';
 	import TimetableGrid from './TimetableGrid.svelte';
@@ -58,16 +57,19 @@
 		onFirstMove: () => screen.interaction.notePagerFirstMove(),
 		onCompleted: () => trackEvent('timetable_week_swipe')
 	});
+	const paintWeek = $derived(pager.state.paintWeek || screenState.displayedWeek);
+	const pagerContext = $derived({
+		timetableId: screenState.currentTimetable?.id ?? null,
+		startWeek: screenState.startWeek,
+		endWeek: screenState.endWeek,
+		displayedWeek: screenState.displayedWeek,
+		navigationRevision: screenState.navigationRevision,
+		active,
+		allowTouch: allowPagerTouch
+	});
+
 	$effect(() => {
-		const context = {
-			timetableId: screenState.currentTimetable?.id ?? null,
-			startWeek: screenState.startWeek,
-			endWeek: screenState.endWeek,
-			displayedWeek: screenState.displayedWeek,
-			navigationRevision: screenState.navigationRevision,
-			active,
-			allowTouch: allowPagerTouch
-		};
+		const context = pagerContext;
 		untrack(() => {
 			pager.sync(context);
 			screen.drop.sync({
@@ -79,29 +81,24 @@
 	});
 	const pagerAttach: Attachment<HTMLDivElement> = (node) =>
 		untrack(() => {
-			pager.sync({
-				timetableId: screen.state.currentTimetable?.id ?? null,
-				startWeek: screen.state.startWeek,
-				endWeek: screen.state.endWeek,
-				displayedWeek: screen.state.displayedWeek,
-				navigationRevision: screen.state.navigationRevision,
-				active,
-				allowTouch: allowPagerTouch
-			});
+			pager.sync(pagerContext);
 			return pager.attach(node);
 		});
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	class="timetable-week-pager"
-	class:timetable-week-pager-locked={!allowPagerTouch}
-	class:timetable-week-pager-pending={!pager.state.ready}
+	class={[
+		'timetable-week-pager',
+		{
+			'timetable-week-pager-locked': !allowPagerTouch,
+			'timetable-week-pager-pending': !pager.state.ready
+		}
+	]}
 	{@attach pagerAttach}
 >
 	{#each weeks as week (week)}
 		<div class="timetable-week-page">
-			{#if shouldPaintPagerWeek(week, pager.state.paintWeek || screenState.displayedWeek, pager.state.paintAdjacent, pager.state.paintRadius)}
+			{#if pager.state.shouldPaint(week, paintWeek)}
 				{@const models = screenState.weekViewport?.(week)}
 				{#if models}
 					<TimetableGrid
@@ -122,9 +119,7 @@
 						{coursePalette}
 						{paletteByName}
 						{viewport}
-						onViewportResize={week === (pager.state.paintWeek || screenState.displayedWeek)
-							? updateViewport
-							: undefined}
+						onViewportResize={week === paintWeek ? updateViewport : undefined}
 						paletteCourses={screenState.currentTimetable?.courses}
 						{layoutMode}
 						{capsuleCornerStyle}

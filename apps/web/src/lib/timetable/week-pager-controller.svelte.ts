@@ -31,7 +31,7 @@ export function createWeekPagerController(options: {
 	let touch: ReturnType<typeof createWeekPagerTouch> | undefined;
 	let ready = $state(false);
 	let paintWeek = $state(0);
-	let adjacent = $state(false);
+	let adjacent = $state<'none' | 'next' | 'both'>('none');
 	let neighbors = $state(false);
 	let active = $state(false);
 	let held = false;
@@ -87,6 +87,26 @@ export function createWeekPagerController(options: {
 		paintWeek = context?.displayedWeek ?? 0;
 		position();
 	}
+	function showAdjacent() {
+		cancelAnimationFrame(adjacentFrame);
+		adjacent = 'both';
+	}
+
+	function warmAdjacent() {
+		// Let the visible week's layout and title measurements paint first.
+		// On dense timetables each neighboring grid can take a frame on its own.
+		adjacentFrame = requestAnimationFrame(() => {
+			adjacentFrame = requestAnimationFrame(() => {
+				if (paintWeek === context?.endWeek || paintWeek === context?.startWeek) {
+					adjacent = 'both';
+					return;
+				}
+				adjacent = 'next';
+				adjacentFrame = requestAnimationFrame(showAdjacent);
+			});
+		});
+	}
+
 	function collapse() {
 		clearTimeout(collapseTimer);
 		if (!neighbors || held || gestureStart !== null) return;
@@ -140,6 +160,7 @@ export function createWeekPagerController(options: {
 		// must not mount two extra grids.
 		if (!touch?.isActive && !neighbors) {
 			clearTimeout(collapseTimer);
+			showAdjacent();
 			neighbors = true;
 		}
 		if (gestureStart === null) {
@@ -170,12 +191,9 @@ export function createWeekPagerController(options: {
 				(previous.allowTouch && !next.allowTouch));
 		if (changed) interrupt();
 		if (!next.active) {
-			adjacent = false;
+			adjacent = 'none';
 			cancelAnimationFrame(adjacentFrame);
-		} else if (!previous?.active && node)
-			adjacentFrame = requestAnimationFrame(() => {
-				if (active) adjacent = true;
-			});
+		} else if (!previous?.active && node) warmAdjacent();
 		if (gestureStart === null) {
 			paintWeek = next.displayedWeek;
 			position();
@@ -213,6 +231,8 @@ export function createWeekPagerController(options: {
 			getPageWidth,
 			onTouchStartPage: (startPage) => {
 				if (!context) return;
+				// A swipe can start before the scheduled warm-up has run.
+				if (adjacent !== 'both') showAdjacent();
 				const nextPaintWeek = context.startWeek + startPage;
 				if (paintWeek === nextPaintWeek) return;
 				// A second swipe can interrupt the first settle. Advance the model
@@ -254,10 +274,7 @@ export function createWeekPagerController(options: {
 		});
 		observer.observe(element);
 		position();
-		if (active)
-			adjacentFrame = requestAnimationFrame(() => {
-				if (node === element && active) adjacent = true;
-			});
+		if (active) warmAdjacent();
 		let detached = false;
 		dispose = () => {
 			if (detached) return;
@@ -272,7 +289,7 @@ export function createWeekPagerController(options: {
 			snap = undefined;
 			node = undefined;
 			cachedPageWidth = 0;
-			adjacent = false;
+			adjacent = 'none';
 			held = false;
 			ready = false;
 		};
@@ -285,11 +302,11 @@ export function createWeekPagerController(options: {
 		get paintWeek() {
 			return paintWeek;
 		},
-		get paintAdjacent() {
-			return adjacent;
-		},
-		get paintRadius() {
-			return !active ? 0 : neighbors ? WEEK_PAGER_NEIGHBOR_RADIUS : 1;
+		shouldPaint(week: number, center: number) {
+			if (week === center) return true;
+			if (!active) return false;
+			if (neighbors) return Math.abs(week - center) <= WEEK_PAGER_NEIGHBOR_RADIUS;
+			return week === center + 1 ? adjacent !== 'none' : week === center - 1 && adjacent === 'both';
 		}
 	};
 	return {
