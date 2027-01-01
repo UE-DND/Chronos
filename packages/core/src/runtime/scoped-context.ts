@@ -11,7 +11,7 @@ import type { ChronosActions } from '../types/actions';
 import type { ChronosSlotMap, CourseBadgeSlotContribution } from '../types/slots';
 import type { EngineContextHost } from './engine-context-host';
 import { immutableSnapshot } from './immutable-snapshot';
-import { belongsToDomain } from '../hosts/url-policy';
+import { belongsToDomain, ensurePublicSuffixRulesLoaded } from '../hosts/url-policy';
 import { pluginAnalyticsEventName } from '../analytics/plugin-analytics';
 
 export type { EngineContextHost } from './engine-context-host';
@@ -239,6 +239,10 @@ export class ScopedContext<Config extends object = Record<string, unknown>>
 					request: async (url, options) => {
 						this.assertRunning();
 						const parsed = new URL(url);
+						if (this.allowedDomains.length > 0) {
+							await ensurePublicSuffixRulesLoaded();
+							this.assertRunning();
+						}
 						if (
 							parsed.protocol !== 'https:' ||
 							parsed.username ||

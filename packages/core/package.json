@@ -2,9 +2,16 @@
 	"name": "@chronos/core",
 	"version": "0.1.0",
 	"type": "module",
+	"sideEffects": false,
 	"main": "./src/index.ts",
 	"module": "./src/index.ts",
 	"types": "./src/index.ts",
+	"imports": {
+		"#public-suffix-source": {
+			"browser": "./src/hosts/public-suffix-source.lazy.ts",
+			"default": "./src/hosts/public-suffix-source.sync.ts"
+		}
+	},
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

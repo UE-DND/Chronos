@@ -1,19 +1,6 @@
-import { PUBLIC_SUFFIX_RULES } from './public-suffix-rules.generated.ts';
-
-/** URL without embedded credentials, query string, or fragment. */
-export function isBareUrl(url: URL): boolean {
-	return !url.username && !url.password && !url.search && !url.hash;
-}
-
-/** HTTPS URL without embedded credentials, query string, or fragment. */
-export function isBareHttpsUrl(url: URL): boolean {
-	return url.protocol === 'https:' && isBareUrl(url);
-}
-
-/** Bare HTTPS origin: no credentials, query, fragment, or non-root path. */
-export function isHttpsOrigin(url: URL): boolean {
-	return isBareHttpsUrl(url) && url.pathname === '/';
-}
+import { ensurePublicSuffixRulesLoaded, getPublicSuffixRulesSync } from '#public-suffix-source';
+export { isBareUrl, isBareHttpsUrl, isHttpsOrigin } from './url-origin.ts';
+export { ensurePublicSuffixRulesLoaded };
 
 const DNS_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const ALL_DIGITS_PATTERN = /^\d+$/;
@@ -27,10 +14,9 @@ const SHARED_SUFFIXES = [
 	'railway.app',
 	'run.app'
 ];
-let publicSuffixRules: Set<string> | undefined;
 
 function isPublicSuffix(domain: string): boolean {
-	const rules = (publicSuffixRules ??= new Set(PUBLIC_SUFFIX_RULES.split('\n')));
+	const rules = getPublicSuffixRulesSync();
 	const parent = domain.slice(domain.indexOf('.') + 1);
 	if (!rules.has(domain) && !rules.has(`*.${parent}`)) return false;
 	// A matching exception takes precedence over both exact and wildcard rules.
@@ -67,6 +53,7 @@ export function isAllowedDomainPattern(domain: string): boolean {
 
 /** Exact domain match or any subdomain of the declared domains; a leading `*.` is optional. */
 export function belongsToDomain(hostname: string, allowedDomains: readonly string[]): boolean {
+	if (allowedDomains.length === 0) return false;
 	const domain = normalizeAllowedDomain(hostname, false);
 	if (!domain) return false;
 	return allowedDomains.some((allowed) => {
@@ -81,11 +68,10 @@ export function intersectAllowedDomains(
 	grantedDomains: readonly string[],
 	declaredDomains?: readonly string[]
 ): string[] {
-	const granted = Array.isArray(grantedDomains)
-		? grantedDomains
-				.map((domain) => normalizeAllowedDomain(domain, true))
-				.filter((domain): domain is string => domain !== null)
-		: [];
+	if (!Array.isArray(grantedDomains) || grantedDomains.length === 0) return [];
+	const granted = grantedDomains
+		.map((domain) => normalizeAllowedDomain(domain, true))
+		.filter((domain): domain is string => domain !== null);
 	if (granted.length === 0 || declaredDomains === undefined) return [...new Set(granted)];
 	if (!Array.isArray(declaredDomains)) return [];
 	const declared = declaredDomains

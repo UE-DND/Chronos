@@ -1,3 +1,4 @@
+import { ensurePublicSuffixRulesLoaded } from '@chronos/core';
 import type {
 	IHostHttpSessionService,
 	MobilePluginServerContext,
@@ -54,7 +55,15 @@ export function createMobilePluginServerRegistry(
 			}
 			const key = routeKey(definition.pluginId, action);
 			if (handlers.has(key)) throw new Error(`Duplicate mobile plugin action: ${key}`);
-			handlers.set(key, handler);
+			handlers.set(
+				key,
+				definition.allowedDomains.length
+					? async (payload, options) => {
+							await ensurePublicSuffixRulesLoaded();
+							return handler(payload, options);
+						}
+					: handler
+			);
 		}
 	}
 

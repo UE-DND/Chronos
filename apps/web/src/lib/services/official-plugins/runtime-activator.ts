@@ -3,6 +3,7 @@ import type { ChronosEngine, Disposable, PluginCapability, PluginLoadHandle } fr
 import {
 	createIconThemeFromJson,
 	createThemeFromColorJson,
+	ensurePublicSuffixRulesLoaded,
 	intersectAllowedDomains,
 	isPluginCapability,
 	parseColorThemeJson,
@@ -202,6 +203,12 @@ export class OfficialPluginRuntimeActivator {
 			: { id: manifest.id, name: manifest.name, version: manifest.version, apply() {} };
 		if (plugin.id !== manifest.id) {
 			throw new Error(`Plugin id mismatch: manifest "${manifest.id}" vs bundle "${plugin.id}"`);
+		}
+		if (
+			(Array.isArray(manifest.allowedDomains) && manifest.allowedDomains.length > 0) ||
+			(Array.isArray(plugin.allowedDomains) && plugin.allowedDomains.length > 0)
+		) {
+			await ensurePublicSuffixRulesLoaded();
 		}
 		const allowedDomains = intersectAllowedDomains(
 			Array.isArray(manifest.allowedDomains) ? manifest.allowedDomains : [],

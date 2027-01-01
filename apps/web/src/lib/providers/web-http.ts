@@ -1,6 +1,6 @@
 import { resolve } from '$app/paths';
 
-import { belongsToDomain } from '@chronos/core';
+import { belongsToDomain, ensurePublicSuffixRulesLoaded } from '@chronos/core';
 import type {
 	HttpDownloadProgress,
 	HttpRequestOptions,
@@ -211,6 +211,7 @@ export class WebHttpProxyProvider implements IHttpService {
 				if (!deploymentHasServerPlugins()) {
 					throw new Error('Server-side proxy is not available in this build');
 				}
+				if (this.allowedDomains.length > 0) await ensurePublicSuffixRulesLoaded();
 				assertProxyDestinationAllowed(url, this.allowedDomains);
 			}
 

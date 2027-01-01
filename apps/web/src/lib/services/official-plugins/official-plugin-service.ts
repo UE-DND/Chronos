@@ -4,6 +4,7 @@ import { ImageRepository } from '#lib/storage/image-repository.ts';
 import { assertValidManifestInstallUrl, resolveManifestForDownload } from './manifest-url';
 import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 import {
+	ensurePublicSuffixRulesLoaded,
 	PLUGIN_CONFIG_STORAGE_KEY,
 	validateProfile,
 	type ChronosEngine,
@@ -788,6 +789,9 @@ export class OfficialPluginService implements Disposable {
 	): Promise<boolean> {
 		options?.signal?.throwIfAborted();
 		this.lifecycle.signal.throwIfAborted();
+		if (Array.isArray(manifest?.allowedDomains) && manifest.allowedDomains.length > 0) {
+			await ensurePublicSuffixRulesLoaded();
+		}
 		validatePluginManifest(manifest);
 		const existingBeforeLoad = this.installedStore.find(manifest.id);
 		const sourceUrl =

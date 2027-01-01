@@ -1,3 +1,4 @@
+import { ensurePublicSuffixRulesLoaded } from '@chronos/core';
 import type { OfficialPluginCatalog, PluginManifest } from '@chronos/core';
 import type { ChronosEngine } from '@chronos/core';
 import { officialCatalogUrl } from './market-config';
@@ -56,6 +57,9 @@ export class OfficialPluginCatalogClient {
 		}
 
 		const manifest = (await response.json()) as PluginManifest;
+		if (Array.isArray(manifest?.allowedDomains) && manifest.allowedDomains.length > 0) {
+			await ensurePublicSuffixRulesLoaded();
+		}
 		validatePluginManifest(manifest);
 		return manifest;
 	}
