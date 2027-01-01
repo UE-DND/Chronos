@@ -29,14 +29,6 @@ export function resolveDisplayedWeek(
 	);
 }
 
-export function slideIndexFromWeek(startWeek: number, week: number, weekCount: number): number {
-	return weekCount <= 0 ? 0 : Math.max(0, Math.min(week - startWeek, weekCount - 1));
-}
-
-export function weekFromSlideIndex(startWeek: number, slideIndex: number): number {
-	return startWeek + slideIndex;
-}
-
 export function scrollOffsetFromWeek(week: number, pageWidth: number, startWeek: number): number {
 	return pageWidth <= 0 ? 0 : (week - startWeek) * pageWidth;
 }
@@ -52,16 +44,6 @@ export function pagerPreviewWeekFromScroll(
 	const end = Math.max(startWeek, endWeek);
 	const raw = start + scrollLeft / pageWidth;
 	return Number.isFinite(raw) ? Math.min(end, Math.max(start, raw)) : null;
-}
-
-export function committedWeekFromScroll(
-	scrollLeft: number,
-	pageWidth: number,
-	startWeek: number,
-	endWeek: number
-): number | null {
-	const preview = pagerPreviewWeekFromScroll(scrollLeft, pageWidth, startWeek, endWeek);
-	return preview == null ? null : Math.round(preview);
 }
 
 export function shouldPaintPagerWeek(

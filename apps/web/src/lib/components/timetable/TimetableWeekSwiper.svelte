@@ -102,9 +102,8 @@
 	{#each weeks as week (week)}
 		<div class="timetable-week-page">
 			{#if shouldPaintPagerWeek(week, pager.state.paintWeek || screenState.displayedWeek, pager.state.paintAdjacent, pager.state.paintRadius)}
-				{@const gridModel = screenState.weekGridModels.get(week)}
-				{@const courseModels = screenState.weekCourseDisplayModels.get(week) ?? []}
-				{#if gridModel}
+				{@const models = screenState.weekViewport?.(week)}
+				{#if models}
 					<TimetableGrid
 						displayedWeek={week}
 						isCurrentWeek={week === screenState.academicWeek}
@@ -116,8 +115,8 @@
 						interaction={screen.interaction}
 						drop={screen.drop}
 						{active}
-						{gridModel}
-						courseDisplayModels={courseModels}
+						gridModel={models.gridModel}
+						courseDisplayModels={models.courseDisplayModels}
 						courseBadges={shell.controller.courseBadges}
 						{hasDynamicBackground}
 						{coursePalette}
