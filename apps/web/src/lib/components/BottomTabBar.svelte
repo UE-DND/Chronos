@@ -3,9 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { getContext } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import TimetableEditBar from './timetable/TimetableEditBar.svelte';
+	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import type { BottomTabSlotContribution } from '@chronos/core';
 	import { HOST_DEFAULT_ICON_THEME_ID, resolveLocalizedText } from '@chronos/core';
+	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 	import { getAppController, getAppEngine } from '#lib/services/app-engine.ts';
@@ -13,18 +15,17 @@
 	import { resolveShellIcon, shellIconSizeClass } from '#lib/shell/resolve-shell-icon.ts';
 	import ShellSvgIcon from '#lib/shell/ShellSvgIcon.svelte';
 	import { haptic } from '#lib/haptic/haptic.ts';
-	import TimetableEditBar from '#lib/components/timetable/TimetableEditBar.svelte';
-	import LayoutOptionsSheet from '#lib/components/timetable/LayoutOptionsSheet.svelte';
 	import { getNavigableTabs } from '#lib/shell/resolve-navigation-tab.ts';
 	import { trackEvent } from '#lib/client/analytics.ts';
 
+	const shell = getContext<AppShellController>('appShell');
 	const timetableScreen = getContext<TimetableScreenController>('timetableScreen');
 	const shellTab = getContext<ShellTabController>('shellTab');
 	const controller = getAppController();
 
 	const sortedTabs = $derived(getNavigableTabs(controller));
-	const compactLandscape = new MediaQuery('(orientation: landscape) and (max-height: 500px)');
-	const displayedTabs = $derived(compactLandscape.current ? sortedTabs.toReversed() : sortedTabs);
+	const compactLandscape = $derived(shell.state.compactLandscape);
+	const displayedTabs = $derived(compactLandscape ? sortedTabs.toReversed() : sortedTabs);
 	const activeTabId = $derived(shellTab.activeTabId);
 	const isEditing = $derived(timetableScreen.state.isEditing);
 	const isDragging = $derived(timetableScreen.interaction.isDragging);
@@ -32,12 +33,21 @@
 	const hasTimetable = $derived(Boolean(timetableScreen.state.currentTimetable));
 
 	let layoutOptionsSheet = $state(false);
-
+	let LayoutOptionsSheet = $state<typeof import('./timetable/LayoutOptionsSheet.svelte').default>();
 	$effect(() => {
-		if (!isEditing) {
-			layoutOptionsSheet = false;
-		}
+		if (!isEditing) layoutOptionsSheet = false;
 	});
+
+	async function openLayout() {
+		haptic.light();
+		try {
+			LayoutOptionsSheet ??= (await import('./timetable/LayoutOptionsSheet.svelte')).default;
+		} catch {
+			snackbarKey('common.loadFailed');
+			return;
+		}
+		if (isEditing) layoutOptionsSheet = true;
+	}
 
 	function resolveTabIcon(tab: BottomTabSlotContribution, active: boolean) {
 		const engine = getAppEngine();
@@ -84,7 +94,7 @@
 			{isDragging}
 			{isDragOverDeleteZone}
 			{hasTimetable}
-			compactLandscape={compactLandscape.current}
+			{compactLandscape}
 			onEdit={() => {
 				haptic.light();
 				goto(resolve('timetable/details'));
@@ -94,10 +104,7 @@
 				trackEvent('course_editor_open', { trigger: 'bottom_bar' });
 				goto(resolve('timetable/course-editor'));
 			}}
-			onLayout={() => {
-				haptic.light();
-				layoutOptionsSheet = true;
-			}}
+			onLayout={() => void openLayout()}
 		/>
 	{:else}
 		<nav aria-label={hostT('ui.nav.main')} class="flex items-center">
@@ -145,7 +152,9 @@
 	{/if}
 </div>
 
-<LayoutOptionsSheet bind:open={layoutOptionsSheet} />
+{#if LayoutOptionsSheet}
+	<LayoutOptionsSheet bind:open={layoutOptionsSheet} />
+{/if}
 
 <style>
 	.tab-icon-shell {

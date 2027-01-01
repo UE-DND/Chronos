@@ -249,3 +249,43 @@ for (const viewport of [
 		expect((await storedCourses(page))[0]?.weeksCsv).toBe('2');
 	});
 }
+
+test.describe('first edit without cached controls', () => {
+	test.use({ serviceWorkers: 'block', viewport: { width: 430, height: 932 } });
+	test('a drop in the bottom bar requests confirmation before the controls finish loading', async ({
+		page
+	}) => {
+		await page.clock.install({ time: new Date('2026-03-02T08:00:00+08:00') });
+		await page.goto(`/Chronos/s#${payload}`);
+		await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
+		const card = page.locator('.course-capsule[aria-label^="验证课程"]').first();
+		await expect(card).toBeVisible();
+		const before = await storedCourses(page);
+		const held = Promise.withResolvers<void>();
+		const requested = Promise.withResolvers<void>();
+		await page.route(
+			'**/_app/immutable/**/*.js',
+			async (route) => {
+				requested.resolve();
+				await held.promise;
+				await route.continue();
+			},
+			{ times: 1 }
+		);
+		try {
+			await card.hover();
+			await page.mouse.down();
+			await page.clock.runFor(550);
+			await requested.promise;
+			const bar = page.locator('.timetable-delete-zone');
+			await expect(bar).toBeVisible();
+			const box = (await bar.boundingBox())!;
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			await page.mouse.up();
+			await expect(page.getByRole('dialog')).toContainText('仅删除第 1 周');
+			expect(await storedCourses(page)).toEqual(before);
+		} finally {
+			held.resolve();
+		}
+	});
+});

@@ -1,16 +1,16 @@
 <script lang="ts">
+	import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 	import { timetableDayLabel } from '#lib/timetable/day-labels.ts';
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import { dayOfWeekFromIso } from '@chronos/core';
 	import { getContext } from 'svelte';
+
 	import TopAppBar from '#lib/components/TopAppBar.svelte';
 	import { createCapsulePagerPreview } from '#lib/timetable/capsule-pager-preview.ts';
 	import TimetableWeekSwiper from './TimetableWeekSwiper.svelte';
 	import TimetableCapsuleIndicator from './TimetableCapsuleIndicator.svelte';
-	import WeekDeleteConfirmation from './WeekDeleteConfirmation.svelte';
-	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 
 	let {
 		screen,
@@ -46,6 +46,8 @@
 
 	const pendingWeekDelete = $derived(screen.pendingWeekDelete);
 	let weekDeleteSheetOpen = $state(false);
+	let WeekDeleteConfirmation = $state<typeof import('./WeekDeleteConfirmation.svelte').default>();
+	let BottomSheet = $state<typeof import('#lib/components/ui/BottomSheet.svelte').default>();
 	const pagerPreview = createCapsulePagerPreview();
 
 	const displayedWeekNumber = $derived(screenState.displayedWeek);
@@ -62,7 +64,26 @@
 	);
 
 	$effect(() => {
-		if (pendingWeekDelete) weekDeleteSheetOpen = true;
+		const request = pendingWeekDelete;
+		if (!request) return;
+		weekDeleteSheetOpen = true;
+		if (!WeekDeleteConfirmation || !BottomSheet) {
+			void Promise.all([
+				import('./WeekDeleteConfirmation.svelte'),
+				import('#lib/components/ui/BottomSheet.svelte')
+			]).then(
+				([confirmModule, sheetModule]) => {
+					WeekDeleteConfirmation = confirmModule.default;
+					BottomSheet = sheetModule.default;
+				},
+				() => {
+					if (screen.pendingWeekDelete === request) {
+						screen.cancelWeekDelete();
+						snackbarKey('common.loadFailed');
+					}
+				}
+			);
+		}
 	});
 
 	function onWindowKeydown(event: KeyboardEvent) {
@@ -123,15 +144,17 @@
 	{/if}
 </div>
 
-{#if pendingWeekDelete}
-	<WeekDeleteConfirmation
+{#if pendingWeekDelete && WeekDeleteConfirmation && BottomSheet}
+	{@const DeleteConfirm = WeekDeleteConfirmation}
+	{@const Sheet = BottomSheet}
+	<DeleteConfirm
 		courseName={pendingWeekDelete.course.name}
 		week={pendingWeekDelete.week}
 		onCancel={() => (weekDeleteSheetOpen = false)}
 		onConfirm={() => void screen.confirmWeekDelete()}
 	>
 		{#snippet children({ title, description, footer })}
-			<BottomSheet
+			<Sheet
 				bind:open={weekDeleteSheetOpen}
 				showHandle={false}
 				onOpenChangeComplete={(isOpen) => {
@@ -142,5 +165,5 @@
 				{footer}
 			/>
 		{/snippet}
-	</WeekDeleteConfirmation>
+	</DeleteConfirm>
 {/if}
