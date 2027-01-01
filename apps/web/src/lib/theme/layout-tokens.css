@@ -202,6 +202,8 @@
 
 	.scroll-boundary-feedback {
 		position: fixed;
+		top: 0;
+		left: 0;
 		z-index: calc(var(--z-secondary-page) + 1);
 		height: 32px;
 		opacity: 0;
@@ -215,7 +217,11 @@
 	}
 
 	.scroll-boundary-feedback[data-edge='bottom'] {
-		transform: rotate(180deg);
+		background: linear-gradient(
+			to top,
+			color-mix(in srgb, var(--color-brand) 34%, transparent),
+			transparent
+		);
 	}
 
 	:root.reduce-motion .scroll-boundary-feedback {

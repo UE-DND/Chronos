@@ -111,21 +111,67 @@
 	});
 	const sheetOpen = $derived(motion.state.present);
 	const isDragging = $derived(motion.state.phase === 'dragging');
-	const contentTransformStyle = $derived(`transform: translate3d(0, ${motion.state.offset}px, 0)`);
-	const overlayStyle = $derived(
-		`opacity: ${overlayOpacityFromDrag(motion.state.offset, sheetHeight)}`
+	const isAnimatingOrDragging = $derived(
+		motion.state.phase === 'entering' ||
+			motion.state.phase === 'dragging' ||
+			motion.state.phase === 'returning' ||
+			motion.state.phase === 'closing'
 	);
+	const contentTransformStyle = $derived(
+		isAnimatingOrDragging
+			? `transform: translate3d(0, ${motion.state.offset}px, 0); will-change: transform`
+			: `transform: translate3d(0, ${motion.state.offset}px, 0)`
+	);
+	const overlayStyle = $derived(
+		isAnimatingOrDragging
+			? `opacity: ${overlayOpacityFromDrag(motion.state.offset, sheetHeight)}; will-change: opacity`
+			: `opacity: ${overlayOpacityFromDrag(motion.state.offset, sheetHeight)}`
+	);
+
+	let pendingDragY: number | null = null;
+	let dragRafId = 0;
+
+	function flushDragMove() {
+		dragRafId = 0;
+		const y = pendingDragY;
+		pendingDragY = null;
+		if (y === null) return;
+		const offset = motion.move(y);
+		if (offset === undefined) return;
+		if (contentRef) contentRef.style.transform = `translate3d(0, ${offset}px, 0)`;
+		if (overlayRef) overlayRef.style.opacity = String(overlayOpacityFromDrag(offset, sheetHeight));
+	}
+
+	function cancelPendingDragFrame() {
+		if (dragRafId) {
+			cancelAnimationFrame(dragRafId);
+			dragRafId = 0;
+		}
+		pendingDragY = null;
+	}
+
 	function onHandlePointerDown(event: PointerEvent) {
 		if (motion.state.phase !== 'open' || !pointer.start(event, dragHandleRef)) return;
+		cancelPendingDragFrame();
 		motion.start(event.clientY);
 	}
 	function onWindowPointerMove(event: PointerEvent) {
-		if (pointer.owns(event)) motion.move(event.clientY);
+		if (!pointer.owns(event)) return;
+		pendingDragY = event.clientY;
+		if (!dragRafId) {
+			dragRafId = requestAnimationFrame(flushDragMove);
+		}
 	}
 	function onWindowPointerEnd(event: PointerEvent, canceled = false) {
 		if (!pointer.owns(event)) return;
+		cancelPendingDragFrame();
 		pointer.end();
 		motion.release(event.clientY, canceled);
+		// A reduced-motion snap back can finish synchronously without a phase change in the DOM.
+		if (motion.state.phase === 'open') {
+			if (contentRef) contentRef.style.transform = 'translate3d(0, 0px, 0)';
+			if (overlayRef) overlayRef.style.opacity = String(overlayOpacityFromDrag(0, sheetHeight));
+		}
 	}
 	const dismissOnEvent = (event: Event) => {
 		event.preventDefault();
@@ -156,6 +202,7 @@
 	setContext(OVERLAY_LIFECYCLE_CONTEXT, historySync);
 	$effect(() => historySync.syncOpenState(sheetOpen));
 	onDestroy(() => {
+		cancelPendingDragFrame();
 		pointer.end();
 		motion.destroy();
 		historySync.dispose();

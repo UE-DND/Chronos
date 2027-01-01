@@ -27,7 +27,8 @@ export function warmupRouteMotion(
 	// A stalled/hidden WebView must never keep the native splash waiting for an animation.
 	const deadline = setTimeout(() => settle(true), 1000);
 	const frame = requestAnimationFrame(() => {
-		void motion.animateForwardEnter().then(
+		// 2-frame (~32ms) compositor commit warms the Android GPU pipeline without a 260ms splash delay.
+		void motion.animateForwardEnter(undefined, true, { durationMs: 32 }).then(
 			() => settle(true),
 			() => settle(true)
 		);

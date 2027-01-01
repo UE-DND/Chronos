@@ -78,6 +78,7 @@ describe('route motion lifecycle', () => {
 		const entering = motion.animateForwardEnter();
 		const exiting = motion.animateBackExit();
 		expect(await entering).toBe(false);
+		expect(secondary.element.style.willChange).toBe('transform, opacity');
 		expect(secondary.animations[1].cancel).not.toHaveBeenCalled();
 		secondary.animations[1].finish();
 		expect(await exiting).toBe(true);
@@ -161,7 +162,7 @@ describe('route motion lifecycle', () => {
 		const onStart = vi.fn();
 		const pending = motion.animateForwardEnter(onStart);
 		expect(secondary.element.inert).toBe(true);
-		await vi.advanceTimersByTimeAsync(16);
+		await vi.advanceTimersByTimeAsync(15);
 		expect(secondary.animate).not.toHaveBeenCalled();
 		motion.cancelMotion();
 		expect(await pending).toBe(false);
@@ -171,6 +172,23 @@ describe('route motion lifecycle', () => {
 		expect(onStart).not.toHaveBeenCalled();
 		await vi.runAllTimersAsync();
 		expect(secondary.animate).not.toHaveBeenCalled();
+	});
+
+	it('starts the normal forward animation on the first prepared frame and keeps its full duration', async () => {
+		vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16));
+		vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+		const secondary = createElement();
+		const motion = createRouteMotionController(() => ({ secondaryRoot: secondary.element }));
+		const pending = motion.animateForwardEnter();
+		await vi.advanceTimersByTimeAsync(16);
+		expect(secondary.animate).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ duration: 260, fill: 'both' })
+		);
+		expect(secondary.element.inert).toBe(false);
+		secondary.animations[0]!.finish();
+		expect(await pending).toBe(true);
+		expect(secondary.element.style.willChange).toBe('');
 	});
 
 	it('starts after preparation and bounds preparation when frame callbacks stall', async () => {

@@ -200,6 +200,10 @@
 		inset-block: var(--app-viewport-top) var(--app-viewport-bottom);
 	}
 
+	.secondary-page {
+		contain: layout style;
+	}
+
 	.shell-page {
 		height: 100%;
 		min-height: 0;
@@ -450,9 +454,8 @@
 		gap: 0.5rem;
 		background-color: var(
 			--shell-top-bar-bg,
-			color-mix(in srgb, var(--color-surface) 90%, transparent)
+			color-mix(in srgb, var(--color-surface) 90%, var(--color-canvas))
 		);
-		backdrop-filter: blur(8px);
 	}
 
 	.ui-safe-area-top {

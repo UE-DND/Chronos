@@ -1,4 +1,4 @@
-import { createHorizontalGesture } from '@chronos/ui-kit';
+import { createHorizontalGesture } from '@chronos/ui-kit/gesture/horizontal-gesture.ts';
 import { haptic } from '#lib/haptic/haptic.ts';
 
 const SCROLL_SURFACE_SELECTOR = '.native-overscroll-y, .secondary-scroll';
@@ -8,8 +8,11 @@ const INDICATOR_HEIGHT_PX = 32;
 const MAX_OPACITY = 0.36;
 const HIDE_DELAY_MS = 180;
 
+type SurfaceRect = Pick<DOMRect, 'left' | 'top' | 'bottom' | 'width'>;
+
 type ActivePull = {
 	node: HTMLElement;
+	rect: SurfaceRect;
 	identifier: number;
 	startX: number;
 	startY: number;
@@ -36,6 +39,9 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 	doc.body.append(indicator);
 
 	let activePull: ActivePull | null = null;
+	let wheelCache: { node: HTMLElement; rect: SurfaceRect; expiresAt: number } | null = null;
+	let appliedWidth = -1;
+	let appliedTransform = '';
 	const axis = createHorizontalGesture();
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -60,12 +66,18 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 		hideIndicator();
 	}
 
-	function show(node: HTMLElement, edge: 'top' | 'bottom', strength: number) {
-		const rect = node.getBoundingClientRect();
-		indicator.dataset.edge = edge;
-		indicator.style.left = `${rect.left}px`;
-		indicator.style.top = `${edge === 'top' ? rect.top : rect.bottom - INDICATOR_HEIGHT_PX}px`;
-		indicator.style.width = `${rect.width}px`;
+	function show(rect: SurfaceRect, edge: 'top' | 'bottom', strength: number) {
+		if (indicator.dataset.edge !== edge) indicator.dataset.edge = edge;
+		const top = edge === 'top' ? rect.top : rect.bottom - INDICATOR_HEIGHT_PX;
+		const transform = `translate3d(${rect.left}px, ${top}px, 0)`;
+		if (transform !== appliedTransform) {
+			indicator.style.transform = transform;
+			appliedTransform = transform;
+		}
+		if (rect.width !== appliedWidth) {
+			indicator.style.width = `${rect.width}px`;
+			appliedWidth = rect.width;
+		}
 		indicator.style.opacity = String(Math.min(1, strength / MAX_PULL_PX) * MAX_OPACITY);
 		clearHideTimer();
 	}
@@ -78,6 +90,7 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 		const touch = event.touches[0];
 		activePull = {
 			node,
+			rect: node.getBoundingClientRect(),
 			identifier: touch.identifier,
 			startX: touch.clientX,
 			startY: touch.clientY,
@@ -110,7 +123,7 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 			return;
 		}
 		activePull.strength = Math.min(MAX_PULL_PX, activePull.strength + Math.abs(deltaY));
-		show(activePull.node, edge, activePull.strength);
+		show(activePull.rect, edge, activePull.strength);
 	}
 
 	function onTouchEnd(event: TouchEvent) {
@@ -130,7 +143,11 @@ export function installScrollBoundaryFeedback(doc: Document = document): () => v
 			return;
 		const edge = detectScrollEdge(node, event.deltaY < 0);
 		if (!edge) return;
-		show(node, edge, Math.min(MAX_PULL_PX, Math.abs(event.deltaY)));
+		const now = Date.now();
+		if (!wheelCache || wheelCache.node !== node || now >= wheelCache.expiresAt) {
+			wheelCache = { node, rect: node.getBoundingClientRect(), expiresAt: now + 400 };
+		}
+		show(wheelCache.rect, edge, Math.min(MAX_PULL_PX, Math.abs(event.deltaY)));
 		clearHideTimer();
 		hideTimer = setTimeout(hideIndicator, 220);
 	}

@@ -32,6 +32,10 @@ export function createRouteMotionController(
 		}
 		for (const animation of activeAnimations) animation.cancel();
 		activeAnimations = [];
+		releaseHints();
+	}
+
+	function releaseHints() {
 		for (const [root, hint] of previousHints) root.style.willChange = hint;
 		previousHints.clear();
 	}
@@ -39,7 +43,8 @@ export function createRouteMotionController(
 	async function animate(
 		direction: 'forward' | 'back',
 		onStart?: () => void,
-		animateShell = true
+		animateShell = true,
+		options?: { durationMs?: number }
 	): Promise<boolean> {
 		cancelMotion();
 		const generation = activeGeneration;
@@ -62,25 +67,20 @@ export function createRouteMotionController(
 			}
 
 			const prepared = await new Promise<boolean>((resolve) => {
-				let frameB: number | undefined;
 				const timeoutId = setTimeout(() => {
 					cleanup();
 					resolve(generation === activeGeneration);
 				}, 100);
 
-				const frameA = requestAnimationFrame(() => {
-					if (generation !== activeGeneration) return;
-					frameB = requestAnimationFrame(() => {
-						cleanup();
-						resolve(generation === activeGeneration);
-					});
+				const frame = requestAnimationFrame(() => {
+					cleanup();
+					resolve(generation === activeGeneration);
 				});
 
 				const cleanup = () => {
 					clearTimeout(timeoutId);
 					if (typeof cancelAnimationFrame === 'function') {
-						cancelAnimationFrame(frameA);
-						if (frameB != null) cancelAnimationFrame(frameB);
+						cancelAnimationFrame(frame);
 					}
 					if (pendingCleanup === cancelPreparation) {
 						pendingCleanup = null;
@@ -109,7 +109,7 @@ export function createRouteMotionController(
 			}
 		}
 
-		const duration = forward ? 260 : 220;
+		const duration = options?.durationMs ?? (forward ? 260 : 220);
 		const secondaryFrames = forward
 			? [
 					{ transform: 'translateX(100%)', opacity: 0.95 },
@@ -148,7 +148,9 @@ export function createRouteMotionController(
 			);
 			onStart?.();
 			// Keep the final frame until the router commits and releases the motion.
-			return finished;
+			return finished.finally(() => {
+				if (generation === activeGeneration) releaseHints();
+			});
 		} catch {
 			// A later element may fail after earlier animations have already started.
 			for (const animation of activeAnimations) void animation.finished.catch(() => {});
@@ -158,10 +160,16 @@ export function createRouteMotionController(
 	}
 
 	return {
-		animateBackExit: (onStart?: () => void, animateShell = true) =>
-			animate('back', onStart, animateShell),
-		animateForwardEnter: (onStart?: () => void, animateShell = true) =>
-			animate('forward', onStart, animateShell),
+		animateBackExit: (
+			onStart?: () => void,
+			animateShell = true,
+			options?: { durationMs?: number }
+		) => animate('back', onStart, animateShell, options),
+		animateForwardEnter: (
+			onStart?: () => void,
+			animateShell = true,
+			options?: { durationMs?: number }
+		) => animate('forward', onStart, animateShell, options),
 		cancelMotion
 	};
 }

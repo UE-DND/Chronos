@@ -370,15 +370,13 @@ test('landscape timetable and secondary pages avoid the status bar, cutout and g
 	await page.setViewportSize({ width: 932, height: 430 });
 	// Android can retain a top status bar while the physical cutout moves sideways.
 	await setNativeInsets(page, 24, 0, 16, 32);
-	await expect.poll(async () => (await pager.boundingBox())?.y).toBe(24);
-	let bounds = (await pager.boundingBox())!;
-	expect(bounds.x).toBe(32);
-	expect(bounds.y + bounds.height).toBe(414);
+	// VisualViewport resize and native inset updates can arrive in separate frames.
+	await expect.poll(() => pager.boundingBox()).toMatchObject({ x: 32, y: 24, height: 390 });
 	await expect(page.locator('.timetable-week-top-bar')).not.toBeVisible();
 
 	await setNativeInsets(page, 24, 32, 16, 0);
 	await expect.poll(async () => (await pager.boundingBox())?.x).toBe(0);
-	bounds = (await pager.boundingBox())!;
+	let bounds = (await pager.boundingBox())!;
 	expect(bounds.y).toBe(24);
 	expect(bounds.x + bounds.width).toBeLessThanOrEqual(900);
 
@@ -447,4 +445,34 @@ test.describe('onboarding safe area', () => {
 		await next.click();
 		await expect(onboarding.getByRole('checkbox')).toBeVisible();
 	});
+});
+
+test('sheet release uses the final offset even when no frame separated move and release', async ({
+	page
+}) => {
+	await page.goto('/Chronos/feedback-settings');
+	await page.getByRole('button', { name: /提醒时间/ }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toBeVisible();
+	await expect
+		.poll(() => dialog.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42))
+		.toBe(0);
+	await dialog.evaluate((el) => {
+		const handle = el.querySelector('.touch-none')!;
+		const dispatch = (type: string, clientY: number) =>
+			handle.dispatchEvent(
+				new PointerEvent(type, {
+					bubbles: true,
+					pointerType: 'touch',
+					isPrimary: true,
+					pointerId: 2,
+					clientY,
+					button: 0
+				})
+			);
+		dispatch('pointerdown', 400);
+		dispatch('pointermove', 600);
+		dispatch('pointerup', 600);
+	});
+	await expect(dialog).toBeHidden();
 });

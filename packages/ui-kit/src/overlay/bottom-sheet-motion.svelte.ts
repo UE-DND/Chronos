@@ -9,7 +9,7 @@ export function createBottomSheetMotion(options: {
 	onComplete: (open: boolean) => void;
 }) {
 	let present = $state(false);
-	let offset = $state(0);
+	let offset = 0;
 	let phase = $state<'hidden' | 'entering' | 'open' | 'dragging' | 'closing' | 'returning'>(
 		'hidden'
 	);
@@ -59,9 +59,20 @@ export function createBottomSheetMotion(options: {
 			options.onComplete(false);
 		});
 	}
+	const state = {
+		get present() {
+			return present;
+		},
+		get offset() {
+			return offset;
+		},
+		get phase() {
+			return phase;
+		}
+	};
 	return {
 		get state() {
-			return { present, offset, phase };
+			return state;
 		},
 		setOpen(next: boolean) {
 			if (!next) {
@@ -90,10 +101,14 @@ export function createBottomSheetMotion(options: {
 			if (phase !== 'dragging') return;
 			samples.add(y);
 			offset = clampDragOffset(y - startY);
+			return offset;
 		},
 		release(y: number, canceled = false) {
 			if (phase !== 'dragging') return;
-			samples.add(y);
+			if (!canceled) {
+				offset = clampDragOffset(y - startY);
+				samples.add(y);
+			}
 			const velocity = canceled ? 0 : samples.velocity();
 			if (!canceled && offset > 0 && shouldDismissSheet(offset, dragDimension, 0.25, velocity))
 				close();
