@@ -1,7 +1,13 @@
 import { parseColorThemeJson, type ChronosEngine, type PluginManifest } from '@chronos/core';
 import { validateImage } from '#lib/wallpaper/validate-image.ts';
 import { resolveManifestAssetUrl, resolveManifestForDownload } from './manifest-url';
-import { PLUGIN_ASSET_SPECS, type OfficialPluginAssets } from './official-plugin-types';
+import { assertOfficialManifestVersion } from './market-config';
+import {
+	PLUGIN_ASSET_SPECS,
+	type OfficialPluginAssets,
+	type InstalledOfficialPluginRecord,
+	type PluginHotUpdate
+} from './official-plugin-types';
 
 export interface AssetDownloadOptions {
 	signal?: AbortSignal;
@@ -12,8 +18,65 @@ export interface AssetDownloadOptions {
 	}) => void;
 }
 
+// Each replacement owns a complete resource set, including removal of obsolete assets.
+export function installationAssets(id: string, assets: OfficialPluginAssets) {
+	return {
+		code: assets.code ?? null,
+		colorsJson: assets.colorsJson ?? null,
+		iconThemeJson: assets.iconThemeJson ?? null,
+		cssCode: assets.cssCode ?? null,
+		wallpaperAssetId: assets.wallpaper ? `theme:${id}:${crypto.randomUUID()}` : undefined,
+		wallpaperBlob: assets.wallpaper
+	};
+}
+
 export class OfficialPluginAssetPipeline {
 	constructor(private readonly engine: ChronosEngine) {}
+
+	async prepareHotUpdate(
+		existing: InstalledOfficialPluginRecord,
+		data: PluginHotUpdate,
+		hostVersion: string,
+		signal: AbortSignal
+	): Promise<InstalledOfficialPluginRecord> {
+		signal.throwIfAborted();
+		const isTheme = data.type === 'theme' || existing.manifest.type === 'theme';
+		const manifest = data.manifest
+			? ({
+					...existing.manifest,
+					...data.manifest,
+					id: existing.manifest.id,
+					allowedDomains: data.manifest.allowedDomains,
+					capabilities: data.manifest.capabilities
+				} as PluginManifest)
+			: { ...existing.manifest };
+		const assets = {
+			code: data.code,
+			cssCode: data.cssCode,
+			colorsJson: isTheme ? data.colorsJson : null,
+			iconThemeJson: isTheme ? data.iconThemeJson : null
+		};
+		await Promise.all(
+			PLUGIN_ASSET_SPECS.map(async ({ urlField, hashField, recordField }) => {
+				const content = assets[recordField];
+				if (content) manifest[hashField] = await this.engine.runtime.sha256(content);
+				else {
+					delete manifest[urlField];
+					delete manifest[hashField];
+				}
+			})
+		);
+		signal.throwIfAborted();
+		assertOfficialManifestVersion(manifest, existing.manifestUrl, hostVersion);
+		const resolved = resolveManifestForDownload(manifest, existing.manifestUrl);
+		const wallpaper = await this.downloadThemeWallpaper(
+			assets.colorsJson,
+			resolved.colorsUrl,
+			signal
+		);
+		signal.throwIfAborted();
+		return { ...existing, manifest, ...installationAssets(manifest.id, { ...assets, wallpaper }) };
+	}
 
 	async download(
 		manifest: PluginManifest,

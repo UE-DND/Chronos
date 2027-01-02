@@ -2,7 +2,7 @@ import { dev } from '$app/env';
 import type { HostBuildIdentity } from '@chronos/core';
 import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 import { mergeAbortSignals } from '#lib/utils/abort-signal.ts';
-import type { OfficialPluginAssetPipeline } from './asset-pipeline';
+import { installationAssets, type OfficialPluginAssetPipeline } from './asset-pipeline';
 import type { OfficialPluginCatalogClient } from './catalog-client';
 import type { OfficialPluginInstalledStore } from './installed-store';
 import type { InstalledOfficialPluginRecord } from './official-plugin-types';
@@ -180,20 +180,11 @@ export class HostUpdateTransactionService {
 					onProgress: ({ percent }) =>
 						progress?.(Math.round(((index + percent / 100) / installed.length) * 100))
 				});
-				let wallpaperAssetId: string | undefined;
-				if (assets.wallpaper) {
-					wallpaperAssetId = `theme:${manifest.id}:${crypto.randomUUID()}`;
-				}
 				prepared.push({
 					...record,
-					code: assets.code ?? null,
-					colorsJson: assets.colorsJson ?? null,
-					iconThemeJson: assets.iconThemeJson ?? null,
-					cssCode: assets.cssCode ?? null,
+					...installationAssets(manifest.id, assets),
 					manifest,
 					manifestUrl: url,
-					wallpaperAssetId,
-					wallpaperBlob: assets.wallpaper,
 					acceptedHostVersion: update.host.version
 				});
 				progress?.(Math.round(((index + 1) / installed.length) * 100));

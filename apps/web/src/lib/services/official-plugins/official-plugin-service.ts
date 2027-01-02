@@ -1,7 +1,7 @@
 import { dev } from '$app/env';
 import { appStartup } from '#lib/boot/startup.svelte.ts';
 import { ImageRepository } from '#lib/storage/image-repository.ts';
-import { assertValidManifestInstallUrl, resolveManifestForDownload } from './manifest-url';
+import { assertValidManifestInstallUrl } from './manifest-url';
 import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 import {
 	ensurePublicSuffixRulesLoaded,
@@ -19,14 +19,10 @@ import { APP_VERSION, HOST_BUILD } from '#lib/config/app-meta.ts';
 import { isAbortError } from './abort-utils';
 import { mergeAbortSignals } from '#lib/utils/abort-signal.ts';
 import { PluginOperationCoordinator } from './plugin-operation-coordinator';
-import { OfficialPluginAssetPipeline } from './asset-pipeline';
+import { installationAssets, OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
 import { OfficialPluginInstalledStore } from './installed-store';
-import {
-	PLUGIN_ASSET_SPECS,
-	type PluginHotUpdate,
-	type InstalledOfficialPluginRecord
-} from './official-plugin-types';
+import type { PluginHotUpdate, InstalledOfficialPluginRecord } from './official-plugin-types';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import { validatePluginManifest } from './plugin-bundle';
 import {
@@ -665,59 +661,14 @@ export class OfficialPluginService implements Disposable {
 				const existing = this.installedStore.find(data.id);
 				if (!existing) throw new Error(`Plugin not installed: ${data.id}`);
 
-				const isTheme = data.type === 'theme' || existing.manifest.type === 'theme';
-				const nextManifest = data.manifest
-					? {
-							...existing.manifest,
-							...data.manifest,
-							id: existing.manifest.id,
-							allowedDomains: data.manifest.allowedDomains,
-							capabilities: data.manifest.capabilities
-						}
-					: existing.manifest;
-
-				const candidate: InstalledOfficialPluginRecord = {
-					...existing,
-					manifest: nextManifest as InstalledOfficialPluginRecord['manifest'],
-					code: data.code,
-					cssCode: data.cssCode,
-					colorsJson: isTheme ? data.colorsJson : null,
-					iconThemeJson: isTheme ? data.iconThemeJson : null
-				};
-
-				for (const { urlField, hashField, recordField } of PLUGIN_ASSET_SPECS) {
-					signal.throwIfAborted();
-					const content = candidate[recordField];
-					if (content) {
-						candidate.manifest = {
-							...candidate.manifest,
-							[hashField]: await this.engine.runtime.sha256(content)
-						};
-					} else {
-						candidate.manifest = { ...candidate.manifest };
-						delete candidate.manifest[urlField];
-						delete candidate.manifest[hashField];
-					}
-				}
-
-				signal.throwIfAborted();
-				assertOfficialManifestVersion(candidate.manifest, candidate.manifestUrl, this.hostVersion);
-				const resolvedManifest = resolveManifestForDownload(
-					candidate.manifest,
-					candidate.manifestUrl
+				const candidate = await this.assetPipeline.prepareHotUpdate(
+					existing,
+					data,
+					this.hostVersion,
+					signal
 				);
-				const wallpaper =
-					candidate.colorsJson && JSON.parse(candidate.colorsJson).wallpaper
-						? await this.assetPipeline.downloadThemeWallpaper(
-								candidate.colorsJson,
-								resolvedManifest.colorsUrl,
-								signal
-							)
-						: undefined;
-				signal.throwIfAborted();
 				return this.replacePluginAssets(candidate, {
 					expectedRevision: existing.revision ?? 0,
-					wallpaper,
 					preserveInstalledAt: true,
 					signal,
 					revertThemesOnDeactivate: false
@@ -808,22 +759,16 @@ export class OfficialPluginService implements Disposable {
 	}
 
 	private async replacePluginAssets(
-		candidate: InstalledOfficialPluginRecord,
+		next: InstalledOfficialPluginRecord,
 		options?: {
 			expectedRevision?: number;
 			preserveInstalledAt?: boolean;
 			revertThemesOnDeactivate?: boolean;
 			signal?: AbortSignal;
-			wallpaper?: Blob;
 		}
 	): Promise<InstalledOfficialPluginRecord> {
-		const id = candidate.manifest.id;
+		const id = next.manifest.id;
 		const expectedRevision = options?.expectedRevision ?? this.installedStore.getPluginRevision(id);
-		const next = {
-			...candidate,
-			wallpaperAssetId: options?.wallpaper ? `theme:${id}:${crypto.randomUUID()}` : undefined,
-			wallpaperBlob: options?.wallpaper
-		};
 		const required =
 			this.profile?.defaultTheme.pluginId === id ? this.profile.defaultTheme : undefined;
 		let result: InstalledOfficialPluginRecord;
@@ -938,10 +883,7 @@ export class OfficialPluginService implements Disposable {
 				initialConfig: existingSnapshot
 					? existingSnapshot.initialConfig
 					: options?.preinstall?.config,
-				code: assets.code ?? null,
-				colorsJson: assets.colorsJson ?? null,
-				iconThemeJson: assets.iconThemeJson ?? null,
-				cssCode: assets.cssCode ?? null,
+				...installationAssets(manifest.id, assets),
 				manifestUrl: manifestUrl ?? existingSnapshot?.manifestUrl,
 				installedAt: existingSnapshot?.installedAt ?? Date.now()
 			};
@@ -950,7 +892,6 @@ export class OfficialPluginService implements Disposable {
 			options?.onProgress?.({ stage: 'installing', percent: 96 });
 			await this.replacePluginAssets(record, {
 				expectedRevision,
-				wallpaper: assets.wallpaper,
 				preserveInstalledAt: Boolean(existingSnapshot),
 				revertThemesOnDeactivate: false,
 				signal
