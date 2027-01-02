@@ -34,7 +34,7 @@ export const DEPLOY_TARGET_DEFINITIONS: Record<DeployTarget, DeployTargetDefinit
 		defaultDeployment: 'chronos-default',
 		defaultProfile: 'chronos-default',
 		adapterKind: 'cloudflare',
-		staticOutputDir: '.svelte-kit/cloudflare',
+		staticOutputDir: '.cloudflare/output/v1/workers/default/assets',
 		supportsServerPlugins: true
 	},
 	pages: {
@@ -87,7 +87,7 @@ export function getDeployTargetDefinition(
 	if (basePath === undefined) return def;
 	if (def.isMobile && basePath !== '') throw new Error('Mobile deployment base must remain empty');
 	if (def.target === 'cloudflare' && basePath !== '') {
-		throw new Error('Cloudflare Pages deployment base must remain empty');
+		throw new Error('Cloudflare Workers deployment base must remain empty');
 	}
 	if (basePath !== '' && !/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(basePath)) {
 		throw new Error('CHRONOS_BASE_PATH must be empty or an absolute path without a trailing slash');

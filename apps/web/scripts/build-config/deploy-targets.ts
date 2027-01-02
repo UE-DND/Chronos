@@ -15,9 +15,7 @@ export function createDeployTargetAdapter(def: DeployTargetDefinition, buildId?:
 			: def.adapterKind === 'static-pages'
 				? adapterStatic({ fallback: '404.html' })
 				: def.adapterKind === 'cloudflare'
-					? adapterCloudflare({
-							routes: { exclude: ['/_chronos/*', '/sw-host-gate-*', '/_app/env.js', '<all>'] }
-						})
+					? adapterCloudflare()
 					: adapterVercel({ maxDuration: 60, regions: ['sin1'] });
 	return {
 		...adapter,

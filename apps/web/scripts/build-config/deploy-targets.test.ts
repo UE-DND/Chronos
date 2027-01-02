@@ -43,10 +43,10 @@ describe('deploy-targets configuration & isolation', () => {
 		expect(() => getDeployTargetDefinition('mobile', '/Other')).toThrow('Mobile');
 	});
 
-	it('keeps Cloudflare Pages at the root so its adapter and offline artifacts share a directory', () => {
+	it('keeps Cloudflare Workers at the root so its adapter and offline artifacts share a directory', () => {
 		expect(getDeployTargetDefinition('cloudflare', '').basePath).toBe('');
 		expect(() => getDeployTargetDefinition('cloudflare', '/Other')).toThrow(
-			'Cloudflare Pages deployment base must remain empty'
+			'Cloudflare Workers deployment base must remain empty'
 		);
 	});
 

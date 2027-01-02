@@ -29,7 +29,7 @@
 	"devDependencies": {
 		"@chronos/plugin-theme-yumemita": "workspace:*",
 		"@inlang/paraglide-js": "^3.5.2",
-		"@sveltejs/adapter-cloudflare": "^8.0.4",
+		"@sveltejs/adapter-cloudflare": "^10.1.0",
 		"@sveltejs/adapter-static": "^4.0.3",
 		"@sveltejs/adapter-vercel": "^7.0.6",
 		"@sveltejs/kit": "^3.7.1",
@@ -41,6 +41,7 @@
 		"@types/node": "^26.6.12",
 		"@vite-pwa/sveltekit": "^2.0.6",
 		"@vite-pwa/workbox-swkit": "^8.0.15",
+		"cf": "^1.4.0",
 		"linkedom": "^0.18.15",
 		"magicast": "^0.5.5",
 		"rolldown-license-plugin": "^3.0.15",
@@ -50,8 +51,7 @@
 		"tailwindcss": "^4.3.5",
 		"typescript": "^7.1.2",
 		"vite": "catalog:",
-		"vite-plus": "catalog:",
-		"wrangler": "^4.177.0"
+		"vite-plus": "catalog:"
 	},
 	"optionalDependencies": {
 		"@chronos/plugin-source-cqut": "workspace:*"

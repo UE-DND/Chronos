@@ -38,7 +38,9 @@ describe('build-context', () => {
 			expect(context.profileId).toBe('chronos-default');
 			expect(context.deploymentId).toBe('chronos-default');
 			expect(context.deploymentDef.serverPlugins).toEqual([]);
-			expect(context.targetDef.staticOutputDir).toBe('.svelte-kit/cloudflare');
+			expect(context.targetDef.staticOutputDir).toBe(
+				'.cloudflare/output/v1/workers/default/assets'
+			);
 		});
 
 		it('selects Cloudflare CQUT online import through CLI distribution arguments', async () => {

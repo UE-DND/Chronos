@@ -22,6 +22,7 @@
 	"exclude": [
 		"**/node_modules/**",
 		"**/static/**",
+		"**/.cloudflare/**",
 		"**/.svelte-kit/**",
 		"**/build/**",
 		"apps/mobile/android/**",

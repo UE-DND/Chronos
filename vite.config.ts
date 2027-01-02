@@ -135,7 +135,7 @@ export default defineConfig({
 				cache: false
 			},
 			'preview:cloudflare': {
-				command: 'vpx wrangler pages dev .svelte-kit/cloudflare',
+				command: 'CHRONOS_DEPLOY_TARGET=cloudflare vp preview',
 				cwd: 'apps/web',
 				cache: false
 			},
@@ -217,6 +217,7 @@ export default defineConfig({
 			'apps/web/static/official-plugins/bundles/**',
 			'**/*.bundle.js',
 			'dist/**',
+			'.cloudflare/',
 			'.svelte-kit/',
 			'apps/mobile/android/**'
 		],
@@ -248,6 +249,7 @@ export default defineConfig({
 			'bun.lock',
 			'bun.lockb',
 			'**/static/',
+			'**/.cloudflare/',
 			'**/.svelte-kit/',
 			'**/node_modules/',
 			'/drizzle/',

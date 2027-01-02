@@ -10,6 +10,7 @@ node_modules
 **/.vercel
 .netlify
 **/.netlify
+.cloudflare
 .wrangler
 **/.wrangler
 .svelte-kit
