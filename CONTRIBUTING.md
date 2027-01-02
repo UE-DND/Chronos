@@ -86,7 +86,7 @@ CI 把检查、发行版构建和浏览器产物构建并行启动。浏览器�
 
 ### 移动端原生检查
 
-Quality 每次运行 Android 的 `:app:testDebugUnitTest` 和 `:app:assembleDebug`。移动端原生或平台源码、依赖、Quality 及发布配置有变化时，还会跑 API 36 仪器测试和 iOS 无签名编译。默认分支和发版运行全部原生检查。只有变更范围明确不需要 iOS 时，完整门禁才接受跳过这项；其他必需 job 仍须成功。
+Quality 每次运行 Android 的 `:app:lintDebug`、`:app:testDebugUnitTest` 和 `:app:assembleDebug`。移动端原生或平台源码、依赖、Quality 及发布配置有变化时，还会跑 API 36 和 37 仪器测试和 iOS 无签名编译。默认分支和发版运行全部原生检查。只有变更范围明确不需要 iOS 时，完整门禁才接受跳过这项；其他必需 job 仍须成功。
 
 Android 发布构建与 Quality 并行准备 APK。插件历史写入、部署和 Release 发布要等 Quality 通过。更新器的仪器测试和验收范围见 [ADR 0048](.agents/docs/adr/0048-android-native-self-update.md)。
 
@@ -220,11 +220,13 @@ GitHub Actions 读取仓库变量 `CLOUDFLARE_ACCOUNT_ID` 和七个 `PUBLIC_FIRE
 
 `vp run mobile:build` 使用 `mobile` target 和 `mobile` 发行项，然后同步 Capacitor 工程。移动端不运行 Web 的服务端处理器。带原生实现的动作通过静态注册表在安装包内执行，Profile 可以禁用其中的动作。
 
-Android 的最低 Chromium WebView 版本是 116。Tailwind 4 要求 111，应用和插件使用的 `AbortSignal.any` 要求 116。版本过低或主页面加载失败时，显示本地的中英文错误页，提示更新系统 WebView 或 Chrome 后再打开。华为 WebView 使用另一套版本号，不能把这个 Chromium 下限当成华为包的版本号。
+移动端使用 [Capacitor 9](https://capacitorjs.com/docs/updating/9-0)。Android 构建使用 JDK 21、Android SDK 37 和 Build Tools 37.0.0，使用 IDE 时需要 Android Studio 2026.1.4 或更高版本。iOS 最低为 17.4，使用 Xcode 27 或更高版本。先运行 `vp run mobile:build` 再打开 Xcode，Swift Package Manager 需要同步生成的本地 Capacitor 源码链接。
+
+Android 最低为 8.0（API 26），最低 Chromium WebView 版本是 116。Tailwind 4 要求 111，应用和插件使用的 `AbortSignal.any` 要求 116。版本过低或主页面加载失败时，显示本地的中英文错误页，提示更新系统 WebView 或 Chrome 后再打开。华为 WebView 使用另一套版本号，不能把这个 Chromium 下限当成华为包的版本号。
 
 移动端适配器在 Capacitor 同步前会去掉 Apple touch 图标、PWA 图标、`pwa/` 截图，以及 HTML 里对应的图标引用。Web 和 PWA 构建仍保留这些资源。APK 保留启动图标、插件、许可证和单独的 `webview-error.html`。
 
-Android Release 会做 R8 优化、混淆和资源裁剪，并使用 AGP 8.13 的资源裁剪管线。Capacitor 自带的消费方规则会保留插件和反射入口。新增反射入口时要检查保留规则，并验证优化后的 APK。Web 静态文件仍由 Web 构建处理。Release CI 把各 Profile 的 `mapping.txt` 存成 `android-r8-mapping-*` artifact，保留 90 天。排查崩溃时使用与该 APK 对应的映射；重用已经发布的 APK 不会重新生成映射。长期维护的版本要在 artifact 过期前另行归档。
+Android Release 会做 R8 优化、混淆和资源裁剪，使用 AGP 9 默认的优化资源裁剪管线。Capacitor 自带的消费方规则会保留插件和反射入口。新增反射入口时要检查保留规则，并验证优化后的 APK。Web 静态文件仍由 Web 构建处理。Release CI 把各 Profile 的 `mapping.txt` 存成 `android-r8-mapping-*` artifact，保留 90 天。排查崩溃时使用与该 APK 对应的映射；重用已经发布的 APK 不会重新生成映射。长期维护的版本要在 artifact 过期前另行归档。
 
 Release 构建使用已提交的 Baseline Profile 和 Startup Profile，只优化原生启动，不优化 WebView 里的页面代码。重新采集的条件见 [ADR 0049](.agents/docs/adr/0049-bounded-host-startup.md#android-原生启动-profile)。
 

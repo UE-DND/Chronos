@@ -44,7 +44,7 @@ jobs:
             exit 0
           fi
           git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/native-paths.txt"
-          COMMON='^(pnpm-lock\.yaml$|package\.json$|\.node-version$|\.github/workflows/(quality|release|ios-release)\.yml$|apps/mobile/(src/|scripts/|capacitor\.config\.ts$|package\.json$))'
+          COMMON='^(pnpm-lock\.yaml$|package\.json$|\.node-version$|\.github/workflows/(quality|release|ios-release)\.yml$|scripts/generate-icons\.ts$|apps/mobile/(src/|scripts/|capacitor\.config\.ts$|package\.json$))'
           IOS="${COMMON}|^apps/mobile/ios/"
           ANDROID="${COMMON}|^apps/mobile/android/"
           if grep -Eq "$IOS" "$RUNNER_TEMP/native-paths.txt"; then
@@ -134,9 +134,13 @@ jobs:
         run: test -s "${{ matrix.license_path }}"
 
   android:
-    name: Android native verification
+    name: Android native verification (API ${{ matrix.api }})
     needs: native-changes
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(needs.native-changes.outputs.instrumentation == 'true' && '["36", "37.0"]' || '["37.0"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,22 +167,23 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - name: Install dependencies
         run: vp install --frozen-lockfile
       - name: Build and sync mobile web assets
         run: vp run mobile:build
       - name: Run native unit tests and compile Debug APK
         working-directory: apps/mobile/android
-        run: ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug ${{ matrix.api == '37.0' && ':app:lintDebug' || '' }}
       - name: Install Android emulator
         if: needs.native-changes.outputs.instrumentation == 'true'
         run: |
           export ANDROID_AVD_HOME="$RUNNER_TEMP/chronos-avd"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
+          IMAGE="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          sdkmanager "emulator" "$IMAGE"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd --name chronos-ci --package "system-images;android-36;google_apis;x86_64" --force
+          echo no | avdmanager create avd --name chronos-ci --package "$IMAGE" --force
           test -f "$ANDROID_AVD_HOME/chronos-ci.ini"
           sudo chmod 666 /dev/kvm
       - name: Run native instrumentation regression
@@ -187,7 +192,7 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/emulator/emulator" -avd chronos-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd chronos-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           EMULATOR_PID=$!
           trap 'kill "$EMULATOR_PID" || true' EXIT
           timeout 180s adb wait-for-device
@@ -204,8 +209,9 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-native-failure
+          name: android-native-failure-${{ matrix.api }}
           path: |
+            apps/mobile/android/app/build/reports/lint-results-debug.*
             apps/mobile/android/app/build/reports/tests
             apps/mobile/android/app/build/reports/androidTests
             ${{ runner.temp }}/emulator.log
@@ -215,7 +221,7 @@ jobs:
     name: iOS unsigned native compilation
     needs: native-changes
     if: needs.native-changes.outputs.ios == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

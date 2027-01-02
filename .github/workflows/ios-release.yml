@@ -37,7 +37,7 @@ permissions:
 jobs:
   ipa:
     name: Build ${{ inputs.name }} IPA
-    runs-on: macos-latest
+    runs-on: xcode-27
     env:
       CHRONOS_DEPLOY_TARGET: mobile
       CHRONOS_DEPLOYMENT: mobile
@@ -94,10 +94,7 @@ jobs:
           [[ "$BUILD" == "$EXPECTED_BUILD" ]] || { echo "CURRENT_PROJECT_VERSION $BUILD != $EXPECTED_BUILD" >&2; exit 1; }
 
       - name: Build mobile web assets
-        run: |
-          vp run mobile:build
-          # A cached build may skip the sync step; always refresh the iOS web assets.
-          vp run mobile:sync
+        run: vp run mobile:build
 
       - name: Reuse immutable IPA on retry
         id: reuse

@@ -112,7 +112,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - name: Install dependencies
         run: vp install --frozen-lockfile
       - name: Configure Android release signing
@@ -181,7 +181,7 @@ jobs:
                   assert apk.getinfo(required).file_size > 0, f'Missing or empty APK asset: {required}'
               assert not any(name.startswith(('assets/public/pwa/', 'assets/public/pwa-')) or name == 'assets/public/apple-touch-icon.png' for name in names), 'PWA-only assets leaked into APK'
           PY
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK" > "$RUNNER_TEMP/apk-signature.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK" > "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature.txt"
           ACTUAL_CERTIFICATE="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/apk-signature.txt")"
@@ -195,7 +195,7 @@ jobs:
       - name: Verify reused APK signature
         if: steps.reuse.outputs.reused == 'true'
         run: |
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --min-sdk-version 21 --print-certs release-apks/*.apk > "$RUNNER_TEMP/apk-signature.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --min-sdk-version 21 --print-certs release-apks/*.apk > "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature.txt"
           [[ "$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/apk-signature.txt")" == "$PUBLIC_ANDROID_SIGNING_CERT_SHA256" ]]

@@ -26,7 +26,8 @@ Chronos 的核心功能仅为查看、管理与分享课表。另外，您可在
 > [!NOTE]
 >
 > 1. Chronos 目前主要适配 Chromium 生态，在 Firefox、Safari 上使用可能会出现兼容性问题。
-> 2. 对于 iOS 设备，推荐部署与使用 PWA 版本以便获取应用更新。
+> 2. Android 安装包需要 Android 8.0 或更高版本，Chromium WebView 至少为 116。
+> 3. 对于 iOS 设备，推荐部署与使用 PWA 版本以便获取应用更新。
 
 ## 数据收集
 
