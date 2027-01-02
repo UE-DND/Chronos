@@ -14,10 +14,7 @@ const previewRequestSchema = z.object({
 	password: z.string().optional()
 });
 
-export interface PreviewRequestBody {
-	account?: string;
-	password?: string;
-}
+export type PreviewRequestBody = z.infer<typeof previewRequestSchema>;
 
 export interface ExecutePreviewOptions {
 	signal?: AbortSignal;

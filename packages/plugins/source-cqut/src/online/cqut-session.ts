@@ -1,23 +1,12 @@
+import type { HttpSessionRequestOptions, HttpSessionResponse } from '@chronos/core';
 import type { Cookie, ICookieJar } from '@cqut-openproject/cas-sdk';
 export type { Cookie, ICookieJar };
 
-export interface CqutRequest {
+export interface CqutRequest extends HttpSessionRequestOptions {
 	url: string;
-	method?: string;
-	headers?: Record<string, string>;
-	body?: string;
-	disableRedirects?: boolean;
-	connectTimeoutMs?: number;
-	readTimeoutMs?: number;
-	signal?: AbortSignal;
 }
 
-export interface CqutResponse {
-	readonly status: number;
-	readonly headers: Record<string, string | string[]>;
-	readonly url: string;
-	text(): Promise<string>;
-	json<T = unknown>(): Promise<T>;
+export interface CqutResponse extends HttpSessionResponse {
 	getSetCookie?(): string[];
 }
 
