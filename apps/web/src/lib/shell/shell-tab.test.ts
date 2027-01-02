@@ -5,26 +5,16 @@ import { ReactiveChronosController } from '@chronos/ui-kit';
 import { createShellTabController } from './shell-tab.svelte';
 
 function registerCoreTabs(engine: ChronosEngine): void {
-	engine.slots.register(
-		'shell.bottom-bar.tab',
-		{
-			id: 'timetable',
-			label: () => 'Timetable',
-			order: 10,
-			hostPanel: 'timetable'
-		},
-		'host.shell'
-	);
-	engine.slots.register(
-		'shell.bottom-bar.tab',
-		{
-			id: 'mine',
-			label: () => 'Mine',
-			order: 20,
-			hostPanel: 'mine'
-		},
-		'host.shell'
-	);
+	for (const [hostPanel, label, order] of [
+		['timetable', 'Timetable', 10],
+		['mine', 'Mine', 20]
+	] as const) {
+		engine.slots.register(
+			'shell.bottom-bar.tab',
+			{ id: hostPanel, label: () => label, order, hostPanel },
+			'host.shell'
+		);
+	}
 }
 
 function createTodayTabPlugin() {
@@ -57,14 +47,14 @@ describe('createShellTabController', () => {
 	});
 
 	it('defaults to timetable when no tab declares defaultLaunch', () => {
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		expect(shellTab.activeTabId).toBe('timetable');
 	});
 
 	it('uses defaultLaunch tab as the initial active tab', async () => {
 		const todayHandle = await engine.loadPlugin(createTodayTabPlugin());
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		expect(shellTab.activeTabId).toBe('today');
 		todayHandle.dispose();
@@ -72,7 +62,7 @@ describe('createShellTabController', () => {
 
 	it('falls back when the active plugin tab is unloaded', async () => {
 		const todayHandle = await engine.loadPlugin(createTodayTabPlugin());
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		expect(shellTab.activeTabId).toBe('today');
 
@@ -82,7 +72,7 @@ describe('createShellTabController', () => {
 	});
 
 	it('keeps previously visited tabs mounted after switching away', () => {
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		expect(shellTab.mountedTabIds.has('timetable')).toBe(true);
 
@@ -93,7 +83,7 @@ describe('createShellTabController', () => {
 	});
 
 	it('warms up a tab without changing the active tab', () => {
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		shellTab.setActiveTab('mine');
 
@@ -103,7 +93,7 @@ describe('createShellTabController', () => {
 	});
 
 	it('keeps the fallback tab mounted when deferred defaultLaunch takes over', async () => {
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		expect(shellTab.mountedTabIds.has('timetable')).toBe(true);
 
@@ -116,7 +106,7 @@ describe('createShellTabController', () => {
 	});
 
 	it('does not reset active tab when init is called again', () => {
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		shellTab.setActiveTab('mine');
 		shellTab.init();
@@ -124,7 +114,7 @@ describe('createShellTabController', () => {
 	});
 
 	it('does not override a user-selected tab when deferred defaultLaunch appears', async () => {
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		shellTab.setActiveTab('mine');
 
@@ -136,7 +126,7 @@ describe('createShellTabController', () => {
 
 	it('restores defaultLaunch after a plugin tab reload drops the active tab', async () => {
 		const todayHandle = await engine.loadPlugin(createTodayTabPlugin());
-		const shellTab = createShellTabController(() => controller);
+		const shellTab = createShellTabController(controller);
 		shellTab.init();
 		expect(shellTab.activeTabId).toBe('today');
 

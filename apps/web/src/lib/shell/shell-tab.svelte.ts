@@ -3,12 +3,7 @@ import type { ReactiveChronosController } from '@chronos/ui-kit';
 import { SvelteSet } from 'svelte/reactivity';
 import { getNavigableTabs } from './resolve-navigation-tab';
 
-function pickFallbackTabId(controller: ReactiveChronosController): string {
-	const tabs = getNavigableTabs(controller);
-	return resolveHostPanelTab(tabs, 'timetable')?.id ?? tabs[0]?.id ?? '';
-}
-
-export function createShellTabController(getController: () => ReactiveChronosController) {
+export function createShellTabController(controller: ReactiveChronosController) {
 	let activeTabId = $state('');
 	const mountedTabIds = new SvelteSet<string>();
 	let initialized = false;
@@ -25,46 +20,18 @@ export function createShellTabController(getController: () => ReactiveChronosCon
 		mountTab(id);
 	}
 
-	function reconcileActiveTab(): void {
-		if (!initialized) return;
-		const controller = getController();
+	function selectLaunchTab() {
 		const tabs = getNavigableTabs(controller);
 		const defaultTab = resolveDefaultLaunchTab(tabs);
-
-		if (defaultLaunchPending) {
-			if (defaultTab) {
-				activateTab(defaultTab.id);
-				defaultLaunchPending = false;
-				return;
-			}
-		}
-
-		if (tabs.some((tab) => tab.id === activeTabId)) return;
-
-		if (defaultTab) {
-			activateTab(defaultTab.id);
-			defaultLaunchPending = false;
+		// A deferred default can take over the fallback until the user chooses a tab.
+		if (
+			initialized &&
+			!(defaultLaunchPending && defaultTab) &&
+			tabs.some((tab) => tab.id === activeTabId)
+		)
 			return;
-		}
-
-		activateTab(pickFallbackTabId(controller));
-		defaultLaunchPending = true;
-	}
-
-	function init(): void {
-		if (initialized) return;
-		const controller = getController();
-		const tabs = getNavigableTabs(controller);
-		const defaultTab = resolveDefaultLaunchTab(tabs);
-		if (defaultTab) {
-			activateTab(defaultTab.id);
-			defaultLaunchPending = false;
-		} else {
-			activateTab(pickFallbackTabId(controller));
-			defaultLaunchPending = true;
-		}
-		initialized = true;
-		reconcileActiveTab();
+		activateTab(defaultTab?.id ?? resolveHostPanelTab(tabs, 'timetable')?.id ?? tabs[0]?.id ?? '');
+		defaultLaunchPending = !defaultTab;
 	}
 
 	function setActiveTab(id: string): void {
@@ -74,10 +41,6 @@ export function createShellTabController(getController: () => ReactiveChronosCon
 
 	function scrollToTop(id: string): void {
 		scrollTopRequest = { id, token: (scrollTopRequest?.token ?? 0) + 1 };
-	}
-
-	function warmup(id: string): void {
-		mountTab(id);
 	}
 
 	return {
@@ -90,12 +53,27 @@ export function createShellTabController(getController: () => ReactiveChronosCon
 		get scrollTopRequest() {
 			return scrollTopRequest;
 		},
-		init,
-		reconcileActiveTab,
+		init() {
+			if (initialized) return;
+			selectLaunchTab();
+			initialized = true;
+		},
+		reconcileActiveTab() {
+			if (initialized) selectLaunchTab();
+		},
 		setActiveTab,
 		scrollToTop,
-		warmup
+		warmup: mountTab
 	};
 }
 
 export type ShellTabController = ReturnType<typeof createShellTabController>;
+
+export function scheduleIdle(callback: () => void): () => void {
+	if (typeof requestIdleCallback === 'function') {
+		const id = requestIdleCallback(callback, { timeout: 1000 });
+		return () => cancelIdleCallback(id);
+	}
+	const id = setTimeout(callback, 0);
+	return () => clearTimeout(id);
+}

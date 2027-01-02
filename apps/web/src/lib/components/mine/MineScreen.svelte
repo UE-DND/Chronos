@@ -1,18 +1,15 @@
 <script lang="ts">
 	import { appUpdateNotice } from '#lib/client/app-update-ux.svelte.ts';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
-	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import { resolveMineSectionId } from '#lib/components/mine/mine-section-id.ts';
 	import MineSection from '#lib/components/mine/MineSection.svelte';
 	import MineRow, { type MineIconTone } from '#lib/components/mine/MineRow.svelte';
 	import { getAppController } from '#lib/services/app-engine.ts';
 
 	import { DEFAULT_MINE_SECTION_ID, resolveLocalizedText } from '@chronos/core';
-	import { ChevronRight, CodeFill } from '#lib/icons/index.ts';
+	import { CodeFill } from '#lib/icons/index.ts';
 	import { resolveShellIcon } from '#lib/shell/resolve-shell-icon.ts';
 	import type { Component } from 'svelte';
-
-	let { shell }: { shell: AppShellController } = $props();
 
 	const controller = getAppController();
 
@@ -47,23 +44,12 @@
 		const registeredSectionIds = new Set(pluginSections.map((section) => section.id));
 
 		for (const pSec of pluginSections) {
-			sectionMap[pSec.id] = {
-				id: pSec.id,
-				items: []
-			};
+			sectionMap[pSec.id] = { id: pSec.id, items: [] };
 		}
 
 		for (const item of pluginItems) {
 			const targetSectionId = resolveMineSectionId(item.sectionId, registeredSectionIds);
-			let section = sectionMap[targetSectionId];
-			if (!section) {
-				section = {
-					id: targetSectionId,
-					items: []
-				};
-				sectionMap[targetSectionId] = section;
-			}
-
+			const section = (sectionMap[targetSectionId] ??= { id: targetSectionId, items: [] });
 			let onClick: (() => void | Promise<void>) | undefined;
 			if (item.onClick) {
 				const handler = item.onClick;
@@ -88,6 +74,14 @@
 	});
 </script>
 
+{#snippet updateBadge()}
+	<span
+		class="text-label-large inline-flex h-7 shrink-0 items-center justify-center rounded-full border border-transparent bg-primary-container/50 px-2.5 text-primary"
+	>
+		{hostT('mine.about.updateAvailable')}
+	</span>
+{/snippet}
+
 <div class="mx-auto flex w-full max-w-lg flex-col gap-5 p-4 pb-7 text-on-surface">
 	{#if sections.length === 0}
 		<div class="flex flex-col items-center justify-center py-12 text-center">
@@ -106,22 +100,8 @@
 						onclick={item.onClick}
 						icon={item.icon}
 						iconTone={item.iconTone}
-					>
-						{#snippet trailing()}
-							{#if item.id === 'about' && appUpdateNotice.hasUpdate}
-								<span
-									class="text-label-large inline-flex h-7 shrink-0 items-center justify-center rounded-full border border-transparent bg-primary-container/50 px-2.5 text-primary"
-								>
-									{hostT('mine.about.updateAvailable')}
-								</span>
-							{:else}
-								<ChevronRight
-									aria-hidden="true"
-									class="size-4.5 shrink-0 text-on-surface-variant"
-								/>
-							{/if}
-						{/snippet}
-					</MineRow>
+						trailing={item.id === 'about' && appUpdateNotice.hasUpdate ? updateBadge : undefined}
+					/>
 				{/each}
 			</MineSection>
 		{/each}

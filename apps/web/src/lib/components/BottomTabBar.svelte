@@ -10,7 +10,7 @@
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
-	import { getAppController, getAppEngine } from '#lib/services/app-engine.ts';
+	import { getAppEngine } from '#lib/services/app-engine.ts';
 
 	import {
 		CORE_TAB_ICON_MAP,
@@ -27,7 +27,7 @@
 	const shell = getContext<AppShellController>('appShell');
 	const timetableScreen = getContext<TimetableScreenController>('timetableScreen');
 	const shellTab = getContext<ShellTabController>('shellTab');
-	const controller = getAppController();
+	const { controller } = shell;
 
 	const sortedTabs = $derived(getNavigableTabs(controller));
 	const compactLandscape = $derived(shell.state.compactLandscape);

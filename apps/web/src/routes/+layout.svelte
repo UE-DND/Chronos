@@ -13,7 +13,7 @@
 	import { page, updated } from '$app/state';
 	import { checkAppUpdateOnResume } from '#lib/client/app-update-ux.svelte.ts';
 	import { createShellTabController } from '#lib/shell/shell-tab.svelte.ts';
-	import { getAppController, getAppEngine } from '#lib/services/app-engine.ts';
+	import { getAppEngine } from '#lib/services/app-engine.ts';
 	import { onboardingController } from '#lib/client/onboarding.svelte.ts';
 	import {
 		createNavigationPresentation,
@@ -55,7 +55,7 @@
 
 	const shell = createAppShell();
 	const timetableScreen = getTimetableScreen();
-	const shellTab = createShellTabController(() => getAppController());
+	const shellTab = createShellTabController(shell.controller);
 	const platform = createPlatformBootstrap({ shell, timetableScreen, shellTab });
 
 	configureNavigationCoordinator({
@@ -139,7 +139,7 @@
 	);
 
 	$effect(() => {
-		void getAppController().slotVersion;
+		void shell.controller.slotVersion;
 		shellTab.reconcileActiveTab();
 	});
 

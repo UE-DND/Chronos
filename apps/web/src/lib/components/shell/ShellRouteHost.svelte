@@ -4,7 +4,7 @@
 	import { getContext } from 'svelte';
 	import { page } from '$app/state';
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
-	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
+	import { scheduleIdle, type ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 	import ShellTabPanels from '#lib/components/shell/ShellTabPanels.svelte';
 	import ShellWallpaper from '#lib/components/shell/ShellWallpaper.svelte';
@@ -19,14 +19,13 @@
 		setEdgeBarActions
 	} from '@chronos/ui-kit/plugin-screen/edge-bar-actions.svelte.ts';
 	import { resolveLocalizedText } from '@chronos/core';
-	import { getAppController } from '#lib/services/app-engine.ts';
 	import { isShellRoute } from '#lib/navigation/routes.ts';
 	import { getNavigationPresentation } from '#lib/navigation/index.ts';
 
 	const shell = getContext<AppShellController>('appShell');
 	const shellTab = getContext<ShellTabController>('shellTab');
 	const timetableScreen = getContext<TimetableScreenController>('timetableScreen');
-	const controller = getAppController();
+	const { controller } = shell;
 	const edgeActions = createEdgeBarActions();
 	setEdgeBarActions(edgeActions);
 	const presentation = getNavigationPresentation();
@@ -128,15 +127,6 @@
 			if (ready) shellTab.init();
 		});
 	});
-
-	function scheduleIdle(callback: () => void): () => void {
-		if (typeof requestIdleCallback === 'function') {
-			const id = requestIdleCallback(callback, { timeout: 1000 });
-			return () => cancelIdleCallback(id);
-		}
-		const id = setTimeout(callback, 0);
-		return () => clearTimeout(id);
-	}
 </script>
 
 {#if browser && presentation.state.shellHostEnabled}

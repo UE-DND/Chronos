@@ -55,9 +55,6 @@ export function createNavigationPresentation(
 		get shellHostEnabled() {
 			return shellHostEnabled;
 		},
-		get transitioning() {
-			return phase !== null;
-		},
 		get frozen() {
 			return frozen();
 		},

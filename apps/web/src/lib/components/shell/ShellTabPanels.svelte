@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { getContext } from 'svelte';
-	import type { Component, Snippet } from 'svelte';
 	import { openCourseDetail } from '#lib/timetable/course-detail.svelte.ts';
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
-	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
+	import { scheduleIdle, type ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 	import type { TimetableScreenController } from '#lib/timetable/timetable-screen.svelte.ts';
 	import TimetableScreen from '#lib/components/timetable/TimetableScreen.svelte';
 	import EmptyTimetableState from '#lib/components/timetable/EmptyTimetableState.svelte';
 	import LoadingIndicator from '#lib/components/ui/LoadingIndicator.svelte';
 	import { isReducedMotionActive } from '@chronos/ui-kit/motion/motion.ts';
-	import { getAppController } from '#lib/services/app-engine.ts';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import TopAppBar from '#lib/components/TopAppBar.svelte';
 
@@ -22,9 +20,8 @@
 	let { ready, frozen = false }: Props = $props();
 
 	const shellTab = getContext<ShellTabController>('shellTab');
-	const shell = getContext<AppShellController>('appShell');
+	const { controller } = getContext<AppShellController>('appShell');
 	const screen = getContext<TimetableScreenController>('timetableScreen');
-	const controller = getAppController();
 
 	const activeTabId = $derived(shellTab.activeTabId);
 	const tabs = $derived(controller.getSlots('shell.bottom-bar.tab'));
@@ -42,12 +39,11 @@
 		tabs.filter((tab) => !tab.hostPanel && shellTab.mountedTabIds.has(tab.id))
 	);
 
-	let MineScreen = $state<Component<{ shell: AppShellController }> | null>(null);
-	let PluginScreenContainer = $state<Component<{
-		controller: ReturnType<typeof getAppController>;
-		pluginId: string;
-		active?: boolean;
-	}> | null>(null);
+	let MineScreen = $state.raw<typeof import('#lib/components/mine/MineScreen.svelte').default>();
+	let PluginScreenContainer =
+		$state.raw<
+			typeof import('@chronos/ui-kit/plugin-screen/PluginScreenContainer.svelte').default
+		>();
 
 	$effect(() => {
 		if (mineMounted && !MineScreen) {
@@ -95,15 +91,6 @@
 			});
 		}
 	});
-
-	function scheduleIdle(callback: () => void): () => void {
-		if (typeof requestIdleCallback === 'function') {
-			const id = requestIdleCallback(callback, { timeout: 1000 });
-			return () => cancelIdleCallback(id);
-		}
-		const id = setTimeout(callback, 0);
-		return () => clearTimeout(id);
-	}
 </script>
 
 {#snippet loading()}
@@ -183,7 +170,7 @@
 
 {#snippet minePanel()}
 	{#if MineScreen}
-		<MineScreen {shell} />
+		<MineScreen />
 	{:else}
 		{@render loading()}
 	{/if}
