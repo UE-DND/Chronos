@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
-import { functionsMixins } from 'vite-plugin-functions-mixins';
 import { defineConfig, lazyPlugins, loadEnv } from 'vite-plus';
 import {
 	resolveDeployTarget,
@@ -192,7 +191,6 @@ export default defineConfig(({ mode }) => {
 				plugins: OFFICIAL_PLUGINS,
 				createAliasRecord: createChronosAliasRecord
 			}),
-			functionsMixins(),
 			tailwindcss(),
 			withPwa(
 				{
