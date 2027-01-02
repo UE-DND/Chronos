@@ -745,13 +745,14 @@
 									end: periodEnd
 								})
 					)}
+					<!-- One column wide. Keep each axis on its own transition during diagonal drags. -->
 					<div
-						class="timetable-drop-preview pointer-events-none absolute z-20 box-border transition-[top,left,transform] duration-100 ease-out"
-						style:top="calc(var(--row-height) * {dropPreview.targetStartPeriod - 1})"
-						style:left="{(dropPreview.targetColIndex / visibleDayCount) * 100}%"
+						class="timetable-drop-preview pointer-events-none absolute top-0 left-0 z-20 box-border transition-[translate,transform] duration-100 ease-out"
+						style:translate="{dropPreview.targetColIndex * 100}%"
 						style:width="{100 / visibleDayCount}%"
 						style:height="calc(var(--row-height) * {span})"
-						style:transform="scale(0.92)"
+						style:transform="translateY(calc(var(--row-height) * {dropPreview.targetStartPeriod -
+						1})) scale(0.92)"
 						style:transform-origin="center center"
 					>
 						<div
