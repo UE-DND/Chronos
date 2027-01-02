@@ -84,4 +84,52 @@ describe('timetable week viewport', () => {
 		]);
 		expect(cards(4)).toBe(second);
 	});
+
+	it('pools cards across more than two distinct weekly patterns during scrubbing and clears on exit', () => {
+		const base = timetable.courses[0];
+		const courses = [
+			{ ...base, id: 'all', dayOfWeek: 1, weeks: [1, 2, 3, 4] },
+			{ ...base, id: 'w1', dayOfWeek: 2, weeks: [1] },
+			{ ...base, id: 'w2', dayOfWeek: 3, weeks: [2] },
+			{ ...base, id: 'w3', dayOfWeek: 4, weeks: [3] },
+			{ ...base, id: 'w4', dayOfWeek: 5, weeks: [4] }
+		];
+		const week = createWeekViewport({
+			timetable: { ...timetable, courses },
+			todayIso: '2026-03-02',
+			holidays: []
+		});
+		const place = createWeekPlacements({
+			capsuleCornerStyle: 'sharp',
+			columnWidthPx: 60,
+			paletteCourses: courses,
+			expandedSlotKeys: new Set()
+		});
+		const run = (n: number, scrubbing: boolean) =>
+			place(week(n).courseDisplayModels, week(n).gridModel.visibleDays, scrubbing);
+
+		const ids = (items: ReturnType<typeof run>['items']) =>
+			items.map((item) => (item.kind === 'course' ? item.course.id : item.key));
+
+		// Start settled on week 1, then scrub across 4 distinct patterns and return to week 1.
+		expect(ids(run(1, false).items)).toEqual(['all', 'w1']);
+		expect(ids(run(2, true).items)).toEqual(['all', 'w1', 'w2']);
+		expect(ids(run(3, true).items)).toEqual(['all', 'w1', 'w2', 'w3']);
+		const onWeek4 = run(4, true);
+		expect(ids(onWeek4.items)).toEqual(['all', 'w1', 'w2', 'w3', 'w4']);
+		expect(ids(onWeek4.items.filter((item) => onWeek4.visible?.has(item)))).toEqual(['all', 'w4']);
+
+		// Revisiting week 2 keeps all 5 slots in exact order with only week 2 visible.
+		const backToWeek2 = run(2, true);
+		expect(ids(backToWeek2.items)).toEqual(['all', 'w1', 'w2', 'w3', 'w4']);
+		expect(ids(backToWeek2.items.filter((item) => backToWeek2.visible?.has(item)))).toEqual([
+			'all',
+			'w2'
+		]);
+
+		// Exiting scrub drops pooled-only hidden cards immediately.
+		const settled = run(2, false);
+		expect(settled.visible).toBeNull();
+		expect(ids(settled.items)).toEqual(['all', 'w2']);
+	});
 });

@@ -42,48 +42,80 @@ function matches(courses: WeekCourses, days: Columns, oldCourses: WeekCourses, o
 	);
 }
 
-/** Keep the common weekly / alternating schedules hot within one timetable and layout. */
+const MAX_CACHED_WEEKS = 24;
+
+/** Keep weekly schedules hot within one timetable and layout, and pool cards during scrubbing. */
 export function createWeekPlacements(
 	layout: Omit<PlaceCapsulesInput, 'courseDisplayModels' | 'visibleDays'>
 ) {
 	const recent: { courses: WeekCourses; days: Columns; items: PlacedItem[] }[] = [];
-	let pooled: { first: PlacedItem[]; second: PlacedItem[] } | undefined;
+	const reusableByKey = new Map<string, PlacedItem[]>();
+	let scrubPool: Map<string, PlacedItem> | null = null;
+	let lastScrubItems: PlacedItem[] | null = null;
+	let lastScrubResult: { items: PlacedItem[]; visible: Set<PlacedItem> } | null = null;
+
+	function internItems(items: PlacedItem[]): void {
+		for (let i = 0; i < items.length; i++) {
+			const item = items[i];
+			const existingList = reusableByKey.get(item.key);
+			if (existingList) {
+				const match = existingList.find((old) => samePlacement(old, item));
+				if (match) {
+					items[i] = match;
+					continue;
+				}
+				existingList.push(item);
+			} else {
+				reusableByKey.set(item.key, [item]);
+			}
+		}
+	}
+
 	function resolve(courses: WeekCourses, days: Columns) {
-		for (const entry of recent) {
-			if (matches(courses, days, entry.courses, entry.days)) return entry.items;
+		for (let i = 0; i < recent.length; i++) {
+			const entry = recent[i];
+			if (matches(courses, days, entry.courses, entry.days)) {
+				if (i > 0) {
+					recent.splice(i, 1);
+					recent.unshift(entry);
+				}
+				return entry.items;
+			}
 		}
 		const items = placeCapsules({ ...layout, courseDisplayModels: courses, visibleDays: days });
-		const previous = recent[0]?.items;
-		if (previous) {
-			const byKey = new Map(previous.map((item) => [item.key, item]));
-			for (const [i, item] of items.entries()) {
-				const old = byKey.get(item.key);
-				if (old && samePlacement(old, item)) items[i] = old;
-			}
-		}
-		pooled = undefined;
+		internItems(items);
 		recent.unshift({ courses, days, items });
-		if (recent.length > 2) recent.pop();
+		if (recent.length > MAX_CACHED_WEEKS) recent.pop();
 		return items;
 	}
+
 	return (courses: WeekCourses, days: Columns, scrubbing: boolean) => {
 		const items = resolve(courses, days);
-		if (!scrubbing || recent.length < 2) return { items, visible: null };
-		// Keep alternating cards mounted in stable slots. An item present in
-		// both weeks must use the active week's badge, corners and geometry.
-		if (!pooled) {
-			const first = new Map(recent[1].items.map((item) => [item.key, item]));
-			const second = new Map(first);
-			for (const item of recent[0].items) {
-				if (!first.has(item.key)) first.set(item.key, item);
-				second.set(item.key, item);
-			}
-			pooled = { first: [...first.values()], second: [...second.values()] };
+		if (!scrubbing) {
+			scrubPool = null;
+			lastScrubItems = null;
+			lastScrubResult = null;
+			return { items, visible: null };
 		}
-		return {
-			items: items === recent[1].items ? pooled.first : pooled.second,
+		if (recent.length < 2) return { items, visible: null };
+		if (scrubPool && lastScrubItems === items && lastScrubResult) {
+			return lastScrubResult;
+		}
+		// Keep all cards seen during an active scrub session mounted in stable DOM slots.
+		// An item present in the active week always uses the active week's badge, corners and geometry.
+		if (!scrubPool) {
+			scrubPool = new Map<string, PlacedItem>();
+			// Seed in prior-week order first so already-mounted DOM order stays stable.
+			for (const item of recent[1].items) scrubPool.set(item.key, item);
+		}
+		for (const item of items) scrubPool.set(item.key, item);
+		const result = {
+			items: [...scrubPool.values()],
 			visible: new Set(items)
 		};
+		lastScrubItems = items;
+		lastScrubResult = result;
+		return result;
 	};
 }
 
