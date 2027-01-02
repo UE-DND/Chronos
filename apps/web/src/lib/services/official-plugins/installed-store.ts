@@ -100,6 +100,7 @@ export class OfficialPluginInstalledStore {
 	private listeners = new Set<() => void>();
 	private channel?: BroadcastChannel;
 	private loadingPromise?: Promise<InstalledOfficialPluginRecord[]>;
+	private loaded = false;
 	private writeSeq = 0;
 
 	constructor(
@@ -153,7 +154,10 @@ export class OfficialPluginInstalledStore {
 		const pending: Promise<InstalledOfficialPluginRecord[]> = this.repository
 			.read({ reuseResources: true })
 			.then<InstalledOfficialPluginRecord[]>((state) => {
-				if (this.writeSeq === seq) this.state = state;
+				if (this.writeSeq === seq) {
+					this.state = state;
+					this.loaded = true;
+				}
 				// Broadcast invalidation starts a newer read. Its callers must not
 				// accept the old revision while that replacement is still pending.
 				else if (this.loadingPromise && this.loadingPromise !== pending) return this.loadingPromise;
@@ -200,8 +204,14 @@ export class OfficialPluginInstalledStore {
 		return this.state.prepared;
 	}
 
-	async startHost(host: HostBuildIdentity, expectedGeneration?: string): Promise<void> {
-		await this.load();
+	async startHost(
+		host: HostBuildIdentity,
+		expectedGeneration?: string,
+		options?: { reuseLoaded?: boolean }
+	): Promise<void> {
+		if (!options?.reuseLoaded || !this.loaded || this.loadingPromise) {
+			await this.load();
+		}
 		const current = this.state;
 		if (
 			expectedGeneration !== undefined &&
@@ -352,6 +362,7 @@ export class OfficialPluginInstalledStore {
 	clear() {
 		this.writeSeq++;
 		this.loadingPromise = undefined;
+		this.loaded = false;
 		this.state = emptyInstallationState();
 		this.generation = '';
 		this.notify();

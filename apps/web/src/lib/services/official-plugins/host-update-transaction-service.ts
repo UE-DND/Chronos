@@ -34,6 +34,7 @@ export class HostUpdateTransactionService {
 	private preloadedWorker?: {
 		controller: ServiceWorker;
 		promise: Promise<{ buildId: string }>;
+		settled: boolean;
 	};
 
 	constructor(
@@ -41,7 +42,9 @@ export class HostUpdateTransactionService {
 		private readonly deps: HostUpdateTransactionDeps
 	) {}
 
-	private startWorkerIdentityCheck(): Promise<{ buildId: string }> | undefined {
+	private startWorkerIdentityCheck():
+		| { promise: Promise<{ buildId: string }>; isSettled: () => boolean }
+		| undefined {
 		if (
 			dev ||
 			!this.hostBuild ||
@@ -52,14 +55,28 @@ export class HostUpdateTransactionService {
 			return undefined;
 		}
 		const controller = navigator.serviceWorker.controller;
-		if (this.preloadedWorker?.controller === controller) return this.preloadedWorker.promise;
-		const promise = import('#lib/client/pwa-sw.ts').then(({ readWorkerIdentity }) =>
-			readWorkerIdentity(controller)
-		);
+		if (this.preloadedWorker?.controller === controller) {
+			const entry = this.preloadedWorker;
+			return { promise: entry.promise, isSettled: () => entry.settled };
+		}
+		const entry = {
+			controller,
+			settled: false,
+			promise: import('#lib/client/pwa-sw.ts').then(({ readWorkerIdentity }) =>
+				readWorkerIdentity(controller)
+			)
+		};
 		// start() consumes the failure after the storage read, which may finish later.
-		promise.catch(() => {});
-		this.preloadedWorker = { controller, promise };
-		return promise;
+		entry.promise.then(
+			() => {
+				entry.settled = true;
+			},
+			() => {
+				entry.settled = true;
+			}
+		);
+		this.preloadedWorker = entry;
+		return { promise: entry.promise, isSettled: () => entry.settled };
 	}
 
 	async preload(): Promise<void> {
@@ -70,7 +87,7 @@ export class HostUpdateTransactionService {
 	}
 	async start(signal: AbortSignal): Promise<void> {
 		if (this.loaded) return;
-		const workerIdentityPromise = this.startWorkerIdentityCheck();
+		const workerIdentity = this.startWorkerIdentityCheck();
 		this.preloadedWorker = undefined;
 		const snapshot = this.preloadedStore ?? this.deps.installedStore.load();
 		this.preloadedStore = undefined;
@@ -93,8 +110,9 @@ export class HostUpdateTransactionService {
 		}
 		const generation = this.deps.installedStore.hostGeneration;
 		if (this.hostBuild) {
-			if (workerIdentityPromise) {
-				const controlling = await workerIdentityPromise;
+			const workerWasSettled = !workerIdentity || workerIdentity.isSettled();
+			if (workerIdentity) {
+				const controlling = await workerIdentity.promise;
 				if (controlling.buildId !== this.hostBuild.buildId) {
 					window.location.reload();
 					throw new Error('Host controller changed; reloading');
@@ -102,7 +120,9 @@ export class HostUpdateTransactionService {
 			}
 
 			signal.throwIfAborted();
-			await this.deps.installedStore.startHost(this.hostBuild, generation);
+			await this.deps.installedStore.startHost(this.hostBuild, generation, {
+				reuseLoaded: workerWasSettled
+			});
 		}
 		this.loaded = true;
 	}
