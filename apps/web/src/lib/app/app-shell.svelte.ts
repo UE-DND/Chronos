@@ -109,7 +109,9 @@ export function createAppShell() {
 			landscapeQueryCleanup = () => mediaQuery.removeEventListener('change', onChange);
 		}
 
-		wallpaper.init(() => engine.notify(hostT('wallpaper.screen.error.importFailed'), 'error'));
+		wallpaper.init(() => engine.notify(hostT('wallpaper.screen.error.importFailed'), 'error'), {
+			deferCustomWatch: controller.userPreferences.wallpaperSource !== 'custom'
+		});
 
 		disposeAppearanceEffects?.();
 		disposeAppearanceEffects = $effect.root(() => {

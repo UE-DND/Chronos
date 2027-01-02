@@ -136,4 +136,34 @@ describe('host wallpaper controller', () => {
 		expect(controller.state.uri).toBe('blob:2');
 		controller.destroy();
 	});
+
+	it('defers custom wallpaper subscription when requested until custom source or explicit watch', () => {
+		let notify: (blob: Blob | null) => void = () => {};
+		const watchCustom = vi.fn((fn: typeof notify) => {
+			notify = fn;
+			return { unsubscribe: vi.fn() };
+		});
+		const controller = createWallpaperController({
+			put: vi.fn().mockResolvedValue(undefined),
+			delete: vi.fn().mockResolvedValue(undefined),
+			watchCustom
+		} as unknown as ImageRepository);
+		vi.stubGlobal('URL', {
+			createObjectURL: () => 'blob:deferred',
+			revokeObjectURL: vi.fn()
+		});
+
+		controller.init(vi.fn(), { deferCustomWatch: true });
+		expect(watchCustom).not.toHaveBeenCalled();
+
+		controller.ensureCustomWatched();
+		expect(watchCustom).toHaveBeenCalledOnce();
+		notify(new Blob(['saved']));
+		expect(controller.state.hasCustom).toBe(true);
+		expect(controller.state.uri).toBeNull();
+
+		controller.select('custom');
+		expect(controller.state.uri).toBe('blob:deferred');
+		controller.destroy();
+	});
 });

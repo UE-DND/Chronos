@@ -9,6 +9,9 @@
 
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	let { shell }: { shell: AppShellController } = $props();
+	$effect(() => {
+		shell.wallpaper.ensureCustomWatched();
+	});
 	const controller = $derived(shell.controller);
 	const edgeActions = getEdgeBarActions();
 	const wallpaperUri = $derived(shell.state.wallpaperUri);
