@@ -14,51 +14,43 @@ export interface DeployTargetDefinition {
 	readonly supportsServerPlugins: boolean;
 }
 
+function serverTarget(
+	target: 'vercel' | 'cloudflare',
+	staticOutputDir: string
+): DeployTargetDefinition {
+	return {
+		target,
+		basePath: '',
+		isMobile: false,
+		disablePwa: false,
+		defaultDeployment: 'chronos-default',
+		defaultProfile: 'chronos-default',
+		adapterKind: target,
+		staticOutputDir,
+		supportsServerPlugins: true
+	};
+}
+
+function staticTarget(target: 'pages' | 'mobile'): DeployTargetDefinition {
+	const isMobile = target === 'mobile';
+	return {
+		target,
+		basePath: isMobile ? '' : '/Chronos',
+		isMobile,
+		disablePwa: isMobile,
+		defaultDeployment: target,
+		defaultProfile: 'chronos-default',
+		adapterKind: isMobile ? 'static-spa' : 'static-pages',
+		staticOutputDir: 'build',
+		supportsServerPlugins: false
+	};
+}
+
 export const DEPLOY_TARGET_DEFINITIONS: Record<DeployTarget, DeployTargetDefinition> = {
-	vercel: {
-		target: 'vercel',
-		basePath: '',
-		isMobile: false,
-		disablePwa: false,
-		defaultDeployment: 'chronos-default',
-		defaultProfile: 'chronos-default',
-		adapterKind: 'vercel',
-		staticOutputDir: '.vercel/output/static',
-		supportsServerPlugins: true
-	},
-	cloudflare: {
-		target: 'cloudflare',
-		basePath: '',
-		isMobile: false,
-		disablePwa: false,
-		defaultDeployment: 'chronos-default',
-		defaultProfile: 'chronos-default',
-		adapterKind: 'cloudflare',
-		staticOutputDir: '.cloudflare/output/v1/workers/default/assets',
-		supportsServerPlugins: true
-	},
-	pages: {
-		target: 'pages',
-		basePath: '/Chronos',
-		isMobile: false,
-		disablePwa: false,
-		defaultDeployment: 'pages',
-		defaultProfile: 'chronos-default',
-		adapterKind: 'static-pages',
-		staticOutputDir: 'build',
-		supportsServerPlugins: false
-	},
-	mobile: {
-		target: 'mobile',
-		basePath: '',
-		isMobile: true,
-		disablePwa: true,
-		defaultDeployment: 'mobile',
-		defaultProfile: 'chronos-default',
-		adapterKind: 'static-spa',
-		staticOutputDir: 'build',
-		supportsServerPlugins: false
-	}
+	vercel: serverTarget('vercel', '.vercel/output/static'),
+	cloudflare: serverTarget('cloudflare', '.cloudflare/output/v1/workers/default/assets'),
+	pages: staticTarget('pages'),
+	mobile: staticTarget('mobile')
 };
 
 export function resolveDeployTarget(
