@@ -1,7 +1,6 @@
 {
 	"extends": "./apps/web/node_modules/$app/tsconfig.json",
 	"compilerOptions": {
-		"rewriteRelativeImportExtensions": true,
 		"allowJs": true,
 		"checkJs": true,
 		"esModuleInterop": true,
@@ -27,5 +26,6 @@
 		"**/build/**",
 		"apps/mobile/android/**",
 		"apps/mobile/ios/**"
-	]
+	],
+	"files": ["types/svelte-modules.d.ts"]
 }

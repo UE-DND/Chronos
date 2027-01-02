@@ -4,6 +4,6 @@
 		"sourceMap": true,
 		"strict": true
 	},
-	"include": ["src", "vite.config.ts"],
+	"include": ["src", "vite.config.ts", "../../types/svelte-modules.d.ts"],
 	"exclude": ["src/lib/paraglide"]
 }

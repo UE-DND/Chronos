@@ -14,5 +14,5 @@
 		"sourceMap": true,
 		"verbatimModuleSyntax": true
 	},
-	"include": ["src/**/*", "tests/**/*"]
+	"include": ["src/**/*", "tests/**/*", "../../types/svelte-modules.d.ts"]
 }

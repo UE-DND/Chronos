@@ -1,8 +1,6 @@
-/** Type-check shim: Svelte components are compiled by Vite; tsgo only needs the module shape. */
+// Vite+ checks TypeScript imports without the content mapper. svelte-check uses the actual components.
 declare module '*.svelte' {
 	import type { Component } from 'svelte';
 	const component: Component<Record<string, unknown>>;
 	export default component;
 }
-
-declare module '*.css';

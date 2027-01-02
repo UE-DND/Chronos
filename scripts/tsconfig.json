@@ -3,12 +3,11 @@
 		"target": "ES2022",
 		"module": "ESNext",
 		"moduleResolution": "bundler",
-		"types": ["node"],
+		"types": ["node", "@sveltejs/kit"],
 		"strict": true,
 		"esModuleInterop": true,
 		"skipLibCheck": true,
 		"forceConsistentCasingInFileNames": true,
-		"rewriteRelativeImportExtensions": true,
 		"allowImportingTsExtensions": true,
 		"noEmit": true
 	},

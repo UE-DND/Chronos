@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
 import { parse } from 'svelte/compiler';
 
 export interface BoundaryViolation {
@@ -40,8 +41,8 @@ function scripts(path: string): string[] {
 		script ? [text.slice(script.content.start, script.content.end)] : []
 	);
 }
-function imports(text: string, path: string): string[] {
-	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+function imports(api: API, text: string, path: string): string[] {
+	using source = api.createSourceFile(path, text, { scriptKind: ts.ScriptKind.TS });
 	const values: string[] = [];
 	function visit(node: ts.Node) {
 		if (
@@ -61,12 +62,12 @@ function imports(text: string, path: string): string[] {
 			(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
 				(ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
 			node.arguments[0] &&
-			ts.isStringLiteralLike(node.arguments[0])
+			ts.isStringLiteralLikeNode(node.arguments[0])
 		)
 			values.push(node.arguments[0].text);
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	}
-	visit(source);
+	visit(source.sourceFile);
 	return values;
 }
 
@@ -74,6 +75,7 @@ export function checkBoundaries(
 	root: string,
 	target: 'web' | 'mobile' = 'web'
 ): BoundaryViolation[] {
+	using api = new API();
 	root = resolve(root);
 	const directories = [
 		'apps/web',
@@ -172,19 +174,20 @@ export function checkBoundaries(
 			check(workspace, manifestPath, specifier);
 		for (const path of files(workspace.directory))
 			for (const script of scripts(path))
-				for (const specifier of imports(script, path)) check(workspace, path, specifier);
+				for (const specifier of imports(api, script, path)) check(workspace, path, specifier);
 	}
 	// Type symbols distinguish DOM globals and style members from local names and contract types.
 	const core = workspaces.find((item) => category(item) === 'packages/core');
 	if (core) {
-		const program = ts.createProgram(
+		using program = api.createProgram(
 			files(join(core.directory, 'src')).filter((path) => path.endsWith('.ts')),
 			{ target: ts.ScriptTarget.ES2022, skipLibCheck: true, noEmit: true }
 		);
-		const checker = program.getTypeChecker();
-		for (const source of program
-			.getSourceFiles()
-			.filter((file) => file.fileName.startsWith(core.directory + '/src/'))) {
+		const { checker } = program.getProject();
+		for (const fileName of program.getSourceFileNames()) {
+			if (!fileName.startsWith(core.directory + '/src/')) continue;
+			const source = program.getSourceFile(fileName);
+			if (!source) throw new Error(`Missing core source file: ${fileName}`);
 			function visit(node: ts.Node) {
 				if (ts.isTypeNode(node)) return;
 				if (
@@ -203,12 +206,10 @@ export function checkBoundaries(
 				) {
 					const symbol = checker.getSymbolAtLocation(node);
 					if (
-						symbol?.declarations?.some((declaration) =>
-							declaration.getSourceFile().fileName.endsWith('/lib.dom.d.ts')
-						)
+						symbol?.declarations.some((declaration) => declaration.path.endsWith('/lib.dom.d.ts'))
 					)
 						violations.push({
-							source: relative(root, source.fileName),
+							source: relative(root, fileName),
 							target: node.text,
 							rule: 'core 不访问 DOM；由宿主适配器执行'
 						});
@@ -216,17 +217,18 @@ export function checkBoundaries(
 				if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
 					const name = ts.isPropertyAccessExpression(node)
 						? node.name.text
-						: ts.isStringLiteralLike(node.argumentExpression)
+						: ts.isStringLiteralLikeNode(node.argumentExpression)
 							? node.argumentExpression.text
 							: undefined;
 					const symbol = name
-						? checker.getTypeAtLocation(node.expression).getProperty(name)
+						? checker.getPropertyOfType(checker.getTypeAtLocation(node.expression), name)
 						: undefined;
 					if (
-						symbol?.declarations?.some((declaration) => {
-							const parent = declaration.parent;
+						symbol?.declarations.some((declaration) => {
+							if (!declaration.path.endsWith('/lib.dom.d.ts')) return false;
+							const parent = declaration.resolve()?.parent;
 							return (
-								declaration.getSourceFile().fileName.endsWith('/lib.dom.d.ts') &&
+								parent &&
 								ts.isInterfaceDeclaration(parent) &&
 								/^(?:HTML|SVG|Document|Element|Node|Window|Navigator|Storage|CSSStyle)/.test(
 									parent.name.text
@@ -235,12 +237,12 @@ export function checkBoundaries(
 						})
 					)
 						violations.push({
-							source: relative(root, source.fileName),
+							source: relative(root, fileName),
 							target: name!,
 							rule: 'core 不操作 DOM 对象；由宿主适配器执行'
 						});
 				}
-				ts.forEachChild(node, visit);
+				node.forEachChild(visit);
 			}
 			visit(source);
 		}

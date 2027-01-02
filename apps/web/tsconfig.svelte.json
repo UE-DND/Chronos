@@ -1,0 +1,15 @@
+{
+	"extends": "./tsconfig.json",
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*", "../../packages/ui-kit/**/*", "../../packages/plugins/*/src/**/*"]
+		}
+	],
+	"include": [
+		"src",
+		"vite.config.ts",
+		"../../packages/ui-kit/**/*.svelte",
+		"../../packages/plugins/*/src/**/*.svelte"
+	]
+}

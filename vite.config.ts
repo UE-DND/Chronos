@@ -176,8 +176,7 @@ export default defineConfig({
 			check:
 				'node --experimental-strip-types scripts/release-notes.ts check && node --experimental-strip-types scripts/architecture/check-boundaries.ts && node --experimental-strip-types apps/web/scripts/emit-profile-artifacts.ts && vp check && vp run --filter @chronos/web check:web',
 			'check:watch': {
-				command:
-					'(cd apps/web && svelte-kit sync) && svelte-check --tsconfig ./apps/web/tsconfig.json --watch',
+				command: 'vp run --filter @chronos/web check:web --watch',
 				cache: false
 			},
 			lint: 'vp fmt --check . && vp lint .',

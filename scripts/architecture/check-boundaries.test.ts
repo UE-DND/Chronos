@@ -38,6 +38,24 @@ describe('workspace boundaries', () => {
 			])
 		);
 	});
+	it('checks both Svelte scripts for type imports and literal module loads', () => {
+		const root = project({
+			'packages/plugins/a/package.json': '{"name":"@chronos/plugin-a"}',
+			'packages/plugins/a/src/View.svelte': `
+				<script module lang="ts">
+					type Entry = import('#lib/private.ts').Entry;
+				</script>
+				<script lang="ts">
+					const load = () => require(\`$app/paths\`);
+				</script>
+			`
+		});
+		expect(
+			checkBoundaries(root)
+				.map(({ target }) => target)
+				.sort()
+		).toEqual(['#lib/private.ts', '$app/paths']);
+	});
 	it('allows contracts, DOM type declarations, comments and local identifiers', () => {
 		const root = project({
 			'packages/core/package.json': '{"name":"@chronos/core"}',
