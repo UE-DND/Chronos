@@ -608,7 +608,11 @@
 	onclick={gridGestureHandlers.onclick}
 	ondragstart={(e) => e.preventDefault()}
 >
-	<div class="flex shrink-0 items-center py-2 {timetableSidebarTintClass(hasDynamicBackground)}">
+	<div
+		class="timetable-grid-header flex shrink-0 items-center py-2 {timetableSidebarTintClass(
+			hasDynamicBackground
+		)}"
+	>
 		<div
 			class="text-body-small flex w-[var(--sidebar-width)] translate-x-[2px] items-center justify-center whitespace-nowrap {timetableTopTextClass()}"
 		>
@@ -653,7 +657,7 @@
 			>
 				{#each gridModel.periods as period (period.index)}
 					<div
-						class="flex h-[var(--row-height)] flex-col items-center justify-center px-1 text-center"
+						class="timetable-period-cell flex h-[var(--row-height)] flex-col items-center justify-center px-1 text-center"
 					>
 						<span data-adaptive-text="" class={timetablePeriodIndexClass()}>
 							{period.index}
@@ -808,10 +812,15 @@
 {/snippet}
 
 <style>
-	/* Layout or paint containment snaps fractional rem positions to different pixels. */
+	/* Layout or paint containment on grid/capsules snaps fractional rem positions to different pixels. */
 	.timetable-grid-body,
 	.course-capsule {
 		contain: style;
+	}
+
+	.timetable-grid-header,
+	.timetable-period-cell {
+		contain: layout style;
 	}
 
 	@media (max-height: 600px) {
