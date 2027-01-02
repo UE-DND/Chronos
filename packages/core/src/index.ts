@@ -37,8 +37,6 @@ export * from './algorithms/period-time-edit';
 export * from './algorithms/today-widget';
 export * from './algorithms/wallpaper-adaptive';
 
-// Shell
-
 // Schema
 export * from './schema/schema';
 
@@ -97,16 +95,9 @@ export * from './hosts/native-protocol';
 export * from './hosts/url-policy';
 
 // i18n
-export { I18nCatalog, interpolateMessage, resolveLocaleMapText } from './i18n/i18n-catalog';
-export type { PluginMessageCatalog } from './i18n/i18n-catalog';
+export * from './i18n/i18n-catalog';
 export { PLUGIN_CONFIG_STORAGE_KEY } from './constants/plugin-storage';
-export type { PluginBinaryValue, PluginBinaryWireFormat } from './storage/plugin-data-value';
-export {
-	deserializePluginDataFromNative,
-	isPluginBinaryValue,
-	isPluginBinaryWireFormat,
-	serializePluginDataForNative
-} from './storage/plugin-data-value';
+export * from './storage/plugin-data-value';
 
 export * from './types/host-update';
 export * from './algorithms/class-notifications';
