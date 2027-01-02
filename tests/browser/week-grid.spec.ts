@@ -1,6 +1,20 @@
 import { expect, test } from './fixtures';
+import type { Locator } from '@playwright/test';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
+
+async function scrollWeekTo(region: Locator, top: number) {
+	// scrollTop changes synchronously, but the grid records it on the next scroll event.
+	await region.evaluate(async (node, top) => {
+		if (node.scrollTop === top) return;
+		const scrolled = new Promise<void>((resolve) =>
+			node.addEventListener('scroll', () => resolve(), { once: true })
+		);
+		node.scrollTo(0, top);
+		await scrolled;
+	}, top);
+	await expect(region).toHaveJSProperty('scrollTop', top);
+}
 
 test.beforeEach(async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 740 });
@@ -51,15 +65,14 @@ test('paging away and back keeps dates, courses and vertical scroll specific to 
 	const slider = page.locator('#week-indicator');
 	const fifth = pages.nth(4);
 	const eighth = pages.nth(7);
-	await fifth.getByRole('region').evaluate((node) => node.scrollTo(0, 130));
-	await expect(fifth.getByRole('region')).toHaveJSProperty('scrollTop', 130);
+	await scrollWeekTo(fifth.getByRole('region'), 130);
 
 	for (let i = 0; i < 3; i++) await slider.press('ArrowRight');
 	await expect(eighth).toBeInViewport({ ratio: 0.99 });
 	await expect(eighth.locator('span.timetable-chrome-top-text').first()).toHaveText('20');
 	await expect(eighth.getByRole('button', { name: /大学英语/ })).toHaveCount(1);
 	await expect(eighth.getByRole('region')).toHaveJSProperty('scrollTop', 0);
-	await eighth.getByRole('region').evaluate((node) => node.scrollTo(0, 240));
+	await scrollWeekTo(eighth.getByRole('region'), 240);
 
 	for (let i = 0; i < 3; i++) await slider.press('ArrowLeft');
 	await expect(fifth).toBeInViewport({ ratio: 0.99 });
@@ -77,8 +90,7 @@ test('scrubbing previews the selected week, restores a cancelled scroll and comm
 	const title = page.locator('.timetable-week-top-bar p');
 	const origin = pages.nth(4);
 	const region = origin.getByRole('region');
-	await region.evaluate((node) => node.scrollTo(0, 130));
-	await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBe(130);
+	await scrollWeekTo(region, 130);
 	await slider.hover();
 	const box = (await slider.boundingBox())!;
 	const x = box.x + box.width / 2;
