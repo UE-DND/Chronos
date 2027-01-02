@@ -6,17 +6,13 @@
 	import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 	import SecondaryPageShell from '#lib/components/SecondaryPageShell.svelte';
 	import TimetableDetailsScreen from '#lib/components/timetable/TimetableDetailsScreen.svelte';
-	import { createTimetableDetailsEditor } from '#lib/timetable/timetable-details.svelte.ts';
-	import { getAppController } from '#lib/services/app-engine.ts';
+	import { TimetableDetailsController } from '#lib/timetable/timetable-details.svelte.ts';
 
-	const shell = getContext<AppShellController>('appShell');
-	const controller = getAppController();
-	const timetable = $derived(shell.controller.currentTimetable);
-
-	const editor = createTimetableDetailsEditor(shell, () => goto(resolve('')));
+	const { controller } = getContext<AppShellController>('appShell');
+	const editor = new TimetableDetailsController(controller, () => goto(resolve('')));
 
 	$effect(() => {
-		editor.loadFromTimetable(timetable);
+		editor.loadFromTimetable(controller.currentTimetable);
 	});
 </script>
 

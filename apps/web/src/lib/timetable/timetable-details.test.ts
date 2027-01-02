@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createTimetable } from '@chronos/core';
-import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
-import { createTimetableDetailsEditor } from './timetable-details.svelte';
+import { TimetableDetailsController } from './timetable-details.svelte';
 
 const mocks = vi.hoisted(() => ({ updateTimetableDetails: vi.fn(), snackbarKey: vi.fn() }));
-vi.mock('#lib/services/app-engine.ts', () => ({ getAppController: () => mocks }));
 vi.mock('#lib/components/ui/snackbar-state.svelte.ts', () => ({ snackbarKey: mocks.snackbarKey }));
 
 function createEditor(onDone = vi.fn()) {
@@ -18,8 +16,10 @@ function createEditor(onDone = vi.fn()) {
 			periodTimes: [{ index: 1, startTime: '08:00', endTime: '08:45' }]
 		}
 	});
-	const shell = { controller: { currentTimetable: timetable } } as unknown as AppShellController;
-	const editor = createTimetableDetailsEditor(shell, onDone);
+	const editor = new TimetableDetailsController(
+		{ currentTimetable: timetable, updateTimetableDetails: mocks.updateTimetableDetails },
+		onDone
+	);
 	editor.loadFromTimetable(timetable);
 	return editor;
 }

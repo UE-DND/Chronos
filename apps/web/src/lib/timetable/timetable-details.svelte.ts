@@ -1,21 +1,26 @@
-import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
+import type { ChronosUiController } from '@chronos/ui-kit';
 import type { TimetableSettingsDraft } from '#lib/models/drafts.ts';
-import type { ReadonlyTimetable } from '@chronos/core';
 import { trackEvent } from '#lib/client/analytics.ts';
 import { toSettingsDraft } from '#lib/timetable/timetable-mappers.ts';
-import { validatePeriodTimes } from '@chronos/core';
-import { getAppController } from '#lib/services/app-engine.ts';
-import { currentWeekMonday, todayIsoDate } from '@chronos/core';
+import {
+	validatePeriodTimes,
+	currentWeekMonday,
+	todayIsoDate,
+	type ReadonlyTimetable
+} from '@chronos/core';
 import { defaultPeriodTimes } from '#lib/models/defaults.ts';
 import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 
-export class TimetableDetailsEditor {
+export class TimetableDetailsController {
 	draft = $state<TimetableSettingsDraft | null>(null);
 	isSaving = $state(false);
 	private loadedTimetableId = $state<string | null>(null);
 
 	constructor(
-		private shell: AppShellController,
+		private readonly controller: Pick<
+			ChronosUiController,
+			'currentTimetable' | 'updateTimetableDetails'
+		>,
 		private onDone: () => void | Promise<void>
 	) {}
 
@@ -30,21 +35,22 @@ export class TimetableDetailsEditor {
 		this.draft = toSettingsDraft(timetable);
 	}
 
-	get canSave() {
+	get periodsBlocked() {
 		return (
-			!this.isSaving &&
-			this.draft !== null &&
-			validatePeriodTimes(this.draft.academicConfig.periodTimes).length === 0
+			this.draft !== null && validatePeriodTimes(this.draft.academicConfig.periodTimes).length > 0
 		);
 	}
 
+	get canSave() {
+		return !this.isSaving && this.draft !== null && !this.periodsBlocked;
+	}
+
 	save = async () => {
-		const timetable = this.shell.controller.currentTimetable;
+		const timetable = this.controller.currentTimetable;
 		if (!timetable || !this.draft || !this.canSave) return;
-		const controller = getAppController();
 		this.isSaving = true;
 		try {
-			await controller.updateTimetableDetails(timetable.id, {
+			await this.controller.updateTimetableDetails(timetable.id, {
 				name: this.draft.name,
 				academicConfig: this.draft.academicConfig,
 				importMetadata: this.draft.importMetadata.source
@@ -63,27 +69,13 @@ export class TimetableDetailsEditor {
 		}
 	};
 
-	private resetAcademicConfigToDefaults(today: string) {
-		if (!this.draft) return;
-		this.draft.academicConfig = {
-			...this.draft.academicConfig,
-			termStartDate: currentWeekMonday(today),
-			periodTimes: defaultPeriodTimes()
-		};
-	}
-
 	resetToDefaultSettings = () => {
 		if (!this.draft) return;
 		trackEvent('timetable_details_reset');
-		this.resetAcademicConfigToDefaults(todayIsoDate());
+		this.draft.academicConfig = {
+			...this.draft.academicConfig,
+			termStartDate: currentWeekMonday(todayIsoDate()),
+			periodTimes: defaultPeriodTimes()
+		};
 	};
 }
-
-export function createTimetableDetailsEditor(
-	shell: AppShellController,
-	onDone: () => void | Promise<void>
-): TimetableDetailsEditor {
-	return new TimetableDetailsEditor(shell, onDone);
-}
-
-export type TimetableDetailsController = TimetableDetailsEditor;

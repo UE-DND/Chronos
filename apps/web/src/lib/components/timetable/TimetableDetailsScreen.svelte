@@ -7,17 +7,12 @@
 	import TimetableDetailsEditor from '#lib/components/timetable/TimetableDetailsEditor.svelte';
 	import type { EdgeBarAction } from '@chronos/ui-kit';
 	import { Check, Refresh } from '#lib/icons/index.ts';
-	import { validatePeriodTimes } from '@chronos/core';
 
 	let {
 		editor
 	}: {
 		editor: TimetableDetailsController;
 	} = $props();
-
-	const periodsBlocked = $derived(
-		editor.draft ? validatePeriodTimes(editor.draft.academicConfig.periodTimes).length > 0 : false
-	);
 
 	let resetDialogOpen = $state(false);
 	const actions = $derived<EdgeBarAction[]>([
@@ -49,7 +44,7 @@
 
 {#if editor.draft}
 	<FormScreenLayout {actions}>
-		{#if periodsBlocked}
+		{#if editor.periodsBlocked}
 			<p class="text-body-small px-1 text-error">
 				{hostT('timetable.details.periods.saveBlocked')}
 			</p>

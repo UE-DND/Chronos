@@ -3,9 +3,10 @@ import {
 	todayIsoDate,
 	type Course,
 	type DeepReadonly,
+	type PeriodTime,
 	type ReadonlyTimetable
 } from '@chronos/core';
-import type { CourseDraft, PeriodTimeDraft, TimetableSettingsDraft } from '#lib/models/drafts.ts';
+import type { CourseDraft, TimetableSettingsDraft } from '#lib/models/drafts.ts';
 import { courseScheduleFromCourse } from './course-schedule';
 
 const academicCalendarService = new AcademicCalendarService();
@@ -47,10 +48,10 @@ export function toSettingsDraft(timetable: ReadonlyTimetable): TimetableSettings
 	};
 }
 
-export function removePeriodAt(periodTimes: PeriodTimeDraft[], index: number): PeriodTimeDraft[] {
+export function removePeriodAt(periodTimes: PeriodTime[], index: number): PeriodTime[] {
 	return periodTimes.filter((_, currentIndex) => currentIndex !== index);
 }
 
-export function reindexPeriodTimes(periodTimes: PeriodTimeDraft[]): PeriodTimeDraft[] {
+export function reindexPeriodTimes(periodTimes: PeriodTime[]): PeriodTime[] {
 	return periodTimes.map((period, index) => ({ ...period, index: index + 1 }));
 }

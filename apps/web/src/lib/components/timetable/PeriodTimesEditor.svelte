@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
-	import type { PeriodTimeDraft } from '#lib/models/drafts.ts';
 	import { defaultPeriodTimes } from '#lib/models/defaults.ts';
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import { createHostTimeWheelColumnLabels } from '#lib/components/ui/host-form-labels.ts';
@@ -14,6 +13,7 @@
 		periodDurationMinutes,
 		suggestNextPeriodTime,
 		validatePeriodTimes,
+		type PeriodTime,
 		type PeriodProblem
 	} from '@chronos/core';
 	import { formatTimeValue, parseTimeValue, TimeWheel, type TimeValue } from '@chronos/ui-kit';
@@ -23,11 +23,7 @@
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import { Refresh } from '#lib/icons/index.ts';
 
-	let {
-		value = $bindable([])
-	}: {
-		value?: PeriodTimeDraft[];
-	} = $props();
+	let { value = $bindable([]) }: { value?: PeriodTime[] } = $props();
 
 	const controller = getAppController();
 	const courses = $derived(controller.currentTimetable?.courses ?? []);

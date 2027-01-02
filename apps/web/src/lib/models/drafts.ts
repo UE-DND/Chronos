@@ -1,6 +1,4 @@
-import type { AcademicConfig, ImportMetadata, PeriodTime } from '@chronos/core';
-
-export type PeriodTimeDraft = PeriodTime;
+import type { AcademicConfig, ImportMetadata } from '@chronos/core';
 
 export interface TimetableSettingsDraft {
 	name: string;
