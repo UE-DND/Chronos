@@ -95,10 +95,34 @@ export function createPluginInstallationRepository(
 		return state;
 	};
 	return {
-		read: (options) =>
-			database.transaction('r', [database.pluginData, database.pluginResources], async () =>
+		read: async (options) => {
+			if (options?.reuseResources && cached.size > 0) {
+				const state = await database.transaction('r', [database.pluginData], readMetadata);
+				const referenced = new Set(allRecords(state).map((record) => record.resourceId!));
+				let allCached = true;
+				for (const key of referenced) {
+					if (!cached.has(key)) {
+						allCached = false;
+						break;
+					}
+				}
+				if (allCached) {
+					for (const key of cached.keys()) if (!referenced.has(key)) cached.delete(key);
+					const expand = (record: InstalledOfficialPluginRecord) => {
+						const resource = cached.get(record.resourceId!);
+						if (!resource) return record;
+						const { id: _id, pluginId: _pluginId, ...body } = resource;
+						return { ...record, ...body };
+					};
+					state.records = state.records.map(expand);
+					if (state.prepared) state.prepared.records = state.prepared.records.map(expand);
+					return state;
+				}
+			}
+			return database.transaction('r', [database.pluginData, database.pluginResources], async () =>
 				hydrate(await readMetadata(), cached, options?.reuseResources ?? false)
-			),
+			);
+		},
 		async transaction(change, options) {
 			if (options?.deletePluginData?.includes(OFFICIAL_PLUGINS_PLUGIN_ID)) {
 				throw new Error('Cannot delete host plugin installation data');
