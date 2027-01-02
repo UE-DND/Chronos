@@ -22,10 +22,18 @@ import { PluginOperationCoordinator } from './plugin-operation-coordinator';
 import { OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
 import { OfficialPluginInstalledStore } from './installed-store';
-import { PLUGIN_ASSET_SPECS, type InstalledOfficialPluginRecord } from './official-plugin-types';
+import {
+	PLUGIN_ASSET_SPECS,
+	type PluginHotUpdate,
+	type InstalledOfficialPluginRecord
+} from './official-plugin-types';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import { validatePluginManifest } from './plugin-bundle';
-import { OfficialPluginInstallQueue, type PluginInstallStage } from './install-queue';
+import {
+	OfficialPluginInstallQueue,
+	type PluginInstallStage,
+	type PluginInstallOptions
+} from './install-queue';
 import { syncInstalledPluginsWithHost } from './sync-installed-plugins';
 import {
 	RESERVED_OFFICIAL_PLUGIN_IDS,
@@ -647,15 +655,7 @@ export class OfficialPluginService implements Disposable {
 	}
 
 	async applyHotUpdate(
-		data: {
-			id: string;
-			type?: 'theme' | 'tool' | 'source' | 'codec';
-			manifest?: Record<string, unknown>;
-			code: string | null;
-			cssCode: string | null;
-			colorsJson: string | null;
-			iconThemeJson: string | null;
-		},
+		data: PluginHotUpdate,
 		options?: { signal?: AbortSignal }
 	): Promise<InstalledOfficialPluginRecord> {
 		if (this.disposed) throw new DOMException('Aborted', 'AbortError');
@@ -872,17 +872,10 @@ export class OfficialPluginService implements Disposable {
 	private async performInstall(
 		manifest: PluginManifest,
 		manifestUrl?: string,
-		options?: {
+		options?: PluginInstallOptions & {
 			silent?: boolean;
 			system?: boolean;
-			expectedInstalledRevision?: number;
 			preinstall?: { profileId: string; config?: Record<string, unknown> };
-			signal?: AbortSignal;
-			onProgress?: (progress: {
-				stage: PluginInstallStage;
-				percent: number;
-				message?: string;
-			}) => void;
 		}
 	): Promise<boolean> {
 		options?.signal?.throwIfAborted();

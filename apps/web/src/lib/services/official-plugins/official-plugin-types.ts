@@ -15,7 +15,18 @@ export const PLUGIN_ASSET_SPECS = [
 	{ urlField: 'cssUrl', hashField: 'cssSha256', recordField: 'cssCode', label: 'css' }
 ] as const;
 
-export interface InstalledOfficialPluginRecord {
+export type PluginTextAssets = Record<
+	(typeof PLUGIN_ASSET_SPECS)[number]['recordField'],
+	string | null
+>;
+
+export interface PluginHotUpdate extends PluginTextAssets {
+	id: string;
+	type?: 'theme' | 'tool' | 'source' | 'codec';
+	manifest?: Record<string, unknown>;
+}
+
+export interface InstalledOfficialPluginRecord extends Partial<PluginTextAssets> {
 	/** Immutable resource reference assigned by the browser repository. */
 	resourceId?: string;
 	revision?: number;
@@ -26,18 +37,10 @@ export interface InstalledOfficialPluginRecord {
 	/** Downloaded bytes carried only until the image and installation commit together. */
 	wallpaperBlob?: Blob;
 	manifest: PluginManifest;
-	code?: string | null;
-	colorsJson?: string | null;
-	iconThemeJson?: string | null;
-	cssCode?: string | null;
 	manifestUrl?: string;
 	installedAt: number;
 }
 
-export interface OfficialPluginAssets {
+export interface OfficialPluginAssets extends Partial<PluginTextAssets> {
 	wallpaper?: Blob;
-	code?: string | null;
-	colorsJson?: string | null;
-	iconThemeJson?: string | null;
-	cssCode?: string | null;
 }

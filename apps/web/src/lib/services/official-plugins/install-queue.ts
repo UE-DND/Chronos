@@ -12,35 +12,35 @@ export type PluginInstallStage =
 
 export type InstallQueueChangeKind = 'progress' | 'state';
 
+interface InstallProgress {
+	stage: PluginInstallStage;
+	percent: number;
+	message?: string;
+}
+
 export interface PluginInstallTask {
 	readonly pluginId: string;
 	readonly manifest: PluginManifest;
 	readonly manifestUrl?: string;
 	readonly expectedInstalledRevision?: number;
 	readonly status: PluginInstallStage;
-	readonly progress: {
-		readonly stage: PluginInstallStage;
-		readonly percent: number;
-		readonly message?: string;
-	};
+	readonly progress: Readonly<InstallProgress>;
 	readonly error?: string;
 	readonly enqueuedAt: number;
 	readonly startedAt?: number;
 	readonly completedAt?: number;
 }
 
+export interface PluginInstallOptions {
+	signal?: AbortSignal;
+	expectedInstalledRevision?: number;
+	onProgress?: (progress: InstallProgress) => void;
+}
+
 export type PluginInstallRunner = (
 	manifest: PluginManifest,
 	manifestUrl?: string,
-	options?: {
-		signal?: AbortSignal;
-		expectedInstalledRevision?: number;
-		onProgress?: (progress: {
-			stage: PluginInstallStage;
-			percent: number;
-			message?: string;
-		}) => void;
-	}
+	options?: PluginInstallOptions
 ) => Promise<boolean | void>;
 
 export interface OfficialPluginInstallQueueDeps {

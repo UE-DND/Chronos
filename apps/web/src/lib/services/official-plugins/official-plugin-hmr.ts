@@ -1,16 +1,10 @@
+import type { PluginHotUpdate } from './official-plugin-types';
 import type { OfficialPluginService } from './official-plugin-service';
 import type { ChronosEngine, Disposable, PluginManifest } from '@chronos/core';
 
-export interface PluginHmrData {
-	id: string;
-	type?: 'theme' | 'tool' | 'source' | 'codec';
+export interface PluginHmrData extends PluginHotUpdate {
 	rev?: string;
 	costMs: string;
-	manifest?: Record<string, unknown>;
-	code: string | null;
-	cssCode: string | null;
-	colorsJson: string | null;
-	iconThemeJson: string | null;
 }
 
 export interface PluginHmrErrorData {

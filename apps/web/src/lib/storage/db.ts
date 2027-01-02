@@ -1,3 +1,4 @@
+import type { PluginTextAssets } from '#lib/services/official-plugins/official-plugin-types.ts';
 import { storageNamespace } from './storage-namespace';
 import Dexie, { type Table } from 'dexie';
 
@@ -22,31 +23,26 @@ export interface CourseRow {
 	remark: string;
 }
 
-export interface PluginDataRow {
+interface PluginRow {
 	id: string;
 	pluginId: string;
 	key: string;
-	valueJson: string;
 	updatedAt: number;
 }
 
-export interface PluginBinaryRow {
-	id: string;
-	pluginId: string;
-	key: string;
+export interface PluginDataRow extends PluginRow {
+	valueJson: string;
+}
+
+export interface PluginBinaryRow extends PluginRow {
 	mimeType: string;
 	bytes: ArrayBuffer;
-	updatedAt: number;
 }
 
 /** Immutable executable and static plugin resources, referenced by installation metadata. */
-export interface PluginResourceRow {
+export interface PluginResourceRow extends Partial<PluginTextAssets> {
 	id: string;
 	pluginId: string;
-	code?: string | null;
-	cssCode?: string | null;
-	colorsJson?: string | null;
-	iconThemeJson?: string | null;
 }
 
 export interface ImageRow {

@@ -11,17 +11,11 @@ import {
 } from '../../../../../scripts/official-plugin-build/host-context.ts';
 import { declaredDevelopmentLicenses } from '../legal/dev-licenses.ts';
 import { formatThirdPartyLicenses } from '../legal/third-party-license-generator.ts';
-import {
-	buildOfficialPluginAssets,
-	type OfficialPluginBuildResult
-} from '../../../../../scripts/official-plugin-build/build-plugin.ts';
+import type { OfficialPluginBuildResult } from '../../../../../scripts/official-plugin-build/build-plugin.ts';
 import { createDevOfficialPluginBundleMiddleware } from '../../../../../scripts/official-plugin-build/dev-bundle-middleware.ts';
 import { loadDevPluginBuildPayload } from '../../../../../scripts/official-plugin-build/load-dev-build-payload.ts';
-import type { OfficialPluginBuildPaths } from '../../../../../scripts/official-plugin-build/paths.ts';
 
 const DEV_PLUGIN_HMR_BOOTSTRAP_PATH = '/__chronos/dev-plugin-hmr.json';
-
-export type PluginHmrPayload = OfficialPluginBuildResult;
 
 export interface ChronosPluginHmrOptions {
 	monorepoRoot: string;
@@ -50,26 +44,7 @@ function resolveHostVersion(monorepoRoot: string, override?: string): string {
 	return packageJson.version;
 }
 
-export async function buildSingleOfficialPlugin(
-	plugin: OfficialPluginDef,
-	root: string,
-	createAliasRecord: (root?: string) => Record<string, string>,
-	releaseVersion = '0.0.0-dev',
-	_logger?: Logger,
-	rev?: string,
-	paths?: OfficialPluginBuildPaths
-): Promise<PluginHmrPayload> {
-	return buildOfficialPluginAssets(plugin, {
-		root,
-		releaseVersion,
-		createAliasRecord,
-		mode: 'dev',
-		rev,
-		paths
-	});
-}
-
-function publicPayload(payload: PluginHmrPayload) {
+function publicPayload(payload: OfficialPluginBuildResult) {
 	const {
 		inputs: _inputs,
 		licenses: _licenses,
@@ -82,7 +57,7 @@ function publicPayload(payload: PluginHmrPayload) {
 
 function sendPluginHmrUpdate(
 	server: ViteDevServer,
-	payload: PluginHmrPayload,
+	payload: OfficialPluginBuildResult,
 	costMs: string
 ): void {
 	server.ws.send({
@@ -115,7 +90,7 @@ export function chronosPluginHmrPlugin(options: ChronosPluginHmrOptions): Plugin
 				createAliasRecord,
 				environment: context?.environment
 			});
-			const latest = new Map<string, PluginHmrPayload>();
+			const latest = new Map<string, OfficialPluginBuildResult>();
 			let disposed = false;
 			const refreshHost = () => {
 				if (context) writeHostBuildContext(monorepoRoot, context, [...latest.values()]);
@@ -149,7 +124,7 @@ export function chronosPluginHmrPlugin(options: ChronosPluginHmrOptions): Plugin
 
 				const payloads = plugins
 					.map((plugin) => loadDevPluginBuildPayload(plugin, monorepoRoot))
-					.filter((payload): payload is PluginHmrPayload => payload != null)
+					.filter((payload): payload is OfficialPluginBuildResult => payload != null)
 					.map((payload) => ({
 						...publicPayload(payload),
 						costMs: '0'
