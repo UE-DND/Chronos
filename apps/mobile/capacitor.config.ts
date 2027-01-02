@@ -13,14 +13,13 @@ const config: CapacitorConfig = {
 		errorPath: 'webview-error.html'
 	},
 	plugins: {
-		SplashScreen: {
-			launchShowDuration: 2000,
-			launchAutoHide: false,
-			backgroundColor: '#00000000',
-			showSpinner: false
+		SystemBars: {
+			// Match app.html before the WebView has parsed its viewport meta tag.
+			initialViewportFitValueHint: 'cover'
 		},
-		StatusBar: {
-			overlaysWebView: true
+		SplashScreen: {
+			// Hand off to the HTML fallback even if startup fails before the bridge is ready.
+			launchShowDuration: 2000
 		}
 	}
 };

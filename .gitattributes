@@ -7,4 +7,5 @@
 **/project.inlang/cache/** linguist-generated
 apps/web/src/lib/theme/generated-colors.css linguist-generated
 
+apps/mobile/android/gradlew.bat whitespace=cr-at-eol
 pnpm-lock.yaml text eol=lf

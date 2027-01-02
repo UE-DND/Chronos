@@ -1,9 +1,8 @@
 import { createAndroidUpdateAction, flushAndroidUpdateEvents } from './android-updater';
 import { createIosUpdateAction } from './ios-updater';
 import { createAndroidClassNotifications } from './class-notifications';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { StatusBar, Style } from '@capacitor/status-bar';
 import { App } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { Share } from '@capacitor/share';
@@ -267,30 +266,6 @@ export function initMobilePlatform(callbacks?: HostPlatformInitCallbacks): () =>
 	};
 }
 
-export async function syncMobileStatusBarStyle(isDark: boolean): Promise<void> {
-	if (!isCapacitorNative() || !Capacitor.isPluginAvailable('StatusBar')) return;
-	try {
-		await StatusBar.setStyle({
-			style: isDark ? Style.Dark : Style.Light
-		});
-		if (Capacitor.getPlatform() === 'android') {
-			await StatusBar.setOverlaysWebView({ overlay: true });
-			await StatusBar.setBackgroundColor({ color: '#00000000' });
-		}
-	} catch {
-		// Ignore status bar sync failures
-	}
-}
-
-export async function hideMobileSplashScreen(): Promise<void> {
-	if (!isCapacitorNative() || !Capacitor.isPluginAvailable('SplashScreen')) return;
-	try {
-		await SplashScreen.hide();
-	} catch {
-		// Ignore splash screen hide failures
-	}
-}
-
 export async function shareFileWithMobile(
 	filename: string,
 	content: string | Uint8Array,
@@ -330,6 +305,7 @@ export async function shareFileWithMobile(
 export function createMobilePlatformAdapter(): HostPlatformAdapter {
 	const isNative = isCapacitorNative();
 	const platformType = resolvePlatformType();
+	let splashDismissed = false;
 
 	return {
 		id: 'mobile',
@@ -340,10 +316,17 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 		classNotifications: platformType === 'android' ? createAndroidClassNotifications() : undefined,
 		init: initMobilePlatform,
 		syncTheme(isDark: boolean) {
-			void syncMobileStatusBarStyle(isDark);
+			if (!isNative) return;
+			void SystemBars.setStyle({
+				style: isDark ? SystemBarsStyle.Dark : SystemBarsStyle.Light
+			}).catch((error) => console.error('[mobile] Failed to update system bars', error));
 		},
 		hideBootSplash() {
-			void hideMobileSplashScreen();
+			if (!isNative || splashDismissed) return;
+			splashDismissed = true;
+			void SplashScreen.hide().catch((error) =>
+				console.error('[mobile] Failed to hide splash screen', error)
+			);
 		},
 		updateBackState: updateMobileBackState,
 		shareFile: shareFileWithMobile,

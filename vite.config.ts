@@ -154,9 +154,8 @@ export default defineConfig({
 			'mobile:build': {
 				command:
 					'CHRONOS_DEPLOY_TARGET=mobile CHRONOS_DISTRIBUTION=mobile node --experimental-strip-types apps/web/scripts/run-host.ts build && vp run --filter @chronos/mobile sync',
-				cache: {
-					env: ['CHRONOS_*', 'PUBLIC_*', 'VITE_*', 'NODE_ENV', 'SOURCE_DATE_EPOCH']
-				}
+				// Sync updates native projects and plugin sources outside the web build output.
+				cache: false
 			},
 			'mobile:sync': {
 				command: 'vp run --filter @chronos/mobile sync',
@@ -214,6 +213,7 @@ export default defineConfig({
 	},
 	lint: {
 		ignorePatterns: [
+			'apps/mobile/ios/App/CapApp-SPM/symlinks/**',
 			'apps/web/static/official-plugins/bundles/**',
 			'**/*.bundle.js',
 			'dist/**',

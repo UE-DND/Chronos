@@ -66,6 +66,8 @@ vi.mock('@capacitor/clipboard', () => ({
 
 vi.mock('@capacitor/core', () => ({
 	registerPlugin: vi.fn(() => mockUpdater),
+	SystemBars: { setStyle: vi.fn().mockResolvedValue(undefined) },
+	SystemBarsStyle: { Dark: 'DARK', Light: 'LIGHT' },
 	CapacitorHttp: mockCapacitorHttp,
 	CapacitorCookies: mockCapacitorCookies,
 	Capacitor: {
@@ -91,15 +93,6 @@ vi.mock('@capacitor/haptics', () => ({
 	NotificationType: { Success: 'SUCCESS', Warning: 'WARNING', Error: 'ERROR' }
 }));
 
-vi.mock('@capacitor/status-bar', () => ({
-	StatusBar: {
-		setStyle: vi.fn(),
-		setOverlaysWebView: vi.fn(),
-		setBackgroundColor: vi.fn()
-	},
-	Style: { Dark: 'DARK', Light: 'LIGHT' }
-}));
-
 vi.mock('@capacitor/app', () => ({
 	App: mockApp
 }));
@@ -108,7 +101,7 @@ vi.mock('@capacitor/app-launcher', () => ({ AppLauncher: mockAppLauncher }));
 
 vi.mock('@capacitor/splash-screen', () => ({
 	SplashScreen: {
-		hide: vi.fn()
+		hide: vi.fn().mockResolvedValue(undefined)
 	}
 }));
 
