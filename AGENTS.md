@@ -13,7 +13,7 @@ Chronos is a microkernel, plugin-driven timetable PWA and mobile app built with 
 ## Svelte, TypeScript and localization
 
 - Target strict TypeScript (`tsconfig.json`: `strict: true`, `checkJs: true`), include explicit file extensions on `#lib/*` imports in `apps/web`, and follow root `vite.config.ts` `fmt` (tabs, single quotes, no trailing commas, `printWidth: 100`, Tailwind sorting) and `lint` (`typeAware`, `typeCheck`, no floating/misused promises, `eqeqeq` or `debugger`).
-- Write Svelte 5 Runes (`runes: true`). For behavior, framework or architecture changes, follow `.agents/skills/tobelazy/SKILL.md` (and `.agents/docs/adr/README.md` / `CONTRIBUTING.md` for deeper guidance), and validate Svelte logic changes with `svelte-autofixer` (Svelte MCP or `vpx @sveltejs/mcp`).
+- Write Svelte 5 Runes (`runes: true`). For behavior, framework or architecture changes, consult `.agents/docs/adr/README.md` and `CONTRIBUTING.md` for deeper guidance, and validate Svelte logic changes with `svelte-autofixer` (Svelte MCP or `vpx @sveltejs/mcp`).
 - Keep `zh-cn` and `en` in sync. Route host UI copy through `hostT` and `apps/web/src/lib/i18n/host-messages/{zh-cn,en}.ts` (`HOST_MESSAGES`), and plugin copy through `t` / `pluginText` in each plugin's `I18nCatalog`; do not edit generated `apps/web/src/lib/paraglide` files.
 
 ## Code discipline and testing
