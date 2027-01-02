@@ -133,7 +133,7 @@
 					</p>
 				{/if}
 				{#each timetables as timetable (timetable.id)}
-					{@const isActive = currentTimetableId === timetable.id}
+					{const isActive = $derived(currentTimetableId === timetable.id)}
 					<SelectableOption
 						name="current-timetable"
 						label={timetable.name}

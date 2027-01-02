@@ -232,7 +232,7 @@
 
 	<MineSection title={hostT('display.section.layout')}>
 		{#each layoutOptions as option (option.mode)}
-			{@const selected = layoutMode === option.mode}
+			{const selected = $derived(layoutMode === option.mode)}
 			<MineRow
 				label={true}
 				title={option.label}
@@ -268,7 +268,7 @@
 
 	<MineSection title={hostT('display.section.capsule')}>
 		{#each capsuleCornerOptions as option (option.mode)}
-			{@const selected = capsuleCornerStyle === option.mode}
+			{const selected = $derived(capsuleCornerStyle === option.mode)}
 			<MineRow label={true} title={option.label}>
 				{#snippet trailing()}
 					<Radio

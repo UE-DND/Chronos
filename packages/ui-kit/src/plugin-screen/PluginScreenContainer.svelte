@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { ChronosUiController } from '../reactivity/chronos-ui-controller';
 	import SchemaForm from '../schema-form/SchemaForm.svelte';
 	import { resolvePluginScreenSlot } from './resolve-plugin-screen-slot';
@@ -70,7 +71,7 @@
 		/>
 	{:else if screenSlot?.schema && pluginProps}
 		<div
-			use:appShellScroll
+			{@attach fromAction(appShellScroll)}
 			class="ui-page-surface secondary-scroll min-h-0 w-full flex-1 overflow-y-auto p-4"
 		>
 			<div class="ui-section-surface ui-section-surface--comfortable">
@@ -92,7 +93,7 @@
 		</div>
 	{:else}
 		<div
-			use:appShellScroll
+			{@attach fromAction(appShellScroll)}
 			class="ui-page-surface secondary-scroll min-h-0 w-full flex-1 overflow-y-auto p-4"
 		>
 			<div

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	/**
 	 * Flush secondary-page body: optional pinned header, scrollable stack, optional bottom bar.
 	 * Use inside `SecondaryPageShell` with `flush`.
@@ -35,7 +36,7 @@
 	{/if}
 
 	<div
-		use:appShellScroll
+		{@attach fromAction(appShellScroll)}
 		class="ui-page-surface secondary-scroll relative z-0 min-h-0 flex-1 overflow-y-auto"
 	>
 		<div class="ui-screen-stack mx-auto w-full max-w-lg">

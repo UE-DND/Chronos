@@ -158,15 +158,16 @@
 		<section class="ui-section-surface overflow-hidden">
 			<ul class="divide-y divide-outline/10">
 				{#each screen.courseEntries as entry (`${entry.hit.timetableId}-${entry.hit.course.id}`)}
-					{@const paint = resolvePaint(entry.hit)}
-					{@const timeRange = entry.timeRange}
-					{@const periodLabel =
+					{const paint = $derived(resolvePaint(entry.hit))}
+					{const timeRange = $derived(entry.timeRange)}
+					{const periodLabel = $derived(
 						entry.hit.course.startPeriod === entry.hit.course.endPeriod
 							? pt('screen.course.periodSingle', { n: entry.hit.course.startPeriod })
 							: pt('screen.course.periodRange', {
 									start: entry.hit.course.startPeriod,
 									end: entry.hit.course.endPeriod
-								})}
+								})
+					)}
 					<li>
 						{#snippet courseRowContent()}
 							<div class="flex w-11 shrink-0 flex-col items-center gap-1 self-stretch">

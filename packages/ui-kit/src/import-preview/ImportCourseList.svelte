@@ -37,7 +37,9 @@
 	<div>
 		<ul class="flex flex-wrap gap-2" role="list">
 			{#each visibleCourses as course (course.name)}
-				{@const paint = lookupCoursePaint(paintsByName, { name: course.name }, coursePalette)}
+				{const paint = $derived(
+					lookupCoursePaint(paintsByName, { name: course.name }, coursePalette)
+				)}
 				<li
 					class="course-capsule text-body-small inline-flex max-w-full items-center rounded-capsule border px-2.5 py-1"
 					style:--capsule={paint.background}

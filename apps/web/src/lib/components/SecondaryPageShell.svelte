@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import { ArrowBack } from '#lib/icons/index.ts';
 	import IconButton from '#lib/components/ui/IconButton.svelte';
@@ -80,7 +81,7 @@
 		</main>
 	{:else}
 		<main
-			use:appShellScroll
+			{@attach fromAction(appShellScroll)}
 			class="ui-page-surface secondary-scroll min-h-0 w-full flex-1 overflow-y-auto"
 		>
 			<div class="mx-auto w-full max-w-lg p-4">{@render children?.()}</div>

@@ -47,8 +47,8 @@
 <div class="flex flex-col gap-4">
 	{#each entries as [key, field] (key)}
 		{#if !field.hidden}
-			{@const label = resolveLocalizedText(field.title)}
-			{@const description = resolveLocalizedText(field.description)}
+			{const label = $derived(resolveLocalizedText(field.title))}
+			{const description = $derived(resolveLocalizedText(field.description))}
 			{#if field.type === 'string' || field.type === 'password' || field.type === 'number'}
 				<TextField
 					id="field-{key}"
@@ -80,10 +80,12 @@
 					onchange={(e) => updateField(key, e.currentTarget.checked)}
 				/>
 			{:else if field.type === 'select'}
-				{@const options = (field.options || []).map((opt) => ({
-					label: resolveLocalizedText(opt.label),
-					value: opt.value
-				}))}
+				{const options = $derived(
+					(field.options || []).map((opt) => ({
+						label: resolveLocalizedText(opt.label),
+						value: opt.value
+					}))
+				)}
 				{#if field.presentation === 'radio'}
 					<RadioGroupField
 						id="field-{key}"

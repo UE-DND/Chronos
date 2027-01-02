@@ -21,11 +21,10 @@
 </script>
 
 {#if draft}
-	{@const totalWeeks = Math.max(
-		1,
-		draft.academicConfig.endWeek - draft.academicConfig.startWeek + 1
+	{const totalWeeks = $derived(
+		Math.max(1, draft.academicConfig.endWeek - draft.academicConfig.startWeek + 1)
 	)}
-	{@const totalWeeksMax = Math.max(MAX_TOTAL_WEEKS, totalWeeks)}
+	{const totalWeeksMax = $derived(Math.max(MAX_TOTAL_WEEKS, totalWeeks))}
 	<div class="space-y-4">
 		<FormCard>
 			<TextField

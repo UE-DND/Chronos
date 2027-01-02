@@ -98,9 +98,9 @@
 			aria-label={hostT('transfer.import.sourcesAria')}
 		>
 			{#each availableSlots as slot, index (slot.id)}
-				{@const title = resolveLocalizedText(slot.title)}
-				{@const badge = resolveLocalizedText(slot.badge)}
-				{@const isSelected = activeSlotId === slot.id}
+				{const title = $derived(resolveLocalizedText(slot.title))}
+				{const badge = $derived(resolveLocalizedText(slot.badge))}
+				{const isSelected = $derived(activeSlotId === slot.id)}
 				<button
 					type="button"
 					id={importSegments[index].id}

@@ -105,13 +105,14 @@
 	{@attach pagerAttach}
 >
 	{#each pages as { week, key } (key)}
-		{@const displayedWeek =
+		{const displayedWeek = $derived(
 			week === paintWeek && scrubbing
 				? screenState.displayedWeek
-				: pager.state.modelWeek(week, paintWeek)}
+				: pager.state.modelWeek(week, paintWeek)
+		)}
 		<div class="timetable-week-page">
 			{#if displayedWeek !== null}
-				{@const models = screenState.weekViewport?.(displayedWeek)}
+				{const models = $derived(screenState.weekViewport?.(displayedWeek))}
 				{#if models}
 					<TimetableGrid
 						{displayedWeek}

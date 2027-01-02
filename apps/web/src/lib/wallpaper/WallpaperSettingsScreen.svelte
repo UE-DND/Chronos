@@ -137,7 +137,7 @@
 <div class="flex flex-col gap-5">
 	<MineSection title={hostT('display.section.themeAppearance')}>
 		{#each themeOptions as option (option.mode)}
-			{@const selected = themeMode === option.mode}
+			{const selected = $derived(themeMode === option.mode)}
 			<MineRow label={true} title={option.label}>
 				{#snippet trailing()}
 					<Radio
@@ -152,7 +152,7 @@
 
 	<MineSection title={hostT('wallpaper.themes.installed')}>
 		{#each colorSchemeOptions as option (option.id)}
-			{@const selected = visualThemeId === option.id}
+			{const selected = $derived(visualThemeId === option.id)}
 			<MineRow label={true} title={option.label} supporting={option.description}>
 				{#snippet trailing()}
 					<Radio
@@ -198,7 +198,7 @@
 	</MineSection>
 	<MineSection title={hostT('wallpaper.source.label')}>
 		{#each sources as mode (mode)}
-			{@const disabled = savingSource || (mode === 'theme' && !selectedTheme?.wallpaper)}
+			{const disabled = $derived(savingSource || (mode === 'theme' && !selectedTheme?.wallpaper))}
 			<MineRow
 				label
 				title={hostT(`wallpaper.source.${mode}`)}

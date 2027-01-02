@@ -693,8 +693,10 @@
 				{/each}
 				{#if capsuleLayoutReady}
 					{#each placements.items as item (item.key)}
-						{@const span = item.geometry.endPeriod - item.geometry.startPeriod + 1}
-						{@const isConcealed = item.kind === 'course' && isCourseConcealed(item.course.id)}
+						{const span = $derived(item.geometry.endPeriod - item.geometry.startPeriod + 1)}
+						{const isConcealed = $derived(
+							item.kind === 'course' && isCourseConcealed(item.course.id)
+						)}
 						<div
 							class="absolute box-border overflow-hidden transition-transform duration-200 ease-out {isConcealed
 								? 'opacity-0'
@@ -728,15 +730,16 @@
 					{/each}
 				{/if}
 				{#if dropPreview}
-					{@const span = dropPreview.course.endPeriod - dropPreview.course.startPeriod + 1}
-					{@const periodEnd = dropPreview.targetStartPeriod + span - 1}
-					{@const periodLabel =
+					{const span = $derived(dropPreview.course.endPeriod - dropPreview.course.startPeriod + 1)}
+					{const periodEnd = $derived(dropPreview.targetStartPeriod + span - 1)}
+					{const periodLabel = $derived(
 						dropPreview.targetStartPeriod === periodEnd
 							? hostT('timetable.reorder.periodSingle', { n: dropPreview.targetStartPeriod })
 							: hostT('timetable.reorder.periodRange', {
 									start: dropPreview.targetStartPeriod,
 									end: periodEnd
-								})}
+								})
+					)}
 					<div
 						class="timetable-drop-preview pointer-events-none absolute z-20 box-border transition-[top,left,transform] duration-100 ease-out"
 						style:top="calc(var(--row-height) * {dropPreview.targetStartPeriod - 1})"
@@ -767,15 +770,17 @@
 </div>
 
 {#snippet courseCard(placed: PlacedCourseCapsule, displayCorners: CapsuleCorners)}
-	{@const isCurrent = isCurrentCourseCapsule({
-		displayModel: placed.displayModel,
-		isCurrentWeek,
-		todayDayOfWeek,
-		currentPeriodIndex: effectivePeriodIndex
-	})}
-	{@const colors = placed.colors}
-	{@const pluginBadges = courseBadges[placed.course.id] ?? []}
-	{@const badgeText = placed.badgeLabel || pluginBadges[0]?.text}
+	{const isCurrent = $derived(
+		isCurrentCourseCapsule({
+			displayModel: placed.displayModel,
+			isCurrentWeek,
+			todayDayOfWeek,
+			currentPeriodIndex: effectivePeriodIndex
+		})
+	)}
+	{const colors = $derived(placed.colors)}
+	{const pluginBadges = $derived(courseBadges[placed.course.id] ?? [])}
+	{const badgeText = $derived(placed.badgeLabel || pluginBadges[0]?.text)}
 	<button
 		type="button"
 		draggable="false"

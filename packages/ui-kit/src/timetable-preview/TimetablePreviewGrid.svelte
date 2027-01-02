@@ -224,7 +224,7 @@
 						{/if}
 					{/each}
 					{#each placements as item (item.key)}
-						{@const span = item.geometry.endPeriod - item.geometry.startPeriod + 1}
+						{const span = $derived(item.geometry.endPeriod - item.geometry.startPeriod + 1)}
 						<div
 							class="absolute box-border overflow-hidden"
 							style:top="calc((var(--row-height) * {item.geometry.startPeriod - 1}))"
@@ -233,9 +233,10 @@
 							style:height="calc(var(--row-height) * {span})"
 						>
 							{#if item.kind === 'overlap-placeholder'}
-								{@const overlapClass =
-									'flex h-full w-full items-center justify-center border border-outline-variant/50 bg-surface-variant p-2 text-center'}
-								{@const overlapStyle = capsuleCornerAttrs(item.corners).style}
+								{const overlapClass = $derived(
+									'flex h-full w-full items-center justify-center border border-outline-variant/50 bg-surface-variant p-2 text-center'
+								)}
+								{const overlapStyle = $derived(capsuleCornerAttrs(item.corners).style)}
 								{#snippet overlapLabel()}
 									<span class="text-on-surface-variant" style:font-size="{item.placeholderPx}px">
 										{hostTranslate('timetable.grid.overlap', { count: item.count })}
@@ -254,15 +255,23 @@
 									<div class={overlapClass} style={overlapStyle}>{@render overlapLabel()}</div>
 								{/if}
 							{:else}
-								{@const badgeText = item.badgeLabel || courseBadges[item.course.id]?.[0]?.text}
-								{@const isCurrent = isCurrentCourseCapsule({
-									displayModel: item.displayModel,
-									isCurrentWeek,
-									todayDayOfWeek,
-									currentPeriodIndex: effectivePeriodIndex
-								})}
-								{@const capsuleClass = `course-capsule ${interactive ? 'course-capsule--pressable ' : ''}flex h-full min-h-0 w-full flex-col overflow-hidden border p-2 text-left ${item.displayModel.isHolidayMuted ? 'opacity-40' : item.displayModel.isInDisplayedWeek ? '' : 'opacity-45'}`}
-								{@const capsuleStyle = `${capsuleCornerAttrs(item.corners).style}; --capsule: ${item.colors.background}; --capsule-fg: ${item.colors.text}`}
+								{const badgeText = $derived(
+									item.badgeLabel || courseBadges[item.course.id]?.[0]?.text
+								)}
+								{const isCurrent = $derived(
+									isCurrentCourseCapsule({
+										displayModel: item.displayModel,
+										isCurrentWeek,
+										todayDayOfWeek,
+										currentPeriodIndex: effectivePeriodIndex
+									})
+								)}
+								{const capsuleClass = $derived(
+									`course-capsule ${interactive ? 'course-capsule--pressable ' : ''}flex h-full min-h-0 w-full flex-col overflow-hidden border p-2 text-left ${item.displayModel.isHolidayMuted ? 'opacity-40' : item.displayModel.isInDisplayedWeek ? '' : 'opacity-45'}`
+								)}
+								{const capsuleStyle = $derived(
+									`${capsuleCornerAttrs(item.corners).style}; --capsule: ${item.colors.background}; --capsule-fg: ${item.colors.text}`
+								)}
 								{#if interactive}
 									<button
 										type="button"

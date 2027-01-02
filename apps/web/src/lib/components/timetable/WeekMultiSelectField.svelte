@@ -142,7 +142,7 @@
 		oncontextmenu={(event) => event.preventDefault()}
 	>
 		{#each availableWeeks as week (week)}
-			{@const selected = draftWeeks.includes(week)}
+			{const selected = $derived(draftWeeks.includes(week))}
 			<button
 				type="button"
 				role="checkbox"

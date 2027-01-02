@@ -109,8 +109,8 @@
 	{:else}
 		<nav aria-label={hostT('ui.nav.main')} class="flex items-center">
 			{#each displayedTabs as tab (tab.id)}
-				{@const active = activeTabId === tab.id}
-				{@const icon = resolveTabIcon(tab, active)}
+				{const active = $derived(activeTabId === tab.id)}
+				{const icon = $derived(resolveTabIcon(tab, active))}
 				<button
 					type="button"
 					role="tab"
@@ -126,7 +126,7 @@
 							: ''}"
 					>
 						{#if icon?.kind === 'component'}
-							{@const Icon = icon.component}
+							{const Icon = $derived(icon.component)}
 							<Icon class={shellIconSizeClass()} />
 						{:else if icon?.kind === 'svg'}
 							<ShellSvgIcon

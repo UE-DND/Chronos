@@ -31,7 +31,7 @@
 	<div class="flex flex-col gap-5 px-4 py-2">
 		<MineSection title={hostT('display.section.locale')}>
 			{#each APP_LOCALES as option (option.id)}
-				{@const selected = activeLocale === option.id}
+				{const selected = $derived(activeLocale === option.id)}
 				<MineRow
 					label={true}
 					title={hostT(option.id === 'en' ? 'display.locale.en' : 'display.locale.zh-cn')}

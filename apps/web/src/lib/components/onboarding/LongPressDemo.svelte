@@ -78,7 +78,7 @@
 			</div>
 		{/if}
 	</div>
-	<div class="confirm-overlay" class:open={state.pendingDelete !== null}>
+	<div class={['confirm-overlay', { open: state.pendingDelete !== null }]}>
 		<div class="confirm-sheet">
 			<WeekDeleteConfirmation
 				courseName={state.pendingDelete?.name ?? hostT('onboarding.longPress.coursePrimary')}

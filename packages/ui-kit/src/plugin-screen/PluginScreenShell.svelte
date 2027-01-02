@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { appShellScroll } from '../actions/app-scroll';
@@ -39,7 +40,7 @@
 		</header>
 	{/if}
 
-	<div use:appShellScroll class={scrollClass}>
+	<div {@attach fromAction(appShellScroll)} class={scrollClass}>
 		<div class={contentClass}>
 			{#if header && compactLandscape.current}
 				<section class={compactHeaderClass}>

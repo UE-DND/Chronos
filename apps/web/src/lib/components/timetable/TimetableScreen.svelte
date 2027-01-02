@@ -145,8 +145,8 @@
 </div>
 
 {#if pendingWeekDelete && WeekDeleteConfirmation && BottomSheet}
-	{@const DeleteConfirm = WeekDeleteConfirmation}
-	{@const Sheet = BottomSheet}
+	{const DeleteConfirm = $derived(WeekDeleteConfirmation)}
+	{const Sheet = $derived(BottomSheet)}
 	<DeleteConfirm
 		courseName={pendingWeekDelete.course.name}
 		week={pendingWeekDelete.week}

@@ -16,7 +16,7 @@
 	} = $props();
 </script>
 
-<div class="adaptive-edge-bar adaptive-edge-bar--{kind}" class:alert>
+<div class={['adaptive-edge-bar', `adaptive-edge-bar--${kind}`, { alert }]}>
 	<div class="adaptive-edge-bar-top">
 		{@render top?.()}
 	</div>

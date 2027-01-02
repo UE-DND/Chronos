@@ -225,7 +225,7 @@
 
 	<div class="divide-y divide-outline-variant/40 rounded-3xl border border-border/60 bg-surface">
 		{#each value as period, pos (period.index)}
-			{@const problem = problemByIndex.get(period.index)}
+			{const problem = $derived(problemByIndex.get(period.index))}
 			<button
 				type="button"
 				class="flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left"

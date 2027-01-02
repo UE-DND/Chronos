@@ -159,9 +159,9 @@
 					)}
 					<div class="ui-section-surface [&>*+*]:border-t [&>*+*]:border-border/40">
 						{#each screen.state.activeInstallTasks as task (task.pluginId)}
-							{@const manifest = task.manifest}
-							{@const name = resolveManifestText(manifest.name)}
-							{@const desc = resolveManifestText(manifest.description)}
+							{const manifest = $derived(task.manifest)}
+							{const name = $derived(resolveManifestText(manifest.name))}
+							{const desc = $derived(resolveManifestText(manifest.description))}
 							<div
 								class="ui-row-state flex items-center justify-between gap-3 p-3 transition-colors"
 							>
@@ -216,11 +216,13 @@
 				{:else}
 					<div class="ui-section-surface [&>*+*]:border-t [&>*+*]:border-border/40">
 						{#each screen.state.installedRecords as record (record.manifest.id)}
-							{@const name = resolveManifestText(record.manifest.name)}
-							{@const desc = resolveManifestText(record.manifest.description)}
-							{@const meta = getPluginCategoryMeta(resolvePluginCatalogCategory(record.manifest))}
-							{@const isBusy = screen.state.operatingPluginId === record.manifest.id}
-							{@const update = screen.state.updateStatuses[record.manifest.id]}
+							{const name = $derived(resolveManifestText(record.manifest.name))}
+							{const desc = $derived(resolveManifestText(record.manifest.description))}
+							{const meta = $derived(
+								getPluginCategoryMeta(resolvePluginCatalogCategory(record.manifest))
+							)}
+							{const isBusy = $derived(screen.state.operatingPluginId === record.manifest.id)}
+							{const update = $derived(screen.state.updateStatuses[record.manifest.id])}
 							<div
 								class="ui-row-state flex items-center justify-between gap-3 p-3 transition-colors"
 							>
@@ -276,7 +278,7 @@
 										{/if}
 									{/if}
 									{#if record.manifest.configSchema}
-										{@const configSchema = record.manifest.configSchema}
+										{const configSchema = $derived(record.manifest.configSchema)}
 										<div class="flex items-center gap-1.5">
 											<Button
 												variant="outlined"
@@ -347,7 +349,7 @@
 				{:else}
 					<div class="flex flex-col gap-5">
 						{#each groupedCatalogManifests as group (group.category)}
-							{@const groupMeta = getPluginCategoryMeta(group.category)}
+							{const groupMeta = $derived(getPluginCategoryMeta(group.category))}
 							<div class="flex flex-col gap-2">
 								<div class="px-1">
 									<h3 class="text-label-large font-command font-medium text-on-surface">
@@ -356,10 +358,10 @@
 								</div>
 								<div class="ui-section-surface [&>*+*]:border-t [&>*+*]:border-border/40">
 									{#each group.entries as entry (entry.manifest.id)}
-										{@const manifest = entry.manifest}
-										{@const name = resolveManifestText(manifest.name)}
-										{@const desc = resolveManifestText(manifest.description)}
-										{@const installed = screen.isInstalled(manifest.id)}
+										{const manifest = $derived(entry.manifest)}
+										{const name = $derived(resolveManifestText(manifest.name))}
+										{const desc = $derived(resolveManifestText(manifest.description))}
+										{const installed = $derived(screen.isInstalled(manifest.id))}
 										<div
 											class="ui-row-state flex items-center justify-between gap-3 p-3 transition-colors"
 										>

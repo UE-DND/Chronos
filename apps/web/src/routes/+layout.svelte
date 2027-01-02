@@ -191,18 +191,19 @@
 	<div
 		class={[
 			'shell-root relative col-start-1 row-start-1 h-full min-h-0 w-full bg-canvas text-ink',
-			presentation.state.receded && 'is-receded'
+			presentation.state.receded && 'is-receded',
+			blockShell && 'invisible',
+			(blockShell || presentation.state.frozen) && 'pointer-events-none'
 		]}
-		class:invisible={blockShell}
-		class:pointer-events-none={blockShell || presentation.state.frozen}
 		inert={presentation.state.frozen}
 	>
 		<ShellRouteHost />
 	</div>
 	<div
-		class="secondary-root col-start-1 row-start-1 h-full min-h-0 w-full"
-		class:is-blocked={blockShell}
-		class:invisible={blockShell}
+		class={[
+			'secondary-root col-start-1 row-start-1 h-full min-h-0 w-full',
+			blockShell && 'is-blocked invisible'
+		]}
 	>
 		{@render children()}
 	</div>

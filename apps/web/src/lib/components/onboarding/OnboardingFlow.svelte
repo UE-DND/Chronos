@@ -177,9 +177,10 @@
 {#if shouldRenderOnboarding}
 	<div
 		bind:this={dialogNode}
-		class="app-viewport-overlay fixed inset-x-0 z-[var(--z-onboarding)] flex flex-col bg-canvas text-ink outline-none"
-		class:invisible={!showOnboarding}
-		class:pointer-events-none={!showOnboarding}
+		class={[
+			'app-viewport-overlay fixed inset-x-0 z-[var(--z-onboarding)] flex flex-col bg-canvas text-ink outline-none',
+			!showOnboarding && 'invisible pointer-events-none'
+		]}
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby={stepTitleId}
@@ -327,8 +328,8 @@
 								</p>
 								<div class="grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby={stepTitleId}>
 									{#each layoutOptions as option (option.mode)}
-										{@const selected = layoutMode === option.mode}
-										{@const unavailable = compactLandscape && option.mode === 'compact'}
+										{const selected = $derived(layoutMode === option.mode)}
+										{const unavailable = $derived(compactLandscape && option.mode === 'compact')}
 										<label
 											class="flex min-w-0 flex-col items-center text-center {unavailable
 												? 'cursor-not-allowed opacity-50'

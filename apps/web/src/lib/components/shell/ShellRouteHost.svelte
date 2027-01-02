@@ -134,8 +134,7 @@
 			</div>
 		</div>
 		<div
-			class="shell-tab-bar"
-			class:hidden={presentation.state.skipPaint}
+			class={['shell-tab-bar', { hidden: presentation.state.skipPaint }]}
 			inert={presentation.state.frozen}
 		>
 			<AdaptiveEdgeBar kind="shell" alert={dropActive}>

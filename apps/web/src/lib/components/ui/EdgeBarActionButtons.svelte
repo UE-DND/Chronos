@@ -24,18 +24,18 @@
 			<path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
 		</svg>
 	{:else if typeof icon === 'string'}
-		{@const resolved = resolveShellIcon(icon)}
+		{const resolved = $derived(resolveShellIcon(icon))}
 		{#if resolved?.kind === 'component'}
-			{@const Icon = resolved.component}
+			{const Icon = $derived(resolved.component)}
 			<Icon class="size-6" />
 		{/if}
 	{:else}
-		{@const Icon = icon}
+		{const Icon = $derived(icon)}
 		<Icon class="size-6" />
 	{/if}
 {/snippet}
 
-<div class:vertical={orientation === 'vertical'} class="edge-actions flex w-full gap-2">
+<div class={['edge-actions flex w-full gap-2', { vertical: orientation === 'vertical' }]}>
 	{#each actions as action (action.id)}
 		{#if orientation === 'vertical'}
 			<button

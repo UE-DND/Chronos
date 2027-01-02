@@ -149,9 +149,9 @@
 			</div>
 		{/if}
 		{#each mountedPluginTabs as tab (tab.id)}
-			{@const ownerId = controller.resolveSlotOwner('shell.bottom-bar.tab', tab.id)}
-			{@const pluginSelected = activeTabId === tab.id}
-			{@const pluginActive = !frozen && pluginSelected}
+			{const ownerId = $derived(controller.resolveSlotOwner('shell.bottom-bar.tab', tab.id))}
+			{const pluginSelected = $derived(activeTabId === tab.id)}
+			{const pluginActive = $derived(!frozen && pluginSelected)}
 			<div
 				class={[
 					'shell-tab-panel shell-plugin-tab-panel absolute inset-0 overflow-hidden',

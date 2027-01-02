@@ -2,8 +2,8 @@ import { createPluginInstallationRepository } from '#lib/storage/plugin-installa
 import { createHash } from 'node:crypto';
 import { APP_VERSION, HOST_BUILD } from '#lib/config/app-meta.ts';
 import { readFile } from 'node:fs/promises';
-import { afterAll } from 'vite-plus/test';
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test';
+import { parseHTML } from 'linkedom';
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vite-plus/test';
 import { DEFAULT_USER_PREFERENCES, PREFERENCE_STORAGE_KEYS } from '@chronos/core';
 import {
 	getAppController,
@@ -503,6 +503,14 @@ describe('theme preferences during deferred boot', () => {
 });
 
 beforeEach(() => {
+	// Preinstalled plugins are browser bundles. Svelte initializes DOM operations on import.
+	const window = parseHTML('<html><body></body></html>');
+	vi.stubGlobal('window', window);
+	// Each test owns a single in-memory database, with no other tabs to notify.
+	vi.stubGlobal('BroadcastChannel', undefined);
+	for (const key of ['document', 'Element', 'Node', 'Text'] as const) {
+		vi.stubGlobal(key, window[key]);
+	}
 	vi.stubGlobal('fetch', async (input: string | URL | Request) => {
 		const url = new URL(
 			input instanceof Request ? input.url : input.toString(),
