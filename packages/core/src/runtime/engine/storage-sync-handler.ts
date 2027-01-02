@@ -1,131 +1,157 @@
-import { StorageClearError } from '../../types/services';
-import type { TimetableSelection } from './timetable-selection';
-import { DEFAULT_USER_PREFERENCES } from '../../domain/preferences';
-import type { StorageChangeEvent } from '../../types/env';
-import type { Disposable } from '../../types/services';
-import type { EngineStateHost } from './timetable-actions';
-import type { TimetableSummary } from '../../types/state';
-import type { EngineTimeKeeper } from './engine-time-keeper';
+import {
+	CURRENT_PREFERENCES_SCHEMA_VERSION,
+	DEFAULT_USER_PREFERENCES,
+	isPrepareReminderMinutes,
+	type UserPreferences
+} from '../../domain/preferences';
+import { StorageClearError, type Disposable, type StorageChangeEvent } from '../../types/services';
+import type { ReadonlyUserPreferences } from '../../types/state';
+import { immutableSnapshot } from '../immutable-snapshot';
+import type { TimetablePublication, TimetableState } from './timetable-state';
 
-/** Hydrates engine state from storage and handles cross-tab sync events. */
+/** Coordinates hydration, storage notifications and data resets for one engine. */
 export class StorageSyncHandler {
-	private listGeneration = 0;
+	private subscription?: Disposable;
 	private disposed = false;
+	private preferenceRead = 0;
+	private _preferences: ReadonlyUserPreferences = immutableSnapshot(DEFAULT_USER_PREFERENCES);
 
 	constructor(
-		private readonly host: EngineStateHost,
-		private readonly timeKeeper: EngineTimeKeeper,
-		private readonly selection: TimetableSelection
+		private readonly state: TimetableState,
+		private readonly onPreferencesChanged: () => void
 	) {}
 
-	dispose(): void {
-		this.disposed = true;
-		this.selection.invalidate();
-		this.listGeneration += 1;
+	get preferences() {
+		return this._preferences;
 	}
 
-	async hydrate(): Promise<Disposable | undefined> {
-		const storage = this.host.storage;
-		const generation = ++this.listGeneration;
-		const revision = this.selection.snapshot();
-		const [prefs, activeId] = await Promise.all([
+	private async publishPreferences(
+		preferences: UserPreferences,
+		timetables?: TimetablePublication
+	): Promise<void> {
+		if (this.disposed) return;
+		this.preferenceRead++;
+		const accepted = immutableSnapshot(preferences);
+		this._preferences = accepted;
+		if (timetables) await this.state.publish(timetables);
+		if (this.disposed || accepted !== this._preferences) return;
+		this.onPreferencesChanged();
+		this.state.events.emit('preferences:updated', { preferences: this._preferences });
+	}
+
+	async updatePreferences(patch: Partial<UserPreferences>): Promise<void> {
+		const ownedPatch = immutableSnapshot(patch);
+		if (
+			'classNotificationsEnabled' in ownedPatch &&
+			typeof ownedPatch.classNotificationsEnabled !== 'boolean'
+		)
+			throw new TypeError('classNotificationsEnabled must be a boolean');
+		if ('analyticsEnabled' in ownedPatch && typeof ownedPatch.analyticsEnabled !== 'boolean')
+			throw new TypeError('analyticsEnabled must be a boolean');
+		if (
+			'prepareReminderMinutes' in ownedPatch &&
+			!isPrepareReminderMinutes(ownedPatch.prepareReminderMinutes)
+		)
+			throw new RangeError('prepareReminderMinutes must be 5–60 in steps of 5');
+		const generation = this.state.generation;
+		await this.state.storage.savePreferences(ownedPatch);
+		if (this.disposed || generation !== this.state.generation) return;
+		await this.publishPreferences({
+			...this._preferences,
+			...ownedPatch,
+			schemaVersion: CURRENT_PREFERENCES_SCHEMA_VERSION
+		});
+	}
+
+	async hydrate(): Promise<void> {
+		await this.loadInitialState();
+		if (!this.disposed)
+			this.subscription ??= this.state.storage.onChanged?.((event) => this.handleChange(event));
+	}
+
+	private async loadInitialState(): Promise<void> {
+		const { selection, storage } = this.state;
+		const generation = this.state.generation;
+		let preferenceRead = ++this.preferenceRead;
+		const token = selection.snapshot();
+		let [prefs, activeId] = await Promise.all([
 			storage.getPreferences(),
 			storage.getActiveTimetableId()
 		]);
-		const snapshot = storage.hydrateSnapshot ? await storage.hydrateSnapshot(activeId) : undefined;
-		const [list, storedCurrent] = snapshot
-			? ([snapshot.list, snapshot.current] as const)
-			: await Promise.all([
-					storage.listTimetables(),
-					activeId ? storage.getTimetable(activeId) : null
-				]);
-		let current = storedCurrent;
-
-		if (!this.selection.isCurrent(revision) || this.disposed)
-			return this.subscribeIfActive(storage);
-		if (!current && list[0]) current = await storage.getTimetable(list[0].id);
-		if (!this.selection.isCurrent(revision) || this.disposed)
-			return this.subscribeIfActive(storage);
-
-		await this.selection.change(async () => {
-			if (this.disposed || generation !== this.listGeneration) return;
-			if (current && current.id !== activeId) await storage.setActiveTimetableId(current.id);
-			if (!this.applyTimetableList(list, generation)) return;
-			this.host.setUserPreferences(prefs);
-			if (current) this.host.setCurrentTimetable(current);
-			this.timeKeeper.updateTime();
-			this.timeKeeper.start();
-			if (current) {
-				await this.host.badges.recalculate(current.courses);
-				if (this.disposed || generation !== this.listGeneration) return;
-				this.host.emit('timetable:loaded', { timetable: current });
+		if (!selection.isCurrent(token)) return;
+		const readTimetables = async () => {
+			const revision = this.state.revision;
+			let { list, current } = await this.state.readSnapshot(activeId);
+			if (!current && list[0] && revision === this.state.revision)
+				current = await storage.getTimetable(list[0].id);
+			return { revision, list, current };
+		};
+		let snapshot = await readTimetables();
+		if (!selection.isCurrent(token)) return;
+		await selection.change(async () => {
+			// Edits can commit during either read or while persisting a fallback selection.
+			// Reload only the affected snapshot before publishing both together.
+			while (!this.disposed && generation === this.state.generation) {
+				const { revision, list, current } = snapshot;
+				if (revision !== this.state.revision) {
+					snapshot = await readTimetables();
+				} else if (preferenceRead !== this.preferenceRead) {
+					preferenceRead = this.preferenceRead;
+					prefs = await storage.getPreferences();
+				} else if (current && current.id !== activeId) {
+					activeId = current.id;
+					await storage.setActiveTimetableId(activeId);
+				} else {
+					return this.publishPreferences(prefs, { list, current, source: 'load' });
+				}
 			}
-			this.host.emit('preferences:updated', { preferences: this.host.getUserPreferences() });
 		});
-
-		return this.subscribeIfActive(storage);
 	}
 
-	async handleChange(event: StorageChangeEvent): Promise<void> {
-		const storage = this.host.storage;
+	private async handleChange(event: StorageChangeEvent): Promise<void> {
+		const { selection, storage } = this.state;
 		if (event.type === 'preferences') {
-			this.host.setUserPreferences(await storage.getPreferences());
-			this.host.emit('preferences:updated', { preferences: this.host.getUserPreferences() });
+			const read = ++this.preferenceRead;
+			const prefs = await storage.getPreferences();
+			if (read === this.preferenceRead) await this.publishPreferences(prefs);
 		} else if (event.type === 'timetable') {
-			await this.selection.whenSettled();
+			await selection.whenSettled();
 			if (this.disposed) return;
-			const revision = this.selection.snapshot();
-			const generation = ++this.listGeneration;
-			const [list, activeId] = await Promise.all([
-				storage.listTimetables(),
-				storage.getActiveTimetableId()
-			]);
-			const updated = activeId ? await storage.getTimetable(activeId) : null;
-			if (this.disposed || !this.selection.isCurrent(revision)) return;
-			if (!this.applyTimetableList(list, generation)) return;
-			this.host.setCurrentTimetable(updated);
-			this.timeKeeper.updateTime();
-			this.timeKeeper.reschedule();
-			await this.host.badges.recalculate(updated?.courses ?? []);
-			if (this.disposed || !this.selection.isCurrent(revision)) return;
-			this.host.emit('timetable:updated', { timetable: updated });
+			const token = selection.snapshot();
+			const activeId = await storage.getActiveTimetableId();
+			await this.state.synchronize(activeId, () => selection.isCurrent(token), 'notification');
 		}
 	}
 
 	async clearAllData(): Promise<void> {
-		this.listGeneration += 1;
-		return this.selection.change(async () => {
-			const storage = this.host.storage;
-			let cleanupError: StorageClearError | undefined;
-			if (storage.clearAllData) {
-				try {
-					await storage.clearAllData();
-				} catch (error) {
-					if (!(error instanceof StorageClearError)) throw error;
-					cleanupError = error;
+		this.preferenceRead++;
+		this.state.invalidatePublications();
+		try {
+			await this.state.selection.change(async () => {
+				const { storage } = this.state;
+				let cleanupError: StorageClearError | undefined;
+				if (storage.clearAllData) {
+					try {
+						await storage.clearAllData();
+					} catch (error) {
+						if (!(error instanceof StorageClearError)) throw error;
+						cleanupError = error;
+					}
+				} else {
+					for (const t of await storage.listTimetables()) await storage.deleteTimetable(t.id);
+					await storage.setActiveTimetableId('');
 				}
-			} else {
-				for (const t of await storage.listTimetables()) await storage.deleteTimetable(t.id);
-				await storage.setActiveTimetableId('');
-			}
-			this.host.setCurrentTimetable(null);
-			this.host.setTimetables([]);
-			this.host.setUserPreferences(DEFAULT_USER_PREFERENCES);
-			this.host.emit('timetables:updated', { timetables: [] });
-			this.host.emit('timetable:updated', { timetable: null });
-			this.host.emit('preferences:updated', { preferences: this.host.getUserPreferences() });
-			if (cleanupError) throw cleanupError;
-		});
+				await this.publishPreferences(DEFAULT_USER_PREFERENCES, { current: null, list: [] });
+				if (cleanupError) throw cleanupError;
+			});
+		} finally {
+			this.state.invalidatePublications();
+		}
 	}
 
-	private applyTimetableList(list: TimetableSummary[], generation: number): boolean {
-		if (this.disposed || generation !== this.listGeneration) return false;
-		this.host.setTimetables(list);
-		this.host.emit('timetables:updated', { timetables: list });
-		return true;
-	}
-
-	private subscribeIfActive(storage: EngineStateHost['storage']): Disposable | undefined {
-		return this.disposed ? undefined : storage.onChanged?.((event) => this.handleChange(event));
+	dispose(): void {
+		this.disposed = true;
+		this.subscription?.dispose();
+		this.subscription = undefined;
 	}
 }

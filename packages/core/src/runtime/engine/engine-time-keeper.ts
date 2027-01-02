@@ -7,7 +7,7 @@ import {
 	parsePeriodRanges,
 	type DayClockHandle
 } from '../../algorithms/period-clock';
-import type { Timetable } from '../../domain/timetable';
+import type { ReadonlyTimetable } from '../../types/state';
 import type { EventPipeline } from '../event-pipeline';
 
 /** Manages academic calendar time ticks and day-boundary scheduling. */
@@ -15,12 +15,12 @@ export class EngineTimeKeeper {
 	private dayClock: DayClockHandle | null = null;
 	private frozenNow: Date | null = null;
 	private readonly calendarService = new AcademicCalendarService();
+	activeWeek = 1;
+	currentPeriodIndex: number | null = null;
 
 	constructor(
 		private readonly events: EventPipeline,
-		private readonly getCurrentTimetable: () => Timetable | null,
-		private readonly setActiveWeek: (week: number) => void,
-		private readonly setCurrentPeriodIndex: (index: number | null) => void
+		private readonly getCurrentTimetable: () => ReadonlyTimetable | null
 	) {}
 
 	now(): Date {
@@ -75,8 +75,8 @@ export class EngineTimeKeeper {
 					)
 				: null;
 
-		this.setActiveWeek(currentWeek);
-		this.setCurrentPeriodIndex(currentPeriod);
+		this.activeWeek = currentWeek;
+		this.currentPeriodIndex = currentPeriod;
 
 		this.events.emit('time:tick', {
 			currentWeek,

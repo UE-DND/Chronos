@@ -348,6 +348,76 @@ describe('timetable mutation publication order', () => {
 	const course = (id: string) =>
 		createCourse({ id, name: id, dayOfWeek: 1, startPeriod: 1, endPeriod: 1, weeks: [1] });
 
+	it.each(['success', 'summary failure', 'read failure', 'snapshot failure'] as const)(
+		'keeps a newer edit visible when an overwrite import responds late (%s)',
+		async (outcome) => {
+			const { storage, timetables, engine, write } = await harness('overwrite-import');
+			const { saved, response } = pauseAfterSave(storage);
+			try {
+				const importing = write();
+				await saved.promise;
+				await engine.updateTimetableDetails('existing', { name: 'Edited' });
+				const published: (string | undefined)[] = [];
+				const failures: unknown[] = [];
+				engine.on('timetable:updated', ({ timetable }) => {
+					published.push(timetable?.name);
+				});
+				engine.on('timetables:updated', ({ timetables }) => {
+					published.push(timetables[0]?.name);
+				});
+				engine.on('timetable:switched', ({ timetable }) => {
+					published.push(timetable.name);
+				});
+				engine.on('timetable:followUpFailed', (failure) => {
+					failures.push(failure);
+				});
+				const cause = new Error(outcome);
+				if (outcome === 'summary failure')
+					vi.spyOn(storage, 'listTimetables').mockRejectedValueOnce(cause);
+				if (outcome === 'read failure')
+					vi.spyOn(storage, 'getTimetable').mockRejectedValueOnce(cause);
+				if (outcome === 'snapshot failure')
+					storage.hydrateSnapshot = async () => {
+						throw cause;
+					};
+				response.resolve();
+				await expect(importing).resolves.toMatchObject({ id: 'existing', name: 'Committed' });
+				expect(timetables.get('existing')?.name).toBe('Edited');
+				expect(engine.state.currentTimetable?.name).toBe('Edited');
+				expect(engine.state.timetables[0]?.name).toBe('Edited');
+				expect(published.every((name) => name === 'Edited')).toBe(true);
+				expect(failures).toEqual(
+					outcome === 'success' ? [] : [{ operation: 'import', timetableId: 'existing', cause }]
+				);
+			} finally {
+				response.resolve();
+				engine.dispose();
+			}
+		}
+	);
+
+	it('publishes an overwrite import that commits after an intervening edit', async () => {
+		const { storage, engine, write } = await harness('overwrite-import');
+		const commit = deferred<void>();
+		const save = storage.saveTimetable.bind(storage);
+		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
+			await commit.promise;
+			await save(...args);
+		});
+		try {
+			const importing = write();
+			await engine.updateTimetableDetails('existing', { name: 'Edited' });
+			expect(engine.state.currentTimetable?.name).toBe('Edited');
+			commit.resolve();
+			await importing;
+			expect(engine.state.currentTimetable?.name).toBe('Committed');
+			expect(engine.state.timetables[0]?.name).toBe('Committed');
+		} finally {
+			commit.resolve();
+			engine.dispose();
+		}
+	});
+
 	it('uses the latest committed courses when an earlier mutation response arrives last', async () => {
 		const { storage, engine } = await harness('transactional-update');
 		const { saved, response } = pauseAfterSave(storage);
@@ -429,21 +499,27 @@ describe('timetable mutation publication order', () => {
 		}
 	});
 
-	it('uses the current canonical courses for badges after a newer mutation overtakes its refresh', async () => {
+	it('keeps badges in sync while a slow summary refresh is overtaken by a newer mutation', async () => {
 		const { storage, engine } = await harness('transactional-update');
 		const { started, resume } = pauseRefresh(storage);
+		engine.badges.registerCourseBadge({
+			id: 'name',
+			getBadge: (entry) => ({ id: 'name', text: entry.name })
+		});
 		try {
 			const first = engine.saveCourse(course('a'));
 			await started.promise;
+			expect(engine.badges.getAll()).toEqual({ a: [{ id: 'name', text: 'a' }] });
 			await engine.saveCourse(course('b'));
-			const badges = vi.spyOn(engine.badges, 'recalculate');
+			const expected = {
+				a: [{ id: 'name', text: 'a' }],
+				b: [{ id: 'name', text: 'b' }]
+			};
+			expect(engine.badges.getAll()).toEqual(expected);
 			resume();
 			await first;
 			expect(engine.state.currentTimetable?.courses.map((entry) => entry.id)).toEqual(['a', 'b']);
-			expect(badges).toHaveBeenLastCalledWith([
-				expect.objectContaining({ id: 'a' }),
-				expect.objectContaining({ id: 'b' })
-			]);
+			expect(engine.badges.getAll()).toEqual(expected);
 		} finally {
 			resume();
 			engine.dispose();

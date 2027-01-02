@@ -1,37 +1,16 @@
 import type { Course } from '../../domain/course';
-import { countDistinctCourseNames } from '../../domain/course';
 import { deleteCourseForWeek } from '../../domain/course-delete-week';
 import { rearrangeCourseSchedule } from '../../domain/course-reorder';
 import { createTimetable, type AcademicConfig, type Timetable } from '../../domain/timetable';
-import type { UserPreferences } from '../../domain/preferences';
 import type {
 	ChronosActions,
 	CourseRearrangement,
 	DeleteTimetableResult,
 	TimetableDetailsPatch
 } from '../../types/actions';
-import type { ChronosEvents } from '../../types/context';
-import type { IStorageService } from '../../types/services';
-import type { TimetableSummary } from '../../types/state';
-import type { BadgeManager } from '../badge-manager';
-import type { TimetableSelection } from './timetable-selection';
+import type { TimetableState } from './timetable-state';
 import { immutableSnapshot } from '../immutable-snapshot';
 import { cloneDomainValue } from '../../domain/clone-domain-value';
-
-export interface EngineStateHost {
-	readonly storage: IStorageService;
-	readonly badges: BadgeManager;
-	getCurrentTimetable(): Timetable | null;
-	setCurrentTimetable(timetable: Timetable | null): void;
-	getTimetables(): TimetableSummary[];
-	setTimetables(timetables: TimetableSummary[]): void;
-	getUserPreferences(): UserPreferences;
-	setUserPreferences(preferences: UserPreferences): void;
-	refreshTimetables(): Promise<void>;
-	updateTime(now?: Date): void;
-	rescheduleDayClock(): void;
-	emit<E extends keyof ChronosEvents>(event: E, payload: ChronosEvents[E]): void;
-}
 
 // Ports without transactional mutation (tests and non-browser hosts) share one write queue.
 const mutations = new WeakMap<object, Promise<unknown>>();
@@ -56,68 +35,51 @@ export class TimetableActions implements Pick<
 	| 'deleteCourseForWeek'
 	| 'rearrangeCourse'
 > {
-	private publicationGeneration = 0;
-	private readonly timetablePublicationGenerations = new Map<string, number>();
+	constructor(private readonly state: TimetableState) {}
 
-	constructor(
-		private readonly host: EngineStateHost,
-		private readonly selection: TimetableSelection
-	) {}
-
-	invalidatePublications(timetableId?: string): void {
-		if (timetableId !== undefined) {
-			this.timetablePublicationGenerations.set(
-				timetableId,
-				(this.timetablePublicationGenerations.get(timetableId) ?? 0) + 1
-			);
-			return;
+	private async publishCommitted(
+		saved: Timetable,
+		canPublish: () => boolean,
+		reread: boolean
+	): Promise<void> {
+		if (!canPublish()) return;
+		let timetable = saved;
+		if (reread) {
+			const { storage } = this.state;
+			if (storage.hydrateSnapshot) return this.state.synchronize(saved.id, canPublish, 'edit');
+			// Neither persistence responses nor the subsequent reads are ordered by commit.
+			for (;;) {
+				const revision = this.state.revision;
+				const canonical = await storage.getTimetable(saved.id);
+				if (!canPublish() || !canonical) return;
+				if (revision !== this.state.revision) continue;
+				timetable = canonical;
+				break;
+			}
 		}
-		this.publicationGeneration += 1;
-		this.timetablePublicationGenerations.clear();
-	}
-
-	private capturePublication(timetableId: string): () => boolean {
-		const generation = this.publicationGeneration;
-		const timetableGeneration = this.timetablePublicationGenerations.get(timetableId) ?? 0;
-		return () =>
-			generation === this.publicationGeneration &&
-			timetableGeneration === (this.timetablePublicationGenerations.get(timetableId) ?? 0);
-	}
-
-	private publishSavedTimetable(timetable: Timetable): void {
-		const list = [
-			{
-				id: timetable.id,
-				name: timetable.name,
-				updatedAt: timetable.updatedAt,
-				courseCount: countDistinctCourseNames(timetable.courses)
-			},
-			...this.host.getTimetables().filter((summary) => summary.id !== timetable.id)
-		].sort((a, b) => b.updatedAt - a.updatedAt);
-		this.host.setTimetables(list);
-		this.host.emit('timetables:updated', { timetables: this.host.getTimetables() });
-		if (this.host.getCurrentTimetable()?.id === timetable.id) {
-			this.host.setCurrentTimetable(timetable);
-			this.host.emit('timetable:updated', { timetable: this.host.getCurrentTimetable() });
-		}
+		await this.state.publishSaved(timetable);
+		if (canPublish()) await this.state.refreshList();
 	}
 
 	private async finalizeSavedTimetable(
 		timetable: Timetable,
 		operation: 'create' | 'import',
 		canPublish: () => boolean,
-		alwaysSwitch: boolean
+		overwriteRevision?: number
 	): Promise<Timetable> {
-		if (!canPublish()) return timetable;
 		try {
-			this.publishSavedTimetable(timetable);
-			await this.host.refreshTimetables();
-			if (!canPublish()) return timetable;
-			if (alwaysSwitch || !this.host.getCurrentTimetable())
+			// A concurrent publication may already include edits made after the overwrite committed.
+			const reread = overwriteRevision !== undefined && overwriteRevision !== this.state.revision;
+			await this.publishCommitted(timetable, canPublish, reread);
+			if (canPublish() && (operation === 'import' || !this.state.current))
 				await this.switchTimetable(timetable.id);
 		} catch (cause) {
 			if (!canPublish()) return timetable;
-			this.host.emit('timetable:followUpFailed', { operation, timetableId: timetable.id, cause });
+			this.state.events.emit('timetable:followUpFailed', {
+				operation,
+				timetableId: timetable.id,
+				cause
+			});
 		}
 		return timetable;
 	}
@@ -125,7 +87,7 @@ export class TimetableActions implements Pick<
 	async createTimetable(name: string, config?: Partial<AcademicConfig>): Promise<Timetable> {
 		const input = cloneDomainValue(config);
 		const id = createTimetableId();
-		const canPublish = this.capturePublication(id);
+		const canPublish = this.state.capturePublication(id);
 		const timetable = createTimetable({
 			id,
 			name,
@@ -136,8 +98,8 @@ export class TimetableActions implements Pick<
 				periodTimes: input?.periodTimes ?? []
 			}
 		});
-		await this.host.storage.saveTimetable(immutableSnapshot(timetable));
-		return this.finalizeSavedTimetable(timetable, 'create', canPublish, false);
+		await this.state.storage.saveTimetable(immutableSnapshot(timetable));
+		return this.finalizeSavedTimetable(timetable, 'create', canPublish);
 	}
 
 	async importTimetable(
@@ -146,9 +108,9 @@ export class TimetableActions implements Pick<
 	): Promise<Timetable> {
 		const input = cloneDomainValue(timetable);
 		const importId = createTimetableId();
-		const overwriteId = options.overwriteActive ? this.host.getCurrentTimetable()?.id : undefined;
+		const overwriteId = options.overwriteActive ? this.state.current?.id : undefined;
 		const id = overwriteId ?? importId;
-		const canPublish = this.capturePublication(id);
+		const canPublish = this.state.capturePublication(id);
 		// Codec IDs belong to the preview; persisted courses need globally unique IDs.
 		const toSave = {
 			...input,
@@ -158,53 +120,46 @@ export class TimetableActions implements Pick<
 				id: `${importId}_c_${index + 1}`
 			}))
 		};
-		await this.host.storage.saveTimetable(
+		const overwriteRevision = overwriteId ? this.state.revision : undefined;
+		await this.state.storage.saveTimetable(
 			immutableSnapshot(toSave),
 			overwriteId ? { requireExisting: true } : undefined
 		);
-		return this.finalizeSavedTimetable(toSave, 'import', canPublish, true);
+		return this.finalizeSavedTimetable(toSave, 'import', canPublish, overwriteRevision);
 	}
 
 	async switchTimetable(timetableId: string): Promise<void> {
-		return this.selection.change(() => this.switchSelection(timetableId));
+		return this.state.selection.change(() => this.switchSelection(timetableId));
 	}
 
 	private async switchSelection(timetableId: string): Promise<void> {
-		const previousId = this.host.getCurrentTimetable()?.id ?? null;
-		const timetable = await this.host.storage.getTimetable(timetableId);
+		const { storage } = this.state;
+		let revision = this.state.revision;
+		let timetable = await storage.getTimetable(timetableId);
 		if (!timetable) throw new Error(`Timetable not found: ${timetableId}`);
 
-		await this.host.storage.setActiveTimetableId(timetableId);
-		this.host.setCurrentTimetable(timetable);
-		this.host.updateTime();
-		this.host.rescheduleDayClock();
-		await this.host.badges.recalculate(timetable.courses);
-		this.host.emit('timetable:switched', { previousId, currentId: timetableId, timetable });
+		await storage.setActiveTimetableId(timetableId);
+		while (revision !== this.state.revision) {
+			revision = this.state.revision;
+			timetable = await storage.getTimetable(timetableId);
+			if (!timetable) throw new Error(`Timetable not found: ${timetableId}`);
+		}
+		await this.state.publish({ current: timetable, source: 'switch' });
 	}
 
 	async deleteTimetable(timetableId: string): Promise<DeleteTimetableResult> {
-		return this.selection.change(async () => {
-			if (!(await this.host.storage.getTimetable(timetableId)))
+		return this.state.selection.change(async () => {
+			if (!(await this.state.storage.getTimetable(timetableId)))
 				throw new Error(`Timetable not found: ${timetableId}`);
-			await this.host.storage.deleteTimetable(timetableId);
-			this.invalidatePublications(timetableId);
+			await this.state.storage.deleteTimetable(timetableId);
 			// The deletion is committed. Remove stale state before any fallible follow-up.
-			const wasCurrent = this.host.getCurrentTimetable()?.id === timetableId;
-			const remaining = this.host.getTimetables().filter((t) => t.id !== timetableId);
-			this.host.setTimetables(remaining);
-			this.host.emit('timetables:updated', { timetables: remaining });
-			if (wasCurrent) {
-				this.host.setCurrentTimetable(null);
-				this.host.updateTime();
-				this.host.rescheduleDayClock();
-				this.host.emit('timetable:updated', { timetable: null });
-			}
+			const wasCurrent = this.state.current?.id === timetableId;
 			try {
-				if (wasCurrent) await this.host.badges.recalculate([]);
-				await this.host.refreshTimetables();
+				await this.state.publishDeleted(timetableId);
+				await this.state.refreshList();
 				if (wasCurrent) {
-					await this.host.storage.setActiveTimetableId('');
-					const next = this.host.getTimetables()[0];
+					await this.state.storage.setActiveTimetableId('');
+					const next = this.state.list[0];
 					if (next) await this.switchSelection(next.id);
 				}
 				return { followUpFailed: false };
@@ -225,7 +180,7 @@ export class TimetableActions implements Pick<
 	}
 
 	private targetTimetableId(timetableId?: string): string {
-		const id = timetableId ?? this.host.getCurrentTimetable()?.id;
+		const id = timetableId ?? this.state.current?.id;
 		if (!id) throw new Error('No active timetable to change course');
 		return id;
 	}
@@ -306,10 +261,9 @@ export class TimetableActions implements Pick<
 		timetableId: string,
 		change: (current: Timetable) => Timetable
 	): Promise<void> {
-		const canPublish = this.capturePublication(timetableId);
-		const currentBefore = this.host.getCurrentTimetable();
-		const listBefore = this.host.getTimetables();
-		const storage = this.host.storage;
+		const canPublish = this.state.capturePublication(timetableId);
+		const before = this.state.revision;
+		const storage = this.state.storage;
 		const apply = (current: Timetable): Timetable =>
 			immutableSnapshot({
 				...change(current),
@@ -334,31 +288,16 @@ export class TimetableActions implements Pick<
 			mutations.set(storage, operation);
 			updated = await operation;
 		}
-		if (!canPublish()) return;
-		let published = false;
 		try {
-			// Persistence responses can arrive out of commit order; publish the latest stored value.
-			const canonical = await storage.getTimetable(timetableId);
-			if (!canPublish() || !canonical) return;
-			updated = canonical;
-			this.publishSavedTimetable(updated);
-			published = true;
-			await this.host.refreshTimetables();
-			if (!canPublish()) return;
-			const current = this.host.getCurrentTimetable();
-			if (current?.id !== timetableId) return;
-			this.host.updateTime();
-			this.host.rescheduleDayClock();
-			await this.host.badges.recalculate(current.courses);
+			await this.publishCommitted(updated, canPublish, true);
 		} catch (cause) {
 			if (!canPublish()) return;
-			if (
-				!published &&
-				this.host.getCurrentTimetable() === currentBefore &&
-				this.host.getTimetables() === listBefore
-			)
-				this.publishSavedTimetable(updated);
-			this.host.emit('timetable:followUpFailed', { operation: 'update', timetableId, cause });
+			if (this.state.revision === before) await this.state.publishSaved(updated);
+			this.state.events.emit('timetable:followUpFailed', {
+				operation: 'update',
+				timetableId,
+				cause
+			});
 		}
 	}
 }

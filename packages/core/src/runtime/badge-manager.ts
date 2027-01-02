@@ -32,7 +32,10 @@ export class BadgeManager implements Disposable {
 	private cache: ReadonlyCourseBadges = Object.freeze({});
 	private courses: readonly DeepReadonly<Course>[] = Object.freeze([]);
 
-	constructor(private onBadgesUpdated?: (badges: ReadonlyCourseBadges) => void) {}
+	constructor(
+		private readonly onBadgesUpdated?: (badges: ReadonlyCourseBadges) => void,
+		private readonly activeCourses?: () => readonly DeepReadonly<Course>[] | undefined
+	) {}
 
 	registerCourseBadge(badge: CourseBadgeSlotContribution, ctx?: ChronosContext): Disposable {
 		this.contributions.set(badge.id, { badge, ctx });
@@ -47,7 +50,8 @@ export class BadgeManager implements Disposable {
 	}
 
 	async recalculate(courses: readonly DeepReadonly<Course>[]): Promise<ReadonlyCourseBadges> {
-		this.courses = immutableSnapshot(courses);
+		// The engine already owns its active snapshot. Independent callers still need isolation.
+		this.courses = this.activeCourses?.() === courses ? courses : immutableSnapshot(courses);
 		return this.rebuild();
 	}
 
