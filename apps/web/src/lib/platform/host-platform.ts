@@ -4,10 +4,6 @@ import type {
 	TodayWidgetSnapshot,
 	SelectedAndroidUpdate
 } from '@chronos/core';
-import {
-	createWebClassNotifications,
-	initWebClassNotificationLinks
-} from './web-class-notifications';
 import { getBootPlatformAdapter } from '$chronos-platform-adapter';
 import type { Release } from '../content/releases/release';
 
@@ -130,29 +126,6 @@ export interface HostPlatformAdapter {
 	wrapHttpService?(
 		inner: import('@chronos/core').IHttpService
 	): import('@chronos/core').IHttpService;
-}
-
-export function getDefaultWebPlatform(): HostPlatformAdapter {
-	return {
-		id: 'web',
-		isNative: false,
-		platformType: 'web',
-		supportsPwaInstall: true,
-		shouldShowInstallGuide: true,
-		classNotifications: createWebClassNotifications(),
-		init: initWebClassNotificationLinks,
-		getUpdateAction() {
-			return {
-				mode: 'service-worker',
-				canApplyInApp: true,
-				actionLabelKey: 'about.update.install',
-				async applyUpdate(_release, options) {
-					const { applyUpdateAndReload } = await import('../client/pwa-sw');
-					await applyUpdateAndReload(options);
-				}
-			};
-		}
-	};
 }
 
 let currentPlatform: HostPlatformAdapter | null = null;

@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { fetchLatestProjectRelease } from './release-feed-adapter';
-import {
-	setHostPlatform,
-	resetHostPlatform,
-	getDefaultWebPlatform
-} from '#lib/platform/host-platform.ts';
+import { setHostPlatform, resetHostPlatform } from '#lib/platform/host-platform.ts';
+import { getBootPlatformAdapter } from '#lib/platform/web-platform-adapter.ts';
 
 vi.mock('#lib/config/app-meta.ts', () => ({
 	ANDROID_SIGNING_CERTIFICATE: 'c'.repeat(64),
@@ -38,7 +35,7 @@ const feed = {
 describe('Android release descriptor', () => {
 	it('preserves the full selected artifact and verifies the actual installation', async () => {
 		setHostPlatform({
-			...getDefaultWebPlatform(),
+			...getBootPlatformAdapter(),
 			getAndroidInstallationIdentity: async () => ({
 				packageId: feed.packageId,
 				version: '1.1.2',
@@ -71,7 +68,7 @@ describe('Android release descriptor', () => {
 	});
 	it('rejects a feed for an installation signed with a different certificate', async () => {
 		setHostPlatform({
-			...getDefaultWebPlatform(),
+			...getBootPlatformAdapter(),
 			getAndroidInstallationIdentity: async () => ({
 				packageId: feed.packageId,
 				version: '1.1.2',

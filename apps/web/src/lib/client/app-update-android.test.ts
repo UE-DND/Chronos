@@ -125,9 +125,8 @@ describe('Android automatic APK update detection', () => {
 	}
 
 	it('keeps Service Worker registration and signals enabled for the Web platform', async () => {
-		const { setHostPlatform, getDefaultWebPlatform } =
-			await import('#lib/platform/host-platform.ts');
-		setHostPlatform(getDefaultWebPlatform());
+		const { resetHostPlatform } = await import('#lib/platform/host-platform.ts');
+		resetHostPlatform();
 		const { appUpdateNotice } = await start();
 		expect(mocks.ensurePwaSwRegistered).toHaveBeenCalledOnce();
 		expect(mocks.isSwUpdatePending).toHaveBeenCalledOnce();

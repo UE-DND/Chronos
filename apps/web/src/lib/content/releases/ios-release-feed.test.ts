@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { OFFICIAL_IOS_BUNDLE_ID } from '@chronos/core';
 import { fetchLatestProjectRelease } from './release-feed-adapter';
-import {
-	setHostPlatform,
-	resetHostPlatform,
-	getDefaultWebPlatform
-} from '#lib/platform/host-platform.ts';
+import { setHostPlatform, resetHostPlatform } from '#lib/platform/host-platform.ts';
+import { getBootPlatformAdapter } from '#lib/platform/web-platform-adapter.ts';
 
 vi.mock('#lib/config/app-meta.ts', () => ({
 	ANDROID_SIGNING_CERTIFICATE: '',
@@ -38,7 +35,7 @@ const feed = {
 describe('iOS release descriptor', () => {
 	it('selects the IPA for the installed bundle and profile', async () => {
 		setHostPlatform({
-			...getDefaultWebPlatform(),
+			...getBootPlatformAdapter(),
 			getIosInstallationIdentity: async () => ({
 				bundleId: OFFICIAL_IOS_BUNDLE_ID,
 				version: '1.1.2',
@@ -69,7 +66,7 @@ describe('iOS release descriptor', () => {
 
 	it('blocks a re-signed install whose bundle ID was changed', async () => {
 		setHostPlatform({
-			...getDefaultWebPlatform(),
+			...getBootPlatformAdapter(),
 			getIosInstallationIdentity: async () => ({
 				bundleId: 'com.example.resign',
 				version: '1.1.2',
@@ -110,7 +107,7 @@ describe('iOS release descriptor', () => {
 
 	it('blocks an update that requires a newer iOS version', async () => {
 		setHostPlatform({
-			...getDefaultWebPlatform(),
+			...getBootPlatformAdapter(),
 			getIosInstallationIdentity: async () => ({
 				bundleId: OFFICIAL_IOS_BUNDLE_ID,
 				version: '1.1.2',
