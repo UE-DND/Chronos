@@ -12,7 +12,6 @@
 	import BottomTabBar from '#lib/components/BottomTabBar.svelte';
 	import AdaptiveEdgeBar from '#lib/components/ui/AdaptiveEdgeBar.svelte';
 	import TimetableWeekBadge from '#lib/components/timetable/TimetableWeekBadge.svelte';
-	import MountableSlotOutlet from '@chronos/ui-kit/plugin-screen/MountableSlotOutlet.svelte';
 	import { createPluginUiProps } from '@chronos/ui-kit/plugin-screen/plugin-ui-props.ts';
 	import { resolvePluginScreenSlot } from '@chronos/ui-kit/plugin-screen/resolve-plugin-screen-slot.ts';
 	import {
@@ -20,7 +19,6 @@
 		setEdgeBarActions
 	} from '@chronos/ui-kit/plugin-screen/edge-bar-actions.svelte.ts';
 	import { resolveLocalizedText } from '@chronos/core';
-	import EdgeBarActionButtons from '#lib/components/ui/EdgeBarActionButtons.svelte';
 	import { getAppController } from '#lib/services/app-engine.ts';
 	import { isShellRoute } from '#lib/navigation/routes.ts';
 	import { getNavigationPresentation } from '#lib/navigation/index.ts';
@@ -53,7 +51,7 @@
 	);
 	const pluginRail = $derived(pluginScreenSlot?.landscapeRail);
 	const railProps = $derived(
-		activePluginId
+		compactLandscape && activePluginId && pluginRail
 			? createPluginUiProps(controller, activePluginId, {
 					viewId: 'index',
 					active: !presentation.state.frozen,
@@ -61,6 +59,29 @@
 				})
 			: undefined
 	);
+	const pluginEdgeActions = $derived(
+		compactLandscape && activePluginId ? edgeActions.get(activePluginId) : []
+	);
+	let MountableSlotOutlet = $state.raw<
+		typeof import('@chronos/ui-kit/plugin-screen/MountableSlotOutlet.svelte').default | null
+	>(null);
+	let EdgeBarActionButtons = $state.raw<
+		typeof import('#lib/components/ui/EdgeBarActionButtons.svelte').default | null
+	>(null);
+
+	$effect(() => {
+		if (!(compactLandscape && activePluginId && pluginRail) || MountableSlotOutlet) return;
+		void import('@chronos/ui-kit/plugin-screen/MountableSlotOutlet.svelte').then((module) => {
+			MountableSlotOutlet = module.default;
+		});
+	});
+
+	$effect(() => {
+		if (pluginEdgeActions.length === 0 || EdgeBarActionButtons) return;
+		void import('#lib/components/ui/EdgeBarActionButtons.svelte').then((module) => {
+			EdgeBarActionButtons = module.default;
+		});
+	});
 	const pluginTitle = $derived(
 		resolveLocalizedText(pluginScreenSlot?.title, '', controller.locale)
 	);
@@ -149,18 +170,15 @@
 					{/if}
 				{/snippet}
 				{#snippet content()}
-					{#if compactLandscape && activePluginId && pluginRail && railProps}
+					{#if compactLandscape && activePluginId && pluginRail && railProps && MountableSlotOutlet}
 						{#key activePluginId}
 							<MountableSlotOutlet component={pluginRail} props={railProps} class="w-full" />
 						{/key}
 					{/if}
 				{/snippet}
 				{#snippet bottom()}
-					{#if compactLandscape && activePluginId && edgeActions.get(activePluginId).length}
-						<EdgeBarActionButtons
-							actions={edgeActions.get(activePluginId)}
-							orientation="vertical"
-						/>
+					{#if pluginEdgeActions.length > 0 && EdgeBarActionButtons}
+						<EdgeBarActionButtons actions={pluginEdgeActions} orientation="vertical" />
 					{/if}
 					<BottomTabBar />
 				{/snippet}
