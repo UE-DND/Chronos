@@ -860,7 +860,8 @@ export class OfficialPluginService implements Disposable {
 			manifest.id,
 			async ({ signal }) => {
 				const installed = await this.performInstall(manifest, manifestUrl, { ...options, signal });
-				if (!this.disposed) await this.installedStore.load();
+				// performInstall commits through installedStore.upsert(), which already hydrates the store.
+				if (!this.disposed && !installed) await this.installedStore.load();
 				this.installedStore.notify();
 				return installed;
 			},
