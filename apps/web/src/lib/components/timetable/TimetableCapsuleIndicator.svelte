@@ -41,9 +41,12 @@
 		getStartWeek: () => startWeek,
 		getEndWeek: () => endWeek,
 		getDisplayedWeek: () => displayedWeek,
-		onWeekChange: (week) => screen.setDisplayedWeek(week),
+		onPreview: (week) => screen.previewWeek(week),
 		onTap: jumpToCurrentWeekIfGlass,
-		onScrubCommit: (week) => trackEvent('timetable_week_scrub', { week, trigger: 'scrub' })
+		onScrubCommit: (week) => {
+			screen.setDisplayedWeek(week);
+			trackEvent('timetable_week_scrub', { week, trigger: 'scrub' });
+		}
 	});
 
 	const transitionState = createTransitionStateScheduler();
@@ -157,6 +160,7 @@
 		const id = screenState.currentTimetable?.id;
 		if (id === prevTimetableId) return;
 		prevTimetableId = id;
+		untrack(() => gesture.destroy());
 		pagerPreview?.clearPreview();
 	});
 

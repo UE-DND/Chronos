@@ -2,9 +2,7 @@ import { expect, test } from './fixtures';
 import fixture from '../../packages/core/tests/fixtures/timetable.json' with { type: 'json' };
 import { encodeSharePayload } from '../../packages/plugins/codec-share/src/share-link/chronos-share-link-codec.ts';
 
-test('scrolling vertically and opening a course keep the same week grids mounted', async ({
-	page
-}) => {
+test.beforeEach(async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 740 });
 	await page.clock.setFixedTime(new Date('2026-03-31T12:00:00Z'));
 	await page.addInitScript(() =>
@@ -23,9 +21,14 @@ test('scrolling vertically and opening a course keep the same week grids mounted
 	});
 	await page.goto(`/Chronos/s#${payload}`);
 	await page.getByRole('button', { name: '导入为新课程表', exact: true }).click();
+	await expect(page.locator('.timetable-grid-body')).toHaveCount(3);
+});
+
+test('scrolling vertically and opening a course keep the same week grids mounted', async ({
+	page
+}) => {
 	const pager = page.locator('.timetable-week-pager');
 	const grids = pager.locator('.timetable-grid-body');
-	await expect(grids).toHaveCount(3);
 	const current = pager.locator('.timetable-week-page').nth(4);
 	const region = current.getByRole('region');
 	await region.hover();
@@ -39,4 +42,52 @@ test('scrolling vertically and opening a course keep the same week grids mounted
 	expect(await grids.count()).toBe(3);
 	await page.mouse.up();
 	await expect(page.getByRole('button', { name: '编辑课程', exact: true })).toBeVisible();
+});
+
+test('scrubbing previews the selected week, restores a cancelled scroll and commits the last move', async ({
+	page
+}) => {
+	const pager = page.locator('.timetable-week-pager');
+	const pages = pager.locator('.timetable-week-page');
+	const slider = page.locator('#week-indicator');
+	const title = page.locator('.timetable-week-top-bar p');
+	const origin = pages.nth(4);
+	const region = origin.getByRole('region');
+	await region.evaluate((node) => node.scrollTo(0, 130));
+	await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBe(130);
+	await slider.hover();
+	const box = (await slider.boundingBox())!;
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	const begin = async () => {
+		await slider.hover();
+		await page.mouse.down();
+		await expect(page.locator('.capsule-indicator--expanded')).toBeVisible();
+	};
+	await begin();
+	await page.mouse.move(x + 110, y);
+	await expect(title).toHaveText('第 16 周');
+	await expect(slider).toHaveAttribute('aria-valuenow', '16');
+	await expect(origin).toBeInViewport();
+	await expect(origin.locator('span.timetable-chrome-top-text').first()).toHaveText('15');
+	await expect(origin.getByRole('button', { name: /大学英语/ })).toHaveCount(1);
+	await expect(region).toHaveJSProperty('scrollTop', 0);
+	await slider.dispatchEvent('pointercancel', { pointerId: 1, pointerType: 'mouse' });
+	await page.mouse.up();
+	await expect(title).toContainText('第 5 周');
+	await expect(region).toHaveJSProperty('scrollTop', 130);
+	await expect(origin.getByRole('button', { name: /大学英语/ })).toHaveCount(0);
+
+	await begin();
+	await page.mouse.move(x - 60, y);
+	await expect(title).toHaveText('第 1 周');
+	await page.mouse.move(x + 90, y);
+	await page.mouse.up();
+	await expect(pages.nth(13)).toBeInViewport({ ratio: 0.99 });
+	await expect(title).toHaveText('第 14 周');
+	await expect(pages.nth(13).getByRole('button', { name: /大学英语/ })).toHaveCount(1);
+	await expect(pages.nth(12).getByRole('button', { name: /大学英语/ })).toHaveCount(0);
+	await slider.press('ArrowLeft');
+	await expect(pages.nth(12)).toBeInViewport({ ratio: 0.99 });
+	await expect(title).toHaveText('第 13 周');
 });

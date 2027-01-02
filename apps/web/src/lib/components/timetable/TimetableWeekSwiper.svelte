@@ -40,7 +40,9 @@
 	const periodHighlightEnabled = $derived(
 		shell.controller.userPreferences.currentPeriodHighlightEnabled
 	);
-	const allowPagerTouch = $derived(!screenState.isEditing);
+	const scrubbing = $derived(screenState.isScrubbing);
+	const allowPagerTouch = $derived(!screenState.isEditing && !scrubbing);
+	const scrollPositions = new Map<number, number>();
 
 	let viewport = $state({ width: 0, height: 0 });
 	function updateViewport(width: number, height: number) {
@@ -57,18 +59,19 @@
 		onFirstMove: () => screen.interaction.notePagerFirstMove(),
 		onCompleted: () => trackEvent('timetable_week_swipe')
 	});
-	const paintWeek = $derived(pager.state.paintWeek || screenState.displayedWeek);
+	const paintWeek = $derived(pager.state.paintWeek || screenState.pagerWeek);
 	const pagerContext = $derived({
 		timetableId: screenState.currentTimetable?.id ?? null,
 		startWeek: screenState.startWeek,
 		endWeek: screenState.endWeek,
-		displayedWeek: screenState.displayedWeek,
+		displayedWeek: screenState.pagerWeek,
+		scrubbing,
 		navigationRevision: screenState.navigationRevision,
 		active,
 		allowTouch: allowPagerTouch
 	});
 
-	$effect(() => {
+	$effect.pre(() => {
 		const context = pagerContext;
 		untrack(() => {
 			pager.sync(context);
@@ -90,7 +93,7 @@
 	class={[
 		'timetable-week-pager',
 		{
-			'timetable-week-pager-locked': !allowPagerTouch,
+			'timetable-week-pager-locked': screenState.isEditing,
 			'timetable-week-pager-pending': !pager.state.ready
 		}
 	]}
@@ -99,11 +102,12 @@
 	{#each weeks as week (week)}
 		<div class="timetable-week-page">
 			{#if pager.state.shouldPaint(week, paintWeek)}
-				{@const models = screenState.weekViewport?.(week)}
+				{@const displayedWeek = week === paintWeek && scrubbing ? screenState.displayedWeek : week}
+				{@const models = screenState.weekViewport?.(displayedWeek)}
 				{#if models}
 					<TimetableGrid
-						displayedWeek={week}
-						isCurrentWeek={week === screenState.academicWeek}
+						{displayedWeek}
+						isCurrentWeek={displayedWeek === screenState.academicWeek}
 						currentPeriodIndex={screenState.currentPeriodIndex}
 						scrollPeriodIndex={screenState.scrollPeriodIndex}
 						{periodHighlightEnabled}
@@ -113,6 +117,7 @@
 						drop={screen.drop}
 						{active}
 						gridModel={models.gridModel}
+						{scrollPositions}
 						courseDisplayModels={models.courseDisplayModels}
 						courseBadges={shell.controller.courseBadges}
 						{hasDynamicBackground}

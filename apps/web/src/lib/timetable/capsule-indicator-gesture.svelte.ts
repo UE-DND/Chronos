@@ -7,8 +7,8 @@ export interface CapsuleIndicatorGestureOptions {
 	getStartWeek: () => number;
 	getEndWeek: () => number;
 	getDisplayedWeek: () => number;
-	onWeekChange: (week: number) => void;
-	onScrubCommit?: (week: number, fromWeek: number) => void;
+	onPreview: (week: number | null) => void;
+	onScrubCommit: (week: number) => void;
 	onTap?: () => void;
 	onScrubStartFeedback?: () => void;
 	onWeekStepFeedback?: () => void;
@@ -18,7 +18,7 @@ export function createCapsuleIndicatorGesture({
 	getStartWeek,
 	getEndWeek,
 	getDisplayedWeek,
-	onWeekChange,
+	onPreview,
 	onScrubCommit,
 	onTap,
 	onScrubStartFeedback = () => haptic.heavy(),
@@ -36,7 +36,7 @@ export function createCapsuleIndicatorGesture({
 	let scrubStartWeek = 1;
 	let scrubStepPx = 14;
 
-	const weekChangeRaf = createRafCoalescer(onWeekChange);
+	const weekChangeRaf = createRafCoalescer<number>(onPreview);
 	const triggerStepFeedback = createThrottledCallback(onWeekStepFeedback, 35);
 
 	function applyWeekStep(week: number): void {
@@ -52,6 +52,7 @@ export function createCapsuleIndicatorGesture({
 		scrubStartWeek = getDisplayedWeek();
 		scrubStartX = clientX;
 		scrubWeek = scrubStartWeek;
+		weekChangeRaf.flush(scrubStartWeek);
 
 		// Sample step metrics once on activation to eliminate layout thrashing during high-frequency pointermove
 		const totalWeeks = Math.max(1, getEndWeek() - getStartWeek() + 1);
@@ -121,15 +122,9 @@ export function createCapsuleIndicatorGesture({
 			const fromWeek = scrubStartWeek;
 			const toWeek = scrubWeek;
 			isScrubbing = false;
-			if (commit) {
-				weekChangeRaf.flush(scrubWeek);
-				if (toWeek !== fromWeek) {
-					onScrubCommit?.(toWeek, fromWeek);
-				}
-			} else {
-				weekChangeRaf.cancel();
-				onWeekChange(scrubStartWeek);
-			}
+			weekChangeRaf.cancel();
+			onPreview(null);
+			if (commit && toWeek !== fromWeek) onScrubCommit(toWeek);
 		}
 	}
 
@@ -141,16 +136,6 @@ export function createCapsuleIndicatorGesture({
 	function onPointerCancel(e: PointerEvent): void {
 		if (!pointer.owns(e)) return;
 		finishPointerInteraction(false);
-	}
-
-	function destroy(): void {
-		pointer.end();
-		isScrubbing = false;
-		if (longPressTimer) {
-			clearTimeout(longPressTimer);
-			longPressTimer = null;
-		}
-		weekChangeRaf.cancel();
 	}
 
 	return {
@@ -173,6 +158,6 @@ export function createCapsuleIndicatorGesture({
 		onPointerMove,
 		onPointerUp,
 		onPointerCancel,
-		destroy
+		destroy: () => finishPointerInteraction(false)
 	};
 }

@@ -42,6 +42,7 @@ function createTimetableScreen() {
 		}
 	});
 	let navigationRevision = $state(0);
+	let scrubWeek = $state<number | null>(null);
 	let displayedWeekMemory = $state(1);
 	let displayedWeekTimetableIdMemory = $state<string | null>(null);
 	let pendingWeekDelete = $state<{ course: Course; week: number } | null>(null);
@@ -111,7 +112,13 @@ function createTimetableScreen() {
 			return navigationRevision;
 		},
 		get displayedWeek() {
+			return scrubWeek ?? displayedWeek;
+		},
+		get pagerWeek() {
 			return displayedWeek;
+		},
+		get isScrubbing() {
+			return scrubWeek !== null;
 		},
 		get startWeek() {
 			return bounds.startWeek;
@@ -226,6 +233,9 @@ function createTimetableScreen() {
 		drop,
 		init,
 		destroy,
+		previewWeek(week: number | null) {
+			scrubWeek = week;
+		},
 		setDisplayedWeek,
 		jumpToCurrentWeek,
 		expandSlot,

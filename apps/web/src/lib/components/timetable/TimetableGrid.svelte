@@ -73,6 +73,7 @@
 		expandedSlots?: ReadonlySet<string>;
 		onExpandSlot?: (slotKey: string) => void;
 		gridModel: TimetableGridModel;
+		scrollPositions?: Map<number, number>;
 		courseDisplayModels: TimetableCourseDisplayModel[];
 		hasDynamicBackground: boolean;
 		coursePalette: readonly CoursePaletteEntry[];
@@ -100,6 +101,7 @@
 		expandedSlots: propExpandedSlots,
 		onExpandSlot,
 		gridModel,
+		scrollPositions,
 		courseDisplayModels,
 		hasDynamicBackground,
 		coursePalette,
@@ -127,7 +129,7 @@
 	let localViewport = $state({ width: 0, height: 0 });
 	// Preserve clientHeight/clientWidth rounding for period centering and capsule breakpoints.
 	const bodyViewportHeight = $derived(Math.round((viewport ?? localViewport).height));
-	let centeredFor = $state<string | null>(null);
+	let centeredFor = $state<number | null>(null);
 	let internalExpandedSlots = $state(new Set<string>());
 
 	const effectiveGridBodyWidth = $derived(
@@ -250,6 +252,23 @@
 		return true;
 	}
 
+	// A preview reuses the same scrollport for different weeks. Avoid layout
+	// reads during scrubbing and keep a cancelled gesture at its original row.
+	let lastScrollTop = 0;
+	function rememberScroll(event: Event & { currentTarget: HTMLDivElement }) {
+		lastScrollTop = event.currentTarget.scrollTop;
+		scrollPositions?.set(displayedWeek, lastScrollTop);
+	}
+
+	$effect.pre(() => {
+		if (!scrollContainer || !scrollPositions || isFitLayout) return;
+		const top = scrollPositions.get(displayedWeek) ?? 0;
+		if (top !== lastScrollTop) {
+			scrollContainer.scrollTop = top;
+			lastScrollTop = top;
+		}
+	});
+
 	$effect(() => {
 		if (isFitLayout) {
 			centeredFor = null;
@@ -257,8 +276,14 @@
 		}
 		if (!isCurrentWeek) return;
 
-		const centerKey = `${displayedWeek}-${isCurrentWeek}`;
-		if (centeredFor === centerKey || !scrollContainer || bodyViewportHeight === 0) return;
+		const centerKey = displayedWeek;
+		if (
+			centeredFor === centerKey ||
+			scrollPositions?.has(centerKey) ||
+			!scrollContainer ||
+			bodyViewportHeight === 0
+		)
+			return;
 
 		const success = scrollToCurrentPeriod(false);
 		if (success) {
@@ -608,6 +633,7 @@
 
 	<div
 		{@attach bodyScrollAttach}
+		onscroll={rememberScroll}
 		class="min-h-0 flex-1 {isFitLayout
 			? 'overflow-hidden'
 			: 'app-scroll-y overflow-y-auto'} {timetableBodyTintClass(hasDynamicBackground)}"

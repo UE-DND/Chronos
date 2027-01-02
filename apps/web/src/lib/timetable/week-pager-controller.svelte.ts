@@ -13,6 +13,7 @@ export interface WeekPagerContext {
 	startWeek: number;
 	endWeek: number;
 	displayedWeek: number;
+	scrubbing: boolean;
 	navigationRevision?: number;
 	active: boolean;
 	allowTouch: boolean;
@@ -148,7 +149,12 @@ export function createWeekPagerController(options: {
 		collapse();
 	}
 	function scroll() {
-		if (!active || !node || !context || (!touch?.isActive && Date.now() < suppressUntil)) return;
+		if (!active || !node || !context) return;
+		if (context.scrubbing) {
+			position();
+			return;
+		}
+		if (!touch?.isActive && Date.now() < suppressUntil) return;
 		if (getPageWidth() <= 0) return;
 		// Ignore stationary scroll events and snap corrections within the course tap threshold.
 		if (
