@@ -59,6 +59,35 @@ function createMockDb(): ChronosDB {
 }
 
 describe('TimetableRepository', () => {
+	it('persists a week split, a removal and unchanged courses together', async () => {
+		const repo = new TimetableRepository(createMockDb());
+		const course = createCourse({
+			id: 'a-split',
+			name: 'Math',
+			dayOfWeek: 1,
+			startPeriod: 1,
+			endPeriod: 2,
+			weeks: [1, 2]
+		});
+		const kept = { ...course, id: 'b-kept', dayOfWeek: 2 };
+		const moved = { ...course, id: 'd-moved', dayOfWeek: 3, weeks: [2] };
+		const original = createTimetable({
+			id: 'a',
+			name: 'A',
+			courses: [course, kept, { ...course, id: 'c-removed', dayOfWeek: 4 }]
+		});
+		await repo.saveTimetable(original);
+		await repo.mutateTimetable('a', (current) => {
+			const [split, unchanged] = current.courses;
+			split.weeks.pop();
+			return { ...current, name: 'Updated', courses: [split, unchanged, moved] };
+		});
+		expect(await repo.getTimetable('a')).toMatchObject({
+			name: 'Updated',
+			courses: [{ ...course, weeks: [1] }, kept, moved]
+		});
+	});
+
 	it('merges simultaneous changes from separate repositories inside their write transactions', async () => {
 		const database = createMockDb();
 		const repositories = [new TimetableRepository(database), new TimetableRepository(database)];

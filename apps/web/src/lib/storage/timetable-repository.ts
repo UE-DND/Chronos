@@ -23,15 +23,27 @@ function groupCourseRowsByTimetable(courseRows: CourseRow[]): Map<string, Course
 	return coursesByTimetable;
 }
 
+function sameCourseRow(next: CourseRow, stored: CourseRow): boolean {
+	for (const key in next) {
+		const column = key as keyof CourseRow;
+		if (next[column] !== stored[column]) return false;
+	}
+	return true;
+}
+
 /** Dexie-backed timetable and course persistence. */
 export class TimetableRepository {
 	constructor(private database: ChronosDB) {}
 
-	async getTimetable(id: string): Promise<Timetable | null> {
+	private async readTimetable(id: string) {
 		const row = await this.database.timetables.get(id);
 		if (!row) return null;
 		const courses = await this.database.courses.where('timetableId').equals(id).toArray();
-		return timetableFromRow(row, courses);
+		return { timetable: timetableFromRow(row, courses), courses };
+	}
+
+	async getTimetable(id: string): Promise<Timetable | null> {
+		return (await this.readTimetable(id))?.timetable ?? null;
 	}
 
 	async listTimetables() {
@@ -100,28 +112,41 @@ export class TimetableRepository {
 		timetable: Timetable,
 		options?: { requireExisting?: boolean }
 	): Promise<void> {
-		await this.database.transaction('rw', this.database.timetables, this.database.courses, () =>
-			this.writeTimetable(timetable, options)
+		await this.database.transaction(
+			'rw',
+			this.database.timetables,
+			this.database.courses,
+			async () => {
+				if (options?.requireExisting && !(await this.database.timetables.get(timetable.id))) {
+					throw new Error(`Timetable not found: ${timetable.id}`);
+				}
+				await this.writeTimetable(timetable);
+			}
 		);
 	}
 
-	private async writeTimetable(
-		timetable: Timetable,
-		options?: { requireExisting?: boolean }
-	): Promise<void> {
-		const row = timetableToRow(timetable);
-		const courseRows = timetable.courses.map((course) => courseToRow(course, timetable.id));
-		if (options?.requireExisting && !(await this.database.timetables.get(timetable.id))) {
-			throw new Error(`Timetable not found: ${timetable.id}`);
+	private async writeTimetable(timetable: Timetable, stored?: CourseRow[]): Promise<void> {
+		// Imports only know the old keys. Edits already read the rows in this transaction.
+		const previous = new Map<string, CourseRow | undefined>();
+		if (stored) {
+			for (const row of stored) previous.set(row.id, row);
+		} else {
+			const ids = await this.database.courses
+				.where('timetableId')
+				.equals(timetable.id)
+				.primaryKeys();
+			for (const id of ids) previous.set(id, undefined);
 		}
-		await this.database.timetables.put(row);
-		const persistedIds = new Set(
-			await this.database.courses.where('timetableId').equals(timetable.id).primaryKeys()
-		);
-		const incomingIds = new Set(courseRows.map((course) => course.id));
-		const removedIds = [...persistedIds].filter((id) => !incomingIds.has(String(id)));
-		if (removedIds.length > 0) await this.database.courses.bulkDelete(removedIds);
-		if (courseRows.length > 0) await this.database.courses.bulkPut(courseRows);
+		const changed: CourseRow[] = [];
+		for (const course of timetable.courses) {
+			const next = courseToRow(course, timetable.id);
+			const old = previous.get(next.id);
+			previous.delete(next.id);
+			if (!old || !sameCourseRow(next, old)) changed.push(next);
+		}
+		await this.database.timetables.put(timetableToRow(timetable));
+		if (previous.size > 0) await this.database.courses.bulkDelete([...previous.keys()]);
+		if (changed.length > 0) await this.database.courses.bulkPut(changed);
 	}
 
 	async mutateTimetable(id: string, change: (current: Timetable) => Timetable): Promise<Timetable> {
@@ -130,11 +155,11 @@ export class TimetableRepository {
 			this.database.timetables,
 			this.database.courses,
 			async () => {
-				const current = await this.getTimetable(id);
+				const current = await this.readTimetable(id);
 				if (!current) throw new Error(`Timetable not found: ${id}`);
-				const updated = change(current);
+				const updated = change(current.timetable);
 				if (updated.id !== id) throw new Error('Timetable mutation cannot change its identity');
-				await this.writeTimetable(updated, { requireExisting: true });
+				await this.writeTimetable(updated, current.courses);
 				return updated;
 			}
 		);
@@ -148,18 +173,6 @@ export class TimetableRepository {
 			async () => {
 				await this.database.courses.where('timetableId').equals(id).delete();
 				await this.database.timetables.delete(id);
-			}
-		);
-	}
-
-	async clearTimetables(): Promise<void> {
-		await this.database.transaction(
-			'rw',
-			this.database.timetables,
-			this.database.courses,
-			async () => {
-				await this.database.timetables.clear();
-				await this.database.courses.clear();
 			}
 		);
 	}
