@@ -1,9 +1,4 @@
-import {
-	buildMiddleCandidate,
-	cutBoundaryIndices,
-	toGraphemes,
-	truncateMiddleByFit
-} from './middle-truncate';
+import { prepareMiddleTruncation, truncateMiddleByFit } from './middle-truncate';
 import {
 	getMiddleTruncateResult,
 	setMiddleTruncateResult,
@@ -39,6 +34,7 @@ interface DomVerifyItem {
 	snapshot: TextFitStyleSnapshot;
 	cacheKey: string;
 	content: string;
+	fullMeasured: boolean;
 }
 
 const activeRecords = new Set<TruncateRecord>();
@@ -82,14 +78,14 @@ function applyDisplay(el: HTMLElement, content: string, display: string): void {
 // Measure candidate lines in the real typography of each element. Stage the
 // entire batch before reading layout. Cap speculative nodes for long input.
 function resolveDomBatch(items: DomVerifyItem[]): void {
-	const probes = new Map<string, Map<string, HTMLElement>>();
-	for (const { record, content, cacheKey, snapshot } of items) {
-		if (probes.has(cacheKey)) continue;
+	const measurements = new Map<string, () => string>();
+	for (const { record, content, cacheKey, snapshot, fullMeasured } of items) {
+		if (measurements.has(cacheKey)) continue;
 		const root = document.createElement('span');
 		root.style.cssText = `position:absolute;inset:0 auto auto 0;visibility:hidden;pointer-events:none;contain:strict;width:${record.width}px;height:${record.height}px`;
 		root.setAttribute('aria-hidden', 'true');
 		const candidates = new Map<string, HTMLElement>();
-		probes.set(cacheKey, candidates);
+		const plan = prepareMiddleTruncation(content);
 		const add = (text: string) => {
 			if (candidates.has(text)) return;
 			const span = document.createElement('span');
@@ -98,52 +94,40 @@ function resolveDomBatch(items: DomVerifyItem[]): void {
 			root.append(span);
 			candidates.set(text, span);
 		};
-		add(content);
-		const glyphs = toGraphemes(content);
-		const cuts = cutBoundaryIndices(content, glyphs);
+		if (!fullMeasured) add(content);
+		add('…');
 		if (snapshot.canUseCanvas) {
 			// Stage the Canvas-predicted binary search path plus a tight bracket around its cut
 			// instead of staging up to 24 speculative spans per capsule.
-			add('…');
-			let estRetained = 0;
-			let low = 0;
-			let high = glyphs.length;
-			while (low <= high) {
-				const mid = Math.floor((low + high) / 2);
-				const candidate = buildMiddleCandidate(glyphs, mid, '…', cuts);
+			const estRetained = plan.findRetained((candidate) => {
+				if (candidate === content) return false;
 				add(candidate);
-				if (
-					candidate === '…' ||
-					(candidate !== content &&
-						estimateTitleFit(candidate, record.width, record.height, snapshot))
-				) {
-					estRetained = mid;
-					low = mid + 1;
-				} else {
-					high = mid - 1;
-				}
-			}
+				return (
+					candidate === '…' || estimateTitleFit(candidate, record.width, record.height, snapshot)
+				);
+			});
 			const bracketStart = Math.max(0, estRetained - 2);
-			const bracketEnd = Math.min(glyphs.length - 1, estRetained + 2);
+			const bracketEnd = Math.min(plan.length - 1, estRetained + 2);
 			for (let n = bracketStart; n <= bracketEnd; n++) {
-				add(buildMiddleCandidate(glyphs, n, '…', cuts));
+				add(plan.candidate(n));
 			}
 		} else {
-			const limit = Math.min(24, glyphs.length);
-			for (let n = 0; n < limit; n++) add(buildMiddleCandidate(glyphs, n, '…', cuts));
+			const limit = Math.min(24, plan.length);
+			for (let n = 0; n < limit; n++) add(plan.candidate(n));
 		}
 		record.el.replaceChildren(root);
-	}
-	const results = new Map<string, string>();
-	for (const { content, cacheKey } of items) {
-		if (results.has(cacheKey)) continue;
-		const candidates = probes.get(cacheKey)!;
-		const full = candidates.get(content)!;
-		const display = truncateMiddleByFit(content, (candidate) => {
-			const probe = candidates.get(candidate) ?? full;
+		const fallback = candidates.get('…')!;
+		const fits = (candidate: string) => {
+			if (fullMeasured && candidate === content) return false;
+			const probe = candidates.get(candidate) ?? fallback;
 			if (probe.textContent !== candidate) probe.textContent = candidate;
 			return probe.scrollHeight <= probe.clientHeight + 0.5;
-		});
+		};
+		measurements.set(cacheKey, () => truncateMiddleByFit(content, fits, '…', plan));
+	}
+	const results = new Map<string, string>();
+	for (const [cacheKey, measure] of measurements) {
+		const display = measure();
 		results.set(cacheKey, display);
 		setMiddleTruncateResult(cacheKey, display);
 	}
@@ -205,13 +189,20 @@ function flushPending(): void {
 			continue;
 		}
 
-		if (fitsFullTitle(content, width, height, snapshot)) {
+		// ResizeObserver has already laid out the original title. Read it before
+		// any writes so even complex text that fits needs no speculative nodes.
+		const laidOutHeight = record.el.textContent === content ? record.el.clientHeight : 0;
+		const fullMeasured = laidOutHeight > 0;
+		const fullFits = fullMeasured
+			? record.el.scrollHeight <= laidOutHeight
+			: fitsFullTitle(content, width, height, snapshot);
+		if (fullFits) {
 			setMiddleTruncateResult(cacheKey, content);
 			writes.push({ el: record.el, content, display: content });
 			continue;
 		}
 
-		domVerify.push({ record, cacheKey, content, snapshot });
+		domVerify.push({ record, cacheKey, content, snapshot, fullMeasured });
 	}
 
 	// Phase 3 (Write): commit all cached & canvas-confident results with zero reflow.
@@ -252,8 +243,8 @@ export function attachMiddleTruncate(
 	};
 	activeRecords.add(record);
 
+	applyDisplay(el, initialInput.text, initialInput.text);
 	if (typeof ResizeObserver === 'undefined') {
-		applyDisplay(el, initialInput.text, initialInput.text);
 		return {
 			update(nextInput: MiddleTruncateInput) {
 				if (!record.disposed) applyDisplay(el, nextInput.text, nextInput.text);

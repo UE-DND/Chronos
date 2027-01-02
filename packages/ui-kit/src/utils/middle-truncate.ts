@@ -72,27 +72,47 @@ export function buildMiddleCandidate(
 	return `${prefix}${ellipsis}${suffix}`;
 }
 
+/** Share the same Unicode cuts and candidates between the predicted and actual fit. */
+export function prepareMiddleTruncation(text: string, ellipsis = DEFAULT_ELLIPSIS) {
+	const graphemes = toGraphemes(text);
+	const boundaries = cutBoundaryIndices(text, graphemes);
+	const length = graphemes.length;
+	const candidates = new Map<number, string>();
+	function candidate(retained: number): string {
+		let value = candidates.get(retained);
+		if (value === undefined) {
+			value = buildMiddleCandidate(graphemes, retained, ellipsis, boundaries);
+			candidates.set(retained, value);
+		}
+		return value;
+	}
+
+	function findRetained(fits: (value: string) => boolean): number {
+		let best = 0;
+		let low = 0;
+		let high = length;
+		while (low <= high) {
+			const retained = Math.floor((low + high) / 2);
+			if (fits(candidate(retained))) {
+				best = retained;
+				low = retained + 1;
+			} else {
+				high = retained - 1;
+			}
+		}
+		return best;
+	}
+	return { length, candidate, findRetained };
+}
+
 export function truncateMiddleByFit(
 	text: string,
 	fits: (candidate: string) => boolean,
-	ellipsis = DEFAULT_ELLIPSIS
+	ellipsis = DEFAULT_ELLIPSIS,
+	prepared?: ReturnType<typeof prepareMiddleTruncation>
 ): string {
 	if (!text || fits(text)) return text;
 	if (!fits(ellipsis)) return '';
-	const graphemes = toGraphemes(text);
-	const boundaries = cutBoundaryIndices(text, graphemes);
-	let best = ellipsis;
-	let low = 0;
-	let high = graphemes.length;
-	while (low <= high) {
-		const retained = Math.floor((low + high) / 2);
-		const candidate = buildMiddleCandidate(graphemes, retained, ellipsis, boundaries);
-		if (fits(candidate)) {
-			best = candidate;
-			low = retained + 1;
-		} else {
-			high = retained - 1;
-		}
-	}
-	return best;
+	const plan = prepared ?? prepareMiddleTruncation(text, ellipsis);
+	return plan.candidate(plan.findRetained(fits));
 }
