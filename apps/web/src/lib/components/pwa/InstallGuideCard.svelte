@@ -20,28 +20,21 @@
 	}
 </script>
 
-{#if pwaInstallController.isStandalone}
+{#if pwaInstallController.isStandalone || (pwaInstallController.isInstalledLocally && inOnboarding)}
+	{const standalone = $derived(pwaInstallController.isStandalone)}
 	<Card variant="filled" class="text-center">
 		<p class="text-title-small flex items-center justify-center gap-2 text-brand">
 			<CheckCircleFill class="h-5 w-5" />
-			<span>{hostT('pwa.guide.installed.title')}</span>
+			<span>{hostT(standalone ? 'pwa.guide.installed.title' : 'pwa.guide.local.title')}</span>
 		</p>
 		<p class="text-body-small text-supporting text-on-surface-variant">
-			{#if inOnboarding}
-				{hostT('pwa.guide.installed.onboarding')}
-			{:else}
-				{hostT('pwa.guide.installed.full')}
-			{/if}
-		</p>
-	</Card>
-{:else if pwaInstallController.isInstalledLocally && inOnboarding}
-	<Card variant="filled" class="text-center">
-		<p class="text-title-small flex items-center justify-center gap-2 text-brand">
-			<CheckCircleFill class="h-5 w-5" />
-			<span>{hostT('pwa.guide.local.title')}</span>
-		</p>
-		<p class="text-body-small text-supporting text-on-surface-variant">
-			{hostT('pwa.guide.local.onboarding')}
+			{hostT(
+				!standalone
+					? 'pwa.guide.local.onboarding'
+					: inOnboarding
+						? 'pwa.guide.installed.onboarding'
+						: 'pwa.guide.installed.full'
+			)}
 		</p>
 	</Card>
 {:else if pwaInstallController.isInstalledLocally}
@@ -60,46 +53,29 @@
 			</Button>
 		</div>
 	</Card>
-{:else if pwaInstallController.isMacSafari}
+{:else if pwaInstallController.isMacSafari || pwaInstallController.isIOS}
+	{const platform = $derived(pwaInstallController.isMacSafari ? 'mac' : 'ios')}
 	<Card variant="outlined">
 		<h3 class="text-title-small mb-3 text-on-surface">
-			{hostT('pwa.guide.mac.title')}
-		</h3>
-		<ol class="flex flex-col gap-3 text-on-surface-variant">
-			<li class="flex items-start gap-2.5">
-				<span class="ui-step-badge">1</span>
-				<span class="text-body-small">{hostT('pwa.guide.mac.step1')}</span>
-			</li>
-			<li class="flex items-start gap-2.5">
-				<span class="ui-step-badge">2</span>
-				<span class="text-body-small">{hostT('pwa.guide.mac.step2')}</span>
-			</li>
-			<li class="flex items-start gap-2.5">
-				<span class="ui-step-badge">3</span>
-				<span class="text-body-small">{hostT('pwa.guide.mac.step3')}</span>
-			</li>
-		</ol>
-	</Card>
-{:else if pwaInstallController.isIOS}
-	<Card variant="outlined">
-		<h3 class="text-title-small mb-3 text-on-surface">
-			{hostT('pwa.guide.ios.title')}
+			{hostT(`pwa.guide.${platform}.title`)}
 		</h3>
 		<ol class="flex flex-col gap-3 text-on-surface-variant">
 			<li class="flex items-start gap-2.5">
 				<span class="ui-step-badge">1</span>
 				<span class="text-body-small">
-					{hostT('pwa.guide.ios.step1')}
-					<IosShareFill class="inline h-3.5 w-3.5 text-brand" />
+					{hostT(`pwa.guide.${platform}.step1`)}
+					{#if platform === 'ios'}
+						<IosShareFill class="inline h-3.5 w-3.5 text-brand" />
+					{/if}
 				</span>
 			</li>
 			<li class="flex items-start gap-2.5">
 				<span class="ui-step-badge">2</span>
-				<span class="text-body-small">{hostT('pwa.guide.ios.step2')}</span>
+				<span class="text-body-small">{hostT(`pwa.guide.${platform}.step2`)}</span>
 			</li>
 			<li class="flex items-start gap-2.5">
 				<span class="ui-step-badge">3</span>
-				<span class="text-body-small">{hostT('pwa.guide.ios.step3')}</span>
+				<span class="text-body-small">{hostT(`pwa.guide.${platform}.step3`)}</span>
 			</li>
 		</ol>
 	</Card>
