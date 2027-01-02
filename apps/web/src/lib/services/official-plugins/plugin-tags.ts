@@ -30,10 +30,6 @@ export function resolvePluginCatalogCategory(input: {
 	return input.toolGroup === 'dev' ? 'tool-dev' : 'tool-utility';
 }
 
-export const resolveManifestCatalogCategory: (
-	manifest: Pick<PluginManifest, 'type' | 'toolGroup'>
-) => string = resolvePluginCatalogCategory;
-
 export function getPluginCategoryMeta(categoryOrType?: string): {
 	label: string;
 	badgeClass: string;

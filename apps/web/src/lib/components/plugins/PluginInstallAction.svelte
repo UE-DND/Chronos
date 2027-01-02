@@ -1,31 +1,35 @@
 <script lang="ts">
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
+	import type { createPluginsScreen } from './plugins-screen.svelte';
 	import type { PluginManifest } from '@chronos/core';
 	import type { PluginInstallTask } from '#lib/services/official-plugins/install-queue.ts';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { CheckCircleFill, Close, Refresh } from '#lib/icons/index.ts';
 
 	let {
+		screen,
 		manifest,
 		pluginName,
-		installed = false,
-		disabled = false,
+		manifestUrl,
 		needsUpdate = false,
-		task,
-		onInstall,
-		onCancel,
-		onRetry
+		task
 	}: {
+		screen: ReturnType<typeof createPluginsScreen>;
 		manifest: PluginManifest;
 		pluginName: string;
-		installed?: boolean;
-		disabled?: boolean;
+		manifestUrl?: string;
 		needsUpdate?: boolean;
 		task?: PluginInstallTask;
-		onInstall: () => void;
-		onCancel: () => void;
-		onRetry: () => void;
 	} = $props();
+
+	const installed = $derived(screen.isInstalled(manifest.id));
+	const disabled = $derived(screen.state.installationFrozen);
+	function onInstall() {
+		screen.install(manifest, manifestUrl);
+	}
+	function onCancel() {
+		screen.cancel(manifest.id);
+	}
 
 	// Circular progress parameters: r=11, circumference = 2 * pi * 11 ≈ 69.115
 	const CIRCLE_RADIUS = 11;
@@ -35,24 +39,15 @@
 	const strokeOffset = $derived(CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, percent)) / 100));
 
 	const stageText = $derived.by(() => {
-		if (!task) return '';
-		if (task.status === 'downloading') {
-			return `${percent}%`;
-		}
-		if (task.status === 'verifying') {
-			return hostT('plugins.status.verifying');
-		}
-		if (task.status === 'installing') {
-			return hostT('plugins.status.installing');
-		}
-		return '';
+		const status = task?.status;
+		if (status === 'downloading') return `${percent}%`;
+		if (status === 'verifying' || status === 'installing') return hostT(`plugins.status.${status}`);
+		return null;
 	});
 </script>
 
 <div class="flex items-center justify-end">
-	{#if
-		task?.status === 'downloading' || task?.status === 'verifying' || task?.status === 'installing'
-	}
+	{#if stageText !== null}
 		<div class="flex items-center gap-2">
 			<span class="text-caption font-mono text-[11px] text-primary">
 				{stageText}
@@ -131,7 +126,7 @@
 				variant="outlined"
 				class="h-7.5 border-error/50 px-2.5 text-xs text-error hover:bg-error/10 active:bg-error/20"
 				{disabled}
-				onclick={onRetry}
+				onclick={() => screen.retry(manifest.id)}
 			>
 				<Refresh class="mr-1 size-3" />
 				{hostT('plugins.action.retry')}

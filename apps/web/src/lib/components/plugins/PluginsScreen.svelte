@@ -3,18 +3,16 @@
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 	import { onMount } from 'svelte';
 	import { getAppController } from '#lib/services/app-engine.ts';
-	import type { ConfigSchema } from '@chronos/core';
-	import { resolveLocaleMapText } from '@chronos/core';
-	import { SegmentedControl } from '@chronos/ui-kit';
+	import { resolveLocaleMapText, type ConfigSchema, type PluginManifest } from '@chronos/core';
+	import { SegmentedControl, type EdgeBarAction } from '@chronos/ui-kit';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import LoadingIndicator from '#lib/components/ui/LoadingIndicator.svelte';
 	import FormScreenLayout from '#lib/components/ui/FormScreenLayout.svelte';
-	import type { EdgeBarAction } from '@chronos/ui-kit';
 	import PluginConfigModal from './PluginConfigModal.svelte';
-	import { groupCatalogManifestsByCategory } from '#lib/services/official-plugins/plugin-tags.ts';
 	import {
+		groupCatalogManifestsByCategory,
 		getPluginCategoryMeta,
 		resolvePluginCatalogCategory
 	} from '#lib/services/official-plugins/plugin-tags.ts';
@@ -110,6 +108,15 @@
 	}
 </script>
 
+{#snippet description(manifest: PluginManifest)}
+	{const text = $derived(resolveManifestText(manifest.description))}
+	{#if text}
+		<p class="text-body-small text-supporting mt-0.5 line-clamp-1 text-on-surface-variant">
+			{text}
+		</p>
+	{/if}
+{/snippet}
+
 {#snippet sectionHeading(title: string, count: number)}
 	<div class="flex items-center justify-between px-1">
 		<h3 class="text-label-large font-command font-medium text-on-surface">{title}</h3>
@@ -161,7 +168,7 @@
 						{#each screen.state.activeInstallTasks as task (task.pluginId)}
 							{const manifest = $derived(task.manifest)}
 							{const name = $derived(resolveManifestText(manifest.name))}
-							{const desc = $derived(resolveManifestText(manifest.description))}
+
 							<div
 								class="ui-row-state flex items-center justify-between gap-3 p-3 transition-colors"
 							>
@@ -169,23 +176,14 @@
 									<span class="text-body-medium line-clamp-1 font-semibold text-on-surface">
 										{name}
 									</span>
-									{#if desc}
-										<p
-											class="text-body-small text-supporting mt-0.5 line-clamp-1 text-on-surface-variant"
-										>
-											{desc}
-										</p>
-									{/if}
+									{@render description(manifest)}
 								</div>
 								<PluginInstallAction
-									pluginName={name}
-									disabled={screen.state.installationFrozen}
+									{screen}
 									{manifest}
-									installed={screen.isInstalled(manifest.id)}
+									pluginName={name}
 									{task}
-									onInstall={() => screen.install(manifest, task.manifestUrl)}
-									onCancel={() => screen.cancel(manifest.id)}
-									onRetry={() => screen.retry(manifest.id)}
+									manifestUrl={task.manifestUrl}
 								/>
 							</div>
 						{/each}
@@ -216,13 +214,12 @@
 				{:else}
 					<div class="ui-section-surface [&>*+*]:border-t [&>*+*]:border-border/40">
 						{#each screen.state.installedRecords as record (record.manifest.id)}
-							{const name = $derived(resolveManifestText(record.manifest.name))}
-							{const desc = $derived(resolveManifestText(record.manifest.description))}
-							{const meta = $derived(
-								getPluginCategoryMeta(resolvePluginCatalogCategory(record.manifest))
-							)}
-							{const isBusy = $derived(screen.state.operatingPluginId === record.manifest.id)}
-							{const update = $derived(screen.state.updateStatuses[record.manifest.id])}
+							{const manifest = $derived(record.manifest)}
+							{const name = $derived(resolveManifestText(manifest.name))}
+
+							{const meta = $derived(getPluginCategoryMeta(resolvePluginCatalogCategory(manifest)))}
+							{const isBusy = $derived(screen.state.operatingPluginId === manifest.id)}
+							{const update = $derived(screen.state.updateStatuses[manifest.id])}
 							<div
 								class="ui-row-state flex items-center justify-between gap-3 p-3 transition-colors"
 							>
@@ -238,16 +235,10 @@
 												{meta.label}
 											</span>
 										</div>
-										{#if desc}
-											<p
-												class="text-body-small text-supporting mt-0.5 line-clamp-1 text-on-surface-variant"
-											>
-												{desc}
-											</p>
-										{/if}
-										{#if record.manifest.author}
+										{@render description(manifest)}
+										{#if manifest.author}
 											<p class="text-caption mt-1 text-on-surface-variant/70">
-												by {record.manifest.author}
+												by {manifest.author}
 											</p>
 										{/if}
 									</div>
@@ -263,7 +254,7 @@
 											<Button
 												variant="outlined"
 												disabled={isBusy || screen.state.installationFrozen}
-												onclick={() => screen.confirmCompatibility(record.manifest.id)}
+												onclick={() => screen.confirmCompatibility(manifest.id)}
 											>
 												{hostT('plugins.action.confirmCompatibility')}
 											</Button>
@@ -277,14 +268,14 @@
 											</Button>
 										{/if}
 									{/if}
-									{#if record.manifest.configSchema}
-										{const configSchema = $derived(record.manifest.configSchema)}
+									{#if manifest.configSchema}
+										{const configSchema = $derived(manifest.configSchema)}
 										<div class="flex items-center gap-1.5">
 											<Button
 												variant="outlined"
 												class="text-label-small h-7 px-2.5"
 												disabled={isBusy || update?.status === 'confirmation-required'}
-												onclick={() => handleOpenConfig(record.manifest.id, name, configSchema)}
+												onclick={() => handleOpenConfig(manifest.id, name, configSchema)}
 											>
 												<TuneFill class="mr-0.5 size-3" />
 												{hostT('plugins.action.settings')}
@@ -293,7 +284,7 @@
 									{/if}
 								</div>
 								<div class="flex shrink-0 items-center justify-end">
-									{#if screen.isPreinstalled(record.manifest.id)}
+									{#if screen.isPreinstalled(manifest.id)}
 										<span
 											class="text-label-large inline-flex h-7 min-h-7 min-w-24 shrink-0 items-center justify-center gap-1 rounded-full border border-transparent bg-surface-variant px-2.5 text-on-surface-variant"
 										>
@@ -306,7 +297,7 @@
 											tone="danger"
 											class="text-caption h-6 shrink-0 px-1.5"
 											disabled={isBusy || screen.state.installationFrozen}
-											onclick={() => promptUninstall(record.manifest.id, name)}
+											onclick={() => promptUninstall(manifest.id, name)}
 										>
 											{hostT('common.uninstall')}
 										</Button>
@@ -360,8 +351,7 @@
 									{#each group.entries as entry (entry.manifest.id)}
 										{const manifest = $derived(entry.manifest)}
 										{const name = $derived(resolveManifestText(manifest.name))}
-										{const desc = $derived(resolveManifestText(manifest.description))}
-										{const installed = $derived(screen.isInstalled(manifest.id))}
+
 										<div
 											class="ui-row-state flex items-center justify-between gap-3 p-3 transition-colors"
 										>
@@ -371,13 +361,7 @@
 														{name}
 													</span>
 												</div>
-												{#if desc}
-													<p
-														class="text-body-small text-supporting mt-0.5 line-clamp-1 text-on-surface-variant"
-													>
-														{desc}
-													</p>
-												{/if}
+												{@render description(manifest)}
 												{#if screen.hasUnavailableServerCapability(manifest)}
 													<p class="text-body-small text-supporting mt-1 text-on-surface-variant">
 														{hostT('plugins.online.unavailable')}
@@ -404,15 +388,12 @@
 
 											<div class="flex shrink-0 flex-col items-end gap-1">
 												<PluginInstallAction
-													pluginName={name}
-													disabled={screen.state.installationFrozen}
+													{screen}
 													{manifest}
-													{installed}
+													pluginName={name}
+													manifestUrl={entry.url}
 													needsUpdate={screen.needsUpdate(manifest)}
 													task={screen.state.taskMap.get(manifest.id)}
-													onInstall={() => screen.install(manifest, entry.url)}
-													onCancel={() => screen.cancel(manifest.id)}
-													onRetry={() => screen.retry(manifest.id)}
 												/>
 											</div>
 										</div>
