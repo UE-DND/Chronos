@@ -5,7 +5,7 @@
 	import type { CourseEditorController } from '#lib/timetable/course-editor.svelte.ts';
 	import { COURSE_REMARK_MAX_LENGTH } from '@chronos/core';
 	import Button from '#lib/components/ui/Button.svelte';
-	import FormCard from '#lib/components/ui/FormCard.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
 	import { SegmentedControl } from '@chronos/ui-kit';
 	import TextField from '#lib/components/ui/TextField.svelte';
 	import WheelRangeField from '#lib/components/ui/WheelRangeField.svelte';
@@ -55,7 +55,7 @@
 			<h2 id="course-basic-heading" class="text-title-small px-1 text-on-surface-variant">
 				{hostT('course.form.basic')}
 			</h2>
-			<FormCard>
+			<Card variant="outlined" flush class="overflow-hidden">
 				<TextField label={hostT('course.form.name')} required bind:value={draft.name} />
 				<TextField
 					label={hostT('course.form.teacher')}
@@ -69,14 +69,14 @@
 					autocomplete="address-line1"
 					bind:value={draft.location}
 				/>
-			</FormCard>
+			</Card>
 		</section>
 
 		<section class="space-y-2" aria-labelledby="course-schedule-heading">
 			<h2 id="course-schedule-heading" class="text-title-small px-1 text-on-surface-variant">
 				{hostT('course.form.schedule')}
 			</h2>
-			<FormCard>
+			<Card variant="outlined" flush class="overflow-hidden">
 				<div class="ui-form-field gap-3">
 					<SegmentedControl
 						semantics="options"
@@ -132,7 +132,7 @@
 						</Button>
 					</div>
 				{/if}
-			</FormCard>
+			</Card>
 
 			{#if editor.conflicts.length > 0}
 				<div
@@ -163,17 +163,16 @@
 			<h2 id="course-remark-heading" class="text-title-small px-1 text-on-surface-variant">
 				{hostT('course.form.remark')}
 			</h2>
-			<FormCard>
+			<Card variant="outlined" flush class="overflow-hidden">
 				<TextField
 					label={hostT('course.form.remark')}
 					multiline
-					rows={3}
 					placeholder={optionalPlaceholder}
 					autocomplete="off"
 					maxlength={COURSE_REMARK_MAX_LENGTH}
 					bind:value={draft.remark}
 				/>
-			</FormCard>
+			</Card>
 		</section>
 	</div>
 {/if}

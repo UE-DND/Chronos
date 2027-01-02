@@ -5,20 +5,16 @@
 	let {
 		checked = $bindable(false),
 		disabled = false,
-		size = 'default',
 		hapticOnChange = true,
 		ariaLabel,
-		onCheckedChange,
-		class: className = ''
+		onCheckedChange
 	}: {
 		checked?: boolean;
 		disabled?: boolean;
-		size?: 'default' | 'sm';
 		/** Fire light haptic when toggled. Disable for switches that manage haptic themselves. */
 		hapticOnChange?: boolean;
 		ariaLabel?: string;
 		onCheckedChange?: (checked: boolean) => void;
-		class?: string;
 	} = $props();
 
 	function handleCheckedChange(checked: boolean) {
@@ -27,17 +23,6 @@
 		}
 		onCheckedChange?.(checked);
 	}
-
-	const rootSizeClass = $derived(
-		size === 'sm'
-			? 'h-6 w-10 overflow-hidden p-0.5 [--switch-travel:calc(2.5rem-22px-0.5rem)]'
-			: 'h-8 w-[3.25rem] overflow-hidden p-0.5 [--switch-travel:calc(3.25rem-1.75rem-0.5rem)]'
-	);
-	const thumbSizeClass = $derived(
-		size === 'sm'
-			? 'h-5 w-[22px] shrink-0 data-[state=checked]:translate-x-[var(--switch-travel)] data-[state=unchecked]:translate-x-0'
-			: 'h-6 w-7 shrink-0 data-[state=checked]:translate-x-[var(--switch-travel)] data-[state=unchecked]:translate-x-0'
-	);
 </script>
 
 <Switch.Root
@@ -45,9 +30,9 @@
 	{disabled}
 	aria-label={ariaLabel}
 	onCheckedChange={handleCheckedChange}
-	class="peer inline-flex shrink-0 cursor-pointer items-center rounded-switch-track border-2 border-transparent bg-outline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40 data-[state=checked]:bg-brand {rootSizeClass} {className}"
+	class="peer inline-flex h-8 w-[3.25rem] shrink-0 cursor-pointer items-center overflow-hidden rounded-switch-track border-2 border-transparent bg-outline p-0.5 transition-colors outline-none [--switch-travel:calc(3.25rem-1.75rem-0.5rem)] focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40 data-[state=checked]:bg-brand"
 >
 	<Switch.Thumb
-		class="pointer-events-none block rounded-switch-thumb bg-white shadow-control transition-transform duration-200 ease-out {thumbSizeClass}"
+		class="pointer-events-none block h-6 w-7 shrink-0 rounded-switch-thumb bg-white shadow-control transition-transform duration-200 ease-out data-[state=checked]:translate-x-[var(--switch-travel)] data-[state=unchecked]:translate-x-0"
 	/>
 </Switch.Root>

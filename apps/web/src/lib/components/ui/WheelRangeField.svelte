@@ -13,8 +13,7 @@
 		placeholder,
 		disabled = false,
 		required = false,
-		onValueChange,
-		id
+		onValueChange
 	}: {
 		label: string;
 		startLabel: string;
@@ -26,11 +25,9 @@
 		disabled?: boolean;
 		required?: boolean;
 		onValueChange?: (startValue: string, endValue: string) => void;
-		id?: string;
 	} = $props();
 
-	const instanceId = $props.id();
-	const fieldId = $derived(id ?? instanceId);
+	const fieldId = $props.id();
 	const startDisplay = $derived(options.find((option) => option.value === startValue)?.label ?? '');
 	const endDisplay = $derived(options.find((option) => option.value === endValue)?.label ?? '');
 	const hasSelection = $derived(Boolean(startDisplay && endDisplay));

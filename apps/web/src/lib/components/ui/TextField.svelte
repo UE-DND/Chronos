@@ -3,34 +3,23 @@
 
 	let {
 		label,
+		id,
 		value = $bindable(''),
 		multiline = false,
-		rows = 3,
-		id,
-		type = 'text',
 		class: className = '',
 		maxlength,
-		onValueChange,
 		...props
 	}: {
 		label: string;
 		value?: string;
 		multiline?: boolean;
-		rows?: number;
-		id?: string;
-		type?: HTMLInputElement['type'];
 		class?: string;
 		maxlength?: number;
-		onValueChange?: (value: string) => void;
 	} & HTMLInputAttributes &
 		HTMLTextareaAttributes = $props();
 
 	const instanceId = $props.id();
 	const fieldId = $derived(id ?? instanceId);
-
-	function handleInput(event: Event) {
-		onValueChange?.((event.currentTarget as HTMLInputElement | HTMLTextAreaElement).value);
-	}
 </script>
 
 <div class={['ui-form-field', multiline && 'ui-form-field--multiline', className]}>
@@ -39,23 +28,14 @@
 		<textarea
 			id={fieldId}
 			class="ui-form-field-input"
-			{rows}
+			rows={3}
 			{maxlength}
 			enterkeyhint="enter"
 			bind:value
-			oninput={handleInput}
 			{...props}
 		></textarea>
 	{:else}
-		<input
-			id={fieldId}
-			class="ui-form-field-input"
-			{type}
-			{maxlength}
-			bind:value
-			oninput={handleInput}
-			{...props}
-		/>
+		<input id={fieldId} class="ui-form-field-input" type="text" {maxlength} bind:value {...props} />
 	{/if}
 	{#if maxlength !== undefined}
 		<span

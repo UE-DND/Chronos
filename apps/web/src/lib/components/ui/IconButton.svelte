@@ -1,72 +1,33 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
 	let {
 		variant = 'standard',
 		size = 'md',
-		href,
 		ariaLabel,
 		disabled = false,
 		onclick,
-		children,
-		class: className = '',
-		...props
+		children
 	}: {
-		variant?: 'standard' | 'tonal' | 'danger';
+		variant?: 'standard' | 'tonal';
 		size?: 'md' | 'sm';
-		href?: string;
 		ariaLabel: string;
 		disabled?: boolean;
-		onclick?: (event: MouseEvent) => void;
-		children?: Snippet;
-		class?: string;
-	} & HTMLButtonAttributes &
-		HTMLAnchorAttributes = $props();
-
-	const variantClasses = {
-		standard: 'text-on-surface ui-row-state',
-		tonal: 'text-on-surface-variant ui-row-state',
-		danger: 'text-error hover:bg-error/10 active:bg-error/20'
-	};
-
-	const sizeClasses = {
-		md: 'size-11',
-		sm: 'size-8'
-	};
-
-	const focusRingClass = $derived(
-		variant === 'danger' ? 'focus-visible:ring-error' : 'focus-visible:ring-brand'
-	);
-
-	const baseClass = $derived(
-		`ui-icon-button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control transition-colors outline-none focus-visible:ring-2 ${focusRingClass}`
-	);
+		onclick: (event: MouseEvent) => void;
+		children: Snippet;
+	} = $props();
 </script>
 
-{#if href}
-	<a
-		{href}
-		{onclick}
-		aria-label={ariaLabel}
-		{...props}
-		class="{baseClass} {variantClasses[variant]} {sizeClasses[size]} {disabled
-			? 'pointer-events-none opacity-40'
-			: ''} {className}"
-	>
-		{@render children?.()}
-	</a>
-{:else}
-	<button
-		type="button"
-		{disabled}
-		{onclick}
-		aria-label={ariaLabel}
-		{...props}
-		class="{baseClass} {variantClasses[variant]} {sizeClasses[
-			size
-		]} disabled:pointer-events-none disabled:opacity-40 {className}"
-	>
-		{@render children?.()}
-	</button>
-{/if}
+<button
+	type="button"
+	{disabled}
+	{onclick}
+	aria-label={ariaLabel}
+	class={[
+		'ui-icon-button ui-row-state inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-40',
+		variant === 'tonal' ? 'text-on-surface-variant' : 'text-on-surface',
+		size === 'sm' ? 'size-8' : 'size-11'
+	]}
+>
+	{@render children()}
+</button>

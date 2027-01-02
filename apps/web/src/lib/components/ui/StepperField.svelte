@@ -8,15 +8,13 @@
 		value = $bindable(0),
 		min = 0,
 		max = 100,
-		onchange,
-		class: className = ''
+		onchange
 	}: {
 		label: string;
 		value?: number;
 		min?: number;
 		max?: number;
 		onchange?: (value: number) => void;
-		class?: string;
 	} = $props();
 
 	function step(delta: number) {
@@ -26,7 +24,7 @@
 	}
 </script>
 
-<div class={['ui-form-field ui-form-field--embedded', className]}>
+<div class="ui-form-field ui-form-field--embedded">
 	<span class="ui-field-label">{label}</span>
 	<div class="flex items-center gap-1">
 		<IconButton

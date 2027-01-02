@@ -10,8 +10,7 @@
 		placeholder,
 		disabled = false,
 		required = false,
-		onValueChange,
-		id
+		onValueChange
 	}: {
 		label: string;
 		value?: string;
@@ -20,11 +19,9 @@
 		disabled?: boolean;
 		required?: boolean;
 		onValueChange?: (value: string) => void;
-		id?: string;
 	} = $props();
 
-	const instanceId = $props.id();
-	const fieldId = $derived(id ?? instanceId);
+	const fieldId = $props.id();
 	const selectedLabel = $derived(options.find((option) => option.value === value)?.label ?? '');
 	let open = $state(false);
 	let draftValue = $state('');
