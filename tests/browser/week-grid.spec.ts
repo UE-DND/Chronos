@@ -44,6 +44,30 @@ test('scrolling vertically and opening a course keep the same week grids mounted
 	await expect(page.getByRole('button', { name: '编辑课程', exact: true })).toBeVisible();
 });
 
+test('paging away and back keeps dates, courses and vertical scroll specific to each week', async ({
+	page
+}) => {
+	const pages = page.locator('.timetable-week-page');
+	const slider = page.locator('#week-indicator');
+	const fifth = pages.nth(4);
+	const eighth = pages.nth(7);
+	await fifth.getByRole('region').evaluate((node) => node.scrollTo(0, 130));
+	await expect(fifth.getByRole('region')).toHaveJSProperty('scrollTop', 130);
+
+	for (let i = 0; i < 3; i++) await slider.press('ArrowRight');
+	await expect(eighth).toBeInViewport({ ratio: 0.99 });
+	await expect(eighth.locator('span.timetable-chrome-top-text').first()).toHaveText('20');
+	await expect(eighth.getByRole('button', { name: /大学英语/ })).toHaveCount(1);
+	await expect(eighth.getByRole('region')).toHaveJSProperty('scrollTop', 0);
+	await eighth.getByRole('region').evaluate((node) => node.scrollTo(0, 240));
+
+	for (let i = 0; i < 3; i++) await slider.press('ArrowLeft');
+	await expect(fifth).toBeInViewport({ ratio: 0.99 });
+	await expect(fifth.locator('span.timetable-chrome-top-text').first()).toHaveText('30');
+	await expect(fifth.getByRole('button', { name: /大学英语/ })).toHaveCount(0);
+	await expect(fifth.getByRole('region')).toHaveJSProperty('scrollTop', 130);
+});
+
 test('scrubbing previews the selected week, restores a cancelled scroll and commits the last move', async ({
 	page
 }) => {

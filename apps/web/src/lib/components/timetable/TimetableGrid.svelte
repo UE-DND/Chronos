@@ -263,7 +263,8 @@
 		scrollPositions?.set(displayedWeek, lastScrollTop);
 	}
 
-	$effect.pre(() => {
+	// Restore after the recycled page and its courses have moved, before paint.
+	$effect(() => {
 		if (!scrollContainer || !scrollPositions || isFitLayout) return;
 		const top = scrollPositions.get(displayedWeek) ?? 0;
 		if (top !== lastScrollTop) {

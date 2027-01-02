@@ -32,6 +32,9 @@ export function createWeekPagerController(options: {
 	let touch: ReturnType<typeof createWeekPagerTouch> | undefined;
 	let ready = $state(false);
 	let paintWeek = $state(0);
+	let gridKeys = $state.raw(
+		Array.from({ length: 2 * WEEK_PAGER_NEIGHBOR_RADIUS + 1 }, (_, i) => `grid-${i}`)
+	);
 	let pageShift = $state(0);
 	let pendingShift = $state(0);
 	let adjacent = $state<'none' | 'next' | 'both'>('none');
@@ -47,6 +50,24 @@ export function createWeekPagerController(options: {
 	let adjacentFrame = 0;
 
 	let cachedPageWidth = 0;
+
+	function setPaintWeek(week: number) {
+		if (week === paintWeek) return;
+		// Rotate just the mounted grids. Native scrolling expands the window from
+		// three to five, keeping the same keys for weeks already on screen.
+		if (paintWeek) {
+			const radius = neighbors ? WEEK_PAGER_NEIGHBOR_RADIUS : 1;
+			const first = WEEK_PAGER_NEIGHBOR_RADIUS - radius;
+			const count = 2 * radius + 1;
+			const shift = (((week - paintWeek) % count) + count) % count;
+			const keys = gridKeys.slice();
+			for (let i = 0; i < count; i++) {
+				keys[first + i] = gridKeys[first + ((i + shift) % count)];
+			}
+			gridKeys = keys;
+		}
+		paintWeek = week;
+	}
 
 	function measurePageWidth(element: HTMLElement, entry?: ResizeObserverEntry): number {
 		const boxWidth = entry?.contentBoxSize?.[0]?.inlineSize;
@@ -87,7 +108,7 @@ export function createWeekPagerController(options: {
 		gestureStart = null;
 		neighbors = false;
 		options.clearPreview();
-		paintWeek = context?.displayedWeek ?? 0;
+		setPaintWeek(context?.displayedWeek ?? 0);
 	}
 	function showAdjacent() {
 		pendingShift = 0;
@@ -132,7 +153,7 @@ export function createWeekPagerController(options: {
 		const week = Math.round(preview);
 		// Keep mounted pages stable while touch drag/settle is animating; shift only after settle.
 		if (!commitPaintWeek && touch?.isActive) return;
-		paintWeek = week;
+		setPaintWeek(week);
 		if (week !== context.displayedWeek) {
 			context = { ...context, displayedWeek: week };
 			options.setDisplayedWeek(week);
@@ -202,6 +223,8 @@ export function createWeekPagerController(options: {
 		// Insert/remove empty pages at the ends. Moving an attached grid through
 		// the DOM would discard its layout and the measured course titles.
 		if (shift && next.active) {
+			// The preview already occupies the center grid. Shift the empty pages only.
+			paintWeek = next.displayedWeek;
 			pageShift += shift;
 			pendingShift = shift;
 			adjacent = 'none';
@@ -214,7 +237,7 @@ export function createWeekPagerController(options: {
 			cancelAnimationFrame(adjacentFrame);
 		} else if (!previous?.active && node) warmAdjacent();
 		if (gestureStart === null) {
-			paintWeek = next.displayedWeek;
+			setPaintWeek(next.displayedWeek);
 			// Let Svelte place the keyed pages before the browser resolves scroll snap.
 			if (shift) queueMicrotask(position);
 			else position();
@@ -258,7 +281,7 @@ export function createWeekPagerController(options: {
 				if (paintWeek === nextPaintWeek) return;
 				// A second swipe can interrupt the first settle. Advance the model
 				// window too, or a chain of swipes can outrun the prepared grids.
-				paintWeek = nextPaintWeek;
+				setPaintWeek(nextPaintWeek);
 				if (nextPaintWeek !== context.displayedWeek) {
 					context = { ...context, displayedWeek: nextPaintWeek };
 					options.setDisplayedWeek(nextPaintWeek);
@@ -324,8 +347,11 @@ export function createWeekPagerController(options: {
 		get paintWeek() {
 			return paintWeek;
 		},
-		get pageShift() {
-			return pageShift;
+		pageKey(week: number, center: number) {
+			const offset = week - center;
+			return Math.abs(offset) <= (neighbors ? WEEK_PAGER_NEIGHBOR_RADIUS : 1)
+				? gridKeys[WEEK_PAGER_NEIGHBOR_RADIUS + offset]
+				: week - pageShift;
 		},
 		modelWeek(week: number, center: number): number | null {
 			if (week === center) return week;

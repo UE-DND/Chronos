@@ -62,7 +62,7 @@
 	const pages = $derived(
 		weeks.map((week) => ({
 			week,
-			key: week - pager.state.pageShift
+			key: pager.state.pageKey(week, paintWeek)
 		}))
 	);
 	const pagerContext = $derived({
