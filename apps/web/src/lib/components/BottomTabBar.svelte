@@ -141,11 +141,12 @@
 			{#each displayedTabs as tab (tab.id)}
 				{const active = $derived(activeTabId === tab.id)}
 				{const icon = $derived(resolveTabIcon(tab, active))}
+				{const label = $derived(resolveLocalizedText(tab.label, '', controller.locale))}
 				<button
 					type="button"
 					role="tab"
 					aria-selected={active}
-					aria-label={resolveLocalizedText(tab.label)}
+					aria-label={label}
 					class="ui-navigation-tab flex min-h-0 cursor-pointer flex-col items-center justify-center border-0 bg-transparent py-0.5 text-on-surface-variant transition-colors outline-none hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand focus-visible:outline-solid sm:py-1"
 					onclick={(e) => handleTabClick(e, tab)}
 				>
@@ -174,7 +175,7 @@
 							? 'text-on-surface'
 							: 'text-on-surface-variant'}"
 					>
-						{resolveLocalizedText(tab.label)}
+						{label}
 					</span>
 				</button>
 			{/each}

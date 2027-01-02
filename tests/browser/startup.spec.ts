@@ -148,6 +148,28 @@ test.describe('bounded startup failures', () => {
 
 test.describe('session language', () => {
 	test.use({ serviceWorkers: 'block' });
+
+	test('updates the mounted tab labels and accessible names without losing selection', async ({
+		page
+	}) => {
+		await page.goto('/Chronos/');
+		await page.getByRole('tab', { name: '我的' }).click();
+		for (const [about, build, language, back, timetable, mine] of [
+			['关于 Chronos', '构建时间', 'English', 'Back', 'Timetable', 'Mine'],
+			['About Chronos', 'Build time', '简体中文', '返回', '课表', '我的']
+		]) {
+			await page.getByRole('link', { name: about }).click();
+			await page.getByRole('button', { name: build }).click({ clickCount: 5 });
+			await page.getByText(language, { exact: true }).first().click();
+			const goBack = page.getByRole('button', { name: back, exact: true });
+			await goBack.click();
+			await expect(page).toHaveURL('/Chronos/about');
+			await goBack.click();
+			await expect(page.getByRole('tab', { name: timetable, exact: true })).toHaveText(timetable);
+			await expect(page.getByRole('tab', { name: mine, selected: true })).toHaveText(mine);
+		}
+	});
+
 	test('keeps the active dictionary and selection after a language download fails', async ({
 		page
 	}) => {
