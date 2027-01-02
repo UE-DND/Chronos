@@ -32,6 +32,8 @@ export function createWeekPagerController(options: {
 	let touch: ReturnType<typeof createWeekPagerTouch> | undefined;
 	let ready = $state(false);
 	let paintWeek = $state(0);
+	let pageShift = $state(0);
+	let pendingShift = $state(0);
 	let adjacent = $state<'none' | 'next' | 'both'>('none');
 	let neighbors = $state(false);
 	let active = $state(false);
@@ -86,9 +88,9 @@ export function createWeekPagerController(options: {
 		neighbors = false;
 		options.clearPreview();
 		paintWeek = context?.displayedWeek ?? 0;
-		position();
 	}
 	function showAdjacent() {
+		pendingShift = 0;
 		cancelAnimationFrame(adjacentFrame);
 		adjacent = 'both';
 	}
@@ -99,7 +101,7 @@ export function createWeekPagerController(options: {
 		adjacentFrame = requestAnimationFrame(() => {
 			adjacentFrame = requestAnimationFrame(() => {
 				if (paintWeek === context?.endWeek || paintWeek === context?.startWeek) {
-					adjacent = 'both';
+					showAdjacent();
 					return;
 				}
 				adjacent = 'next';
@@ -195,6 +197,17 @@ export function createWeekPagerController(options: {
 				previous.navigationRevision !== next.navigationRevision ||
 				(previous.active && !next.active) ||
 				(previous.allowTouch && !next.allowTouch));
+		const shift =
+			previous?.scrubbing && !next.scrubbing ? next.displayedWeek - previous.displayedWeek : 0;
+		// Insert/remove empty pages at the ends. Moving an attached grid through
+		// the DOM would discard its layout and the measured course titles.
+		if (shift && next.active) {
+			pageShift += shift;
+			pendingShift = shift;
+			adjacent = 'none';
+			cancelAnimationFrame(adjacentFrame);
+			warmAdjacent();
+		} else if (pendingShift && (changed || next.scrubbing)) showAdjacent();
 		if (changed) interrupt();
 		if (!next.active) {
 			adjacent = 'none';
@@ -202,7 +215,9 @@ export function createWeekPagerController(options: {
 		} else if (!previous?.active && node) warmAdjacent();
 		if (gestureStart === null) {
 			paintWeek = next.displayedWeek;
-			position();
+			// Let Svelte place the keyed pages before the browser resolves scroll snap.
+			if (shift) queueMicrotask(position);
+			else position();
 		}
 	}
 	function attach(element: HTMLElement) {
@@ -277,6 +292,7 @@ export function createWeekPagerController(options: {
 			// Native snapping can align a resized page before delivering its scroll event.
 			suppressUntil = Date.now() + 150;
 			interrupt();
+			position();
 		});
 		observer.observe(element);
 		position();
@@ -308,11 +324,21 @@ export function createWeekPagerController(options: {
 		get paintWeek() {
 			return paintWeek;
 		},
-		shouldPaint(week: number, center: number) {
-			if (week === center) return true;
-			if (!active) return false;
-			if (neighbors) return Math.abs(week - center) <= WEEK_PAGER_NEIGHBOR_RADIUS;
-			return week === center + 1 ? adjacent !== 'none' : week === center - 1 && adjacent === 'both';
+		get pageShift() {
+			return pageShift;
+		},
+		modelWeek(week: number, center: number): number | null {
+			if (week === center) return week;
+			if (!active) return null;
+			const distance = Math.abs(week - center);
+			if (neighbors && distance <= WEEK_PAGER_NEIGHBOR_RADIUS) return week;
+			if (distance !== 1) return null;
+			if (adjacent === 'both' || (week > center && adjacent === 'next')) return week;
+			// Retain the old offscreen grids until their warm-up frame. A new
+			// swipe calls showAdjacent() synchronously before the first move.
+			if (!pendingShift || !context) return null;
+			const previous = week - pendingShift;
+			return previous >= context.startWeek && previous <= context.endWeek ? previous : null;
 		}
 	};
 	return {

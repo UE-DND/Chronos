@@ -60,6 +60,12 @@
 		onCompleted: () => trackEvent('timetable_week_swipe')
 	});
 	const paintWeek = $derived(pager.state.paintWeek || screenState.pagerWeek);
+	const pages = $derived(
+		weeks.map((week) => ({
+			week,
+			key: week - pager.state.pageShift
+		}))
+	);
 	const pagerContext = $derived({
 		timetableId: screenState.currentTimetable?.id ?? null,
 		startWeek: screenState.startWeek,
@@ -99,10 +105,13 @@
 	]}
 	{@attach pagerAttach}
 >
-	{#each weeks as week (week)}
+	{#each pages as { week, key } (key)}
+		{@const displayedWeek =
+			week === paintWeek && scrubbing
+				? screenState.displayedWeek
+				: pager.state.modelWeek(week, paintWeek)}
 		<div class="timetable-week-page">
-			{#if pager.state.shouldPaint(week, paintWeek)}
-				{@const displayedWeek = week === paintWeek && scrubbing ? screenState.displayedWeek : week}
+			{#if displayedWeek !== null}
 				{@const models = screenState.weekViewport?.(displayedWeek)}
 				{#if models}
 					<TimetableGrid
