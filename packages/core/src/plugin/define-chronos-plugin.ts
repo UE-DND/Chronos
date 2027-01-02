@@ -1,11 +1,4 @@
-import type {
-	ChronosContext,
-	ChronosPlugin,
-	PluginCapability,
-	PluginCategory
-} from '../types/context';
-import type { ToolGroup } from '../types/official-plugins';
-import type { ConfigSchema } from '../schema/schema';
+import type { ChronosContext, ChronosPlugin } from '../types/context';
 import type { PluginMessageCatalog } from '../i18n/i18n-catalog';
 import type { ChronosMountable } from '../types/mountable';
 import type { MineItemSlotContribution, ShellIconRef } from '../types/slots';
@@ -55,21 +48,16 @@ export function registerPluginScreen<Config extends object>(
 	}
 }
 
-export interface DefineChronosPluginOptions<Config extends object = Record<string, unknown>> {
-	readonly id: string;
+export interface DefineChronosPluginOptions<
+	Config extends object = Record<string, unknown>
+> extends Omit<
+	ChronosPlugin<Config>,
+	'name' | 'description' | 'version' | 'readme' | 'apply' | 'dispose'
+> {
 	readonly messages: PluginMessageCatalog;
 	readonly nameKey: string;
 	readonly descriptionKey?: string;
 	readonly version?: string;
-	readonly category?: PluginCategory;
-	readonly toolGroup?: ToolGroup;
-	readonly order?: number;
-	readonly author?: string;
-	readonly homepage?: string;
-	readonly configSchema?: ConfigSchema<Config>;
-	readonly defaultConfig?: Config;
-	readonly allowedDomains?: string[];
-	readonly capabilities?: readonly PluginCapability[];
 	readonly apply: (ctx: ChronosContext<Config>, t: PluginTranslate) => void | Promise<void>;
 	readonly dispose?: () => void | Promise<void>;
 }

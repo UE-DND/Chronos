@@ -53,8 +53,6 @@ export const M3_BASE_COLORS = {
 	}
 } as const satisfies Record<'light' | 'dark', Record<string, string>>;
 
-export type ChronosHostColorKey = keyof typeof M3_BASE_COLORS.light;
-
 const materialColors = new MaterialDynamicColors();
 
 function createSubtlePair(
