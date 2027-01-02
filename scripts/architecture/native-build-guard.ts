@@ -1,9 +1,14 @@
 import type { Plugin } from 'vite';
 
-export function assertWebModuleGraph(ids: Iterable<string>): void {
-	const native = [...ids].filter((id) =>
-		/(?:node_modules\/|\.pnpm\/)@capacitor(?:\/|\+)/.test(id.replaceAll('\\', '/'))
+/** Match both bare package imports and resolved paths, including pnpm's encoded scope. */
+export function isCapacitorModule(id: string): boolean {
+	return /(?:^|node_modules\/|\.pnpm\/)@capacitor(?:-[\w-]+)?(?:\/|\+)/.test(
+		id.replaceAll('\\', '/')
 	);
+}
+
+export function assertWebModuleGraph(ids: Iterable<string>): void {
+	const native = [...ids].filter(isCapacitorModule);
 	if (native.length)
 		throw new Error(`Pure Web build includes native dependencies:\n${native.join('\n')}`);
 }
