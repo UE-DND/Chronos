@@ -86,7 +86,7 @@ CI 把检查、发行版构建和浏览器产物构建并行启动。浏览器�
 
 ### 移动端原生检查
 
-Quality 每次运行 Android 的 `:app:lintDebug`、`:app:testDebugUnitTest` 和 `:app:assembleDebug`。移动端原生或平台源码、依赖、Quality 及发布配置有变化时，还会跑 API 36 和 37 仪器测试和 iOS 无签名编译。默认分支和发版运行全部原生检查。只有变更范围明确不需要 iOS 时，完整门禁才接受跳过这项；其他必需 job 仍须成功。
+Quality 每次运行 Android 的 `:app:lintDebug`、`:app:testDebugUnitTest` 和 `:app:assembleDebug`。移动端原生或平台源码、依赖、Quality 及发布配置有变化时，还会按变更范围运行 Android API 37 仪器测试和 iOS 无签名编译。默认分支和发版运行全部原生检查。只有变更范围明确不需要 iOS 时，完整门禁才接受跳过这项；其他必需 job 仍须成功。
 
 Android 发布构建与 Quality 并行准备 APK。插件历史写入、部署和 Release 发布要等 Quality 通过。更新器的仪器测试和验收范围见 [ADR 0048](.agents/docs/adr/0048-android-native-self-update.md)。
 
