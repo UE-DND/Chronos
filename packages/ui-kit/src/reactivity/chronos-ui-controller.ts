@@ -5,17 +5,14 @@ import type {
 	Disposable,
 	StandardSlotMap,
 	ChronosActions,
-	ChronosState,
-	TimetableSummary,
-	DeepReadonly,
+	ChronosEngineState,
 	ReadonlyTimetable,
 	CalendarHoliday
 } from '@chronos/core';
 import type { Readable } from 'svelte/store';
 import type { OverlayHistoryPort } from '../overlay/history-overlay';
 
-export type ChronosUiSnapshot = ChronosState & {
-	readonly timetables: readonly DeepReadonly<TimetableSummary>[];
+export type ChronosUiSnapshot = ChronosEngineState & {
 	readonly slotVersion: number;
 	readonly courseBadges: ReadonlyCourseBadges;
 	readonly coursePaletteRevision: number;

@@ -1,5 +1,4 @@
-import type { Course } from '../domain/course';
-import type { AcademicConfig, CalendarHoliday, Timetable } from '../domain/timetable';
+import type { CalendarHoliday, Timetable } from '../domain/timetable';
 import {
 	type UserPreferences,
 	DEFAULT_USER_PREFERENCES,
@@ -27,12 +26,7 @@ import type { ScopedContext } from './scoped-context';
 import type { EngineContextHost } from './engine-context-host';
 import { I18nCatalog, interpolateMessage } from '../i18n/i18n-catalog';
 import type { ThemeContribution } from '../types/contributions';
-import type {
-	ChronosActions,
-	CourseRearrangement,
-	DeleteTimetableResult,
-	TimetableDetailsPatch
-} from '../types/actions';
+import type { ChronosActions } from '../types/actions';
 import type { ChronosEngineState, ReadonlyTimetable, TimetableSummary } from '../types/state';
 import { EngineTimeKeeper } from './engine/engine-time-keeper';
 import { TimetableSelection } from './engine/timetable-selection';
@@ -265,32 +259,26 @@ export class ChronosEngine implements EngineContextHost, ChronosActions, Disposa
 	refreshSystemTime = (): void => this.timeKeeper.refreshSystemTime();
 	updateTime = (now?: Date): void => this.timeKeeper.updateTime(now);
 
-	createTimetable = (name: string, config?: Partial<AcademicConfig>): Promise<Timetable> =>
+	createTimetable: ChronosActions['createTimetable'] = (name, config) =>
 		this.timetableActions.createTimetable(name, config);
-	importTimetable = (
-		timetable: Timetable,
-		options?: { overwriteActive?: boolean }
-	): Promise<Timetable> => this.timetableActions.importTimetable(timetable, options);
-	switchTimetable = (timetableId: string): Promise<void> =>
-		this.timetableActions.switchTimetable(timetableId);
-	deleteTimetable = (timetableId: string): Promise<DeleteTimetableResult> =>
-		this.timetableActions.deleteTimetable(timetableId);
-	updateTimetableDetails = (timetableId: string, patch: TimetableDetailsPatch): Promise<void> =>
-		this.timetableActions.updateTimetableDetails(timetableId, patch);
-	saveCourse = (course: Course, timetableId?: string): Promise<void> =>
+	importTimetable: ChronosActions['importTimetable'] = (timetable, options) =>
+		this.timetableActions.importTimetable(timetable, options);
+	switchTimetable: ChronosActions['switchTimetable'] = (id) =>
+		this.timetableActions.switchTimetable(id);
+	deleteTimetable: ChronosActions['deleteTimetable'] = (id) =>
+		this.timetableActions.deleteTimetable(id);
+	updateTimetableDetails: ChronosActions['updateTimetableDetails'] = (id, patch) =>
+		this.timetableActions.updateTimetableDetails(id, patch);
+	saveCourse: ChronosActions['saveCourse'] = (course, timetableId) =>
 		this.timetableActions.saveCourse(course, timetableId);
-	updateCourse = (courseId: string, patch: Partial<Course>, timetableId?: string): Promise<void> =>
-		this.timetableActions.updateCourse(courseId, patch, timetableId);
-	deleteCourse = (courseId: string, timetableId?: string): Promise<void> =>
-		this.timetableActions.deleteCourse(courseId, timetableId);
-	deleteCourseForWeek = (courseId: string, week: number, timetableId?: string): Promise<void> =>
-		this.timetableActions.deleteCourseForWeek(courseId, week, timetableId);
-	rearrangeCourse = (
-		courseId: string,
-		options: CourseRearrangement,
-		timetableId?: string
-	): Promise<Course | null> =>
-		this.timetableActions.rearrangeCourse(courseId, options, timetableId);
+	updateCourse: ChronosActions['updateCourse'] = (id, patch, timetableId) =>
+		this.timetableActions.updateCourse(id, patch, timetableId);
+	deleteCourse: ChronosActions['deleteCourse'] = (id, timetableId) =>
+		this.timetableActions.deleteCourse(id, timetableId);
+	deleteCourseForWeek: ChronosActions['deleteCourseForWeek'] = (id, week, timetableId) =>
+		this.timetableActions.deleteCourseForWeek(id, week, timetableId);
+	rearrangeCourse: ChronosActions['rearrangeCourse'] = (id, options, timetableId) =>
+		this.timetableActions.rearrangeCourse(id, options, timetableId);
 
 	validateDefaultTheme(selection: { pluginId: string; themeId: string }): void {
 		if (

@@ -1,22 +1,16 @@
 /// <reference types="svelte" />
 import type {
-	AcademicConfig,
+	ChronosActions,
 	ChronosContext,
 	ChronosEngine,
 	ChronosEvents,
-	Course,
-	CourseRearrangement,
 	DeepReadonly,
-	DeleteTimetableResult,
 	Disposable,
 	ReadonlyCourseBadges,
 	ReadonlyTimetable,
 	ReadonlyUserPreferences,
 	StandardSlotMap,
-	Timetable,
-	TimetableDetailsPatch,
-	TimetableSummary,
-	UserPreferences
+	TimetableSummary
 } from '@chronos/core';
 import { todayIsoDate, DEFAULT_USER_PREFERENCES } from '@chronos/core';
 import { writable, type Readable, type Writable } from 'svelte/store';
@@ -228,29 +222,24 @@ export class ReactiveChronosController implements ChronosUiController {
 		this.pushSnapshot();
 	}
 
-	createTimetable = (name: string, config?: Partial<AcademicConfig>): Promise<Timetable> =>
+	createTimetable: ChronosActions['createTimetable'] = (name, config) =>
 		this.engine.createTimetable(name, config);
-	switchTimetable = (timetableId: string): Promise<void> =>
-		this.engine.switchTimetable(timetableId);
-	deleteTimetable = (timetableId: string): Promise<DeleteTimetableResult> =>
-		this.engine.deleteTimetable(timetableId);
-	updateTimetableDetails = (timetableId: string, patch: TimetableDetailsPatch): Promise<void> =>
-		this.engine.updateTimetableDetails(timetableId, patch);
-	saveCourse = (course: Course, timetableId?: string): Promise<void> =>
+	switchTimetable: ChronosActions['switchTimetable'] = (id) => this.engine.switchTimetable(id);
+	deleteTimetable: ChronosActions['deleteTimetable'] = (id) => this.engine.deleteTimetable(id);
+	updateTimetableDetails: ChronosActions['updateTimetableDetails'] = (id, patch) =>
+		this.engine.updateTimetableDetails(id, patch);
+	saveCourse: ChronosActions['saveCourse'] = (course, timetableId) =>
 		this.engine.saveCourse(course, timetableId);
-	updateCourse = (courseId: string, patch: Partial<Course>, timetableId?: string): Promise<void> =>
-		this.engine.updateCourse(courseId, patch, timetableId);
-	deleteCourse = (courseId: string, timetableId?: string): Promise<void> =>
-		this.engine.deleteCourse(courseId, timetableId);
-	deleteCourseForWeek = (courseId: string, week: number, timetableId?: string): Promise<void> =>
-		this.engine.deleteCourseForWeek(courseId, week, timetableId);
-	rearrangeCourse = (
-		courseId: string,
-		options: CourseRearrangement,
-		timetableId?: string
-	): Promise<Course | null> => this.engine.rearrangeCourse(courseId, options, timetableId);
+	updateCourse: ChronosActions['updateCourse'] = (id, patch, timetableId) =>
+		this.engine.updateCourse(id, patch, timetableId);
+	deleteCourse: ChronosActions['deleteCourse'] = (id, timetableId) =>
+		this.engine.deleteCourse(id, timetableId);
+	deleteCourseForWeek: ChronosActions['deleteCourseForWeek'] = (id, week, timetableId) =>
+		this.engine.deleteCourseForWeek(id, week, timetableId);
+	rearrangeCourse: ChronosActions['rearrangeCourse'] = (id, options, timetableId) =>
+		this.engine.rearrangeCourse(id, options, timetableId);
 	setTheme = (themeId: string): void => this.engine.setTheme(themeId);
-	updatePreferences = (patch: Partial<UserPreferences>): Promise<void> =>
+	updatePreferences: ChronosActions['updatePreferences'] = (patch) =>
 		this.engine.updatePreferences(patch);
 	notify = (message: string, type: 'info' | 'warn' | 'error' = 'info'): void =>
 		this.engine.notify(message, type);
