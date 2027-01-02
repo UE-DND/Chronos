@@ -479,8 +479,8 @@ importers:
         specifier: workspace:*
         version: link:../../ui-kit
       '@cqut-openproject/cas-sdk':
-        specifier: github:CQUT-OpenProject/CAS-SDK#v2.0.0
-        version: https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/165182d73c8421b5b38c9c5ded2df4916ba7bc4d
+        specifier: github:CQUT-OpenProject/CAS-SDK#v2.1.1
+        version: https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/0396d48744e4f0e75288253520a27e44b3c3957e
       undici:
         specifier: ^8.14.1
         version: 8.14.1
@@ -777,10 +777,10 @@ packages:
       vitest:
         optional: true
 
-  '@cqut-openproject/cas-sdk@https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/165182d73c8421b5b38c9c5ded2df4916ba7bc4d':
-    resolution: {gitHosted: true, integrity: sha512-7xbWlIU/8VHQid4biMEjSje4FygeWNvBWUKRvCKSawWRusM7Kh3RfFQohxK3/TQj82qVbL1yYT18x9AZcAb8vA==, tarball: https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/165182d73c8421b5b38c9c5ded2df4916ba7bc4d}
-    version: 2.0.0
-    engines: {node: '>=22.0.0'}
+  '@cqut-openproject/cas-sdk@https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/0396d48744e4f0e75288253520a27e44b3c3957e':
+    resolution: {gitHosted: true, integrity: sha512-ETf5LhBX88/sQ3HSVlSaJQAaKue6ZiITxfBGrgQ8HxQnWt21I8M9m0ZuLsYz9V/cpgHkam3gw5arIbwrPmuOgQ==, tarball: https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/0396d48744e4f0e75288253520a27e44b3c3957e}
+    version: 2.1.1
+    engines: {node: '>=22.24.0 <24 || >=24.24.0'}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -4407,7 +4407,7 @@ snapshots:
       - '@vitest/browser-preview'
       - '@vitest/ui'
 
-  '@cqut-openproject/cas-sdk@https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/165182d73c8421b5b38c9c5ded2df4916ba7bc4d': {}
+  '@cqut-openproject/cas-sdk@https://codeload.github.com/CQUT-OpenProject/CAS-SDK/tar.gz/0396d48744e4f0e75288253520a27e44b3c3957e': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
