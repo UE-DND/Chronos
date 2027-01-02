@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import {
-	ChronosEngine,
-	createCourse,
-	createTimetable,
-	type IStorageService,
-	type Timetable
-} from '../src';
+import { ChronosEngine, createCourse, createTimetable, type IStorageService } from '../src';
 import { createMockEnv } from '../src/test-utils';
 
 type Operation = 'create' | 'import' | 'overwrite-import' | 'update' | 'transactional-update';
@@ -20,10 +14,34 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
+function pauseAfterSave(storage: IStorageService) {
+	const saved = deferred<void>();
+	const response = deferred<void>();
+	const save = storage.saveTimetable.bind(storage);
+	vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
+		await save(...args);
+		saved.resolve();
+		await response.promise;
+	});
+	return { saved, response };
+}
+
+function pauseRefresh(storage: IStorageService) {
+	const started = deferred<void>();
+	const list = storage.listTimetables.bind(storage);
+	const refreshed = deferred<Awaited<ReturnType<typeof list>>>();
+	let snapshot: Awaited<ReturnType<typeof list>> = [];
+	vi.spyOn(storage, 'listTimetables').mockImplementationOnce(async () => {
+		snapshot = await list();
+		started.resolve();
+		return refreshed.promise;
+	});
+	return { started, resume: () => refreshed.resolve(snapshot), reject: refreshed.reject };
+}
+
 async function harness(operation: Operation) {
 	const { env, timetables } = createMockEnv();
-	const storage: typeof env.storage & Pick<IStorageService, 'clearAllData'> = env.storage;
-	env.storage = storage;
+	const { storage } = env;
 	storage.clearAllData = async () => {
 		timetables.clear();
 		await storage.setActiveTimetableId('');
@@ -61,14 +79,7 @@ describe('timetable publication after data clearing', () => {
 		'drops a committed %s whose persistence response arrives after clearing',
 		async (operation) => {
 			const { storage, timetables, engine, write } = await harness(operation);
-			const saved = deferred<void>();
-			const response = deferred<void>();
-			const save = storage.saveTimetable.bind(storage);
-			vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-				await save(...args);
-				saved.resolve();
-				await response.promise;
-			});
+			const { saved, response } = pauseAfterSave(storage);
 			try {
 				const writing = write();
 				await saved.promise;
@@ -115,15 +126,7 @@ describe('timetable publication after data clearing', () => {
 		'drops the %s follow-up when clearing overtakes its %s refresh',
 		async (operation, outcome) => {
 			const { storage, engine, write } = await harness(operation);
-			const started = deferred<void>();
-			const refreshed = deferred<Awaited<ReturnType<typeof storage.listTimetables>>>();
-			const list = storage.listTimetables.bind(storage);
-			let snapshot: Awaited<ReturnType<typeof list>> = [];
-			vi.spyOn(storage, 'listTimetables').mockImplementationOnce(async () => {
-				snapshot = await list();
-				started.resolve();
-				return refreshed.promise;
-			});
+			const { started, resume, reject } = pauseRefresh(storage);
 			try {
 				const writing = write();
 				await started.promise;
@@ -134,8 +137,8 @@ describe('timetable publication after data clearing', () => {
 				const failed = vi.fn();
 				engine.on('timetables:updated', published);
 				engine.on('timetable:followUpFailed', failed);
-				if (outcome === 'success') refreshed.resolve(snapshot);
-				else refreshed.reject(new Error('Refresh failed'));
+				if (outcome === 'success') resume();
+				else reject(new Error('Refresh failed'));
 				await writing;
 				expect(reading).not.toHaveBeenCalled();
 				expect(selected).not.toHaveBeenCalled();
@@ -144,7 +147,7 @@ describe('timetable publication after data clearing', () => {
 				expect(engine.state.currentTimetable).toBeNull();
 				expect(engine.state.timetables).toEqual([]);
 			} finally {
-				refreshed.resolve(snapshot);
+				resume();
 				engine.dispose();
 			}
 		}
@@ -160,14 +163,7 @@ describe('timetable publication after data clearing', () => {
 			await finishClearing.promise;
 			await clear();
 		});
-		const saved = deferred<void>();
-		const response = deferred<void>();
-		const save = storage.saveTimetable.bind(storage);
-		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (timetable: Timetable) => {
-			await save(timetable);
-			saved.resolve();
-			await response.promise;
-		});
+		const { saved, response } = pauseAfterSave(storage);
 		try {
 			const clearing = engine.clearAllData();
 			await clearingStarted.promise;
@@ -195,14 +191,7 @@ describe('timetable publication after deletion', () => {
 		'drops a committed %s whose persistence response arrives after deletion',
 		async (operation) => {
 			const { storage, timetables, engine, write } = await harness(operation);
-			const saved = deferred<void>();
-			const response = deferred<void>();
-			const save = storage.saveTimetable.bind(storage);
-			vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-				await save(...args);
-				saved.resolve();
-				await response.promise;
-			});
+			const { saved, response } = pauseAfterSave(storage);
 			try {
 				const writing = write();
 				await saved.promise;
@@ -235,15 +224,7 @@ describe('timetable publication after deletion', () => {
 		'drops an overwrite import follow-up when deletion overtakes its %s refresh',
 		async (outcome) => {
 			const { storage, engine, write } = await harness('overwrite-import');
-			const started = deferred<void>();
-			const refreshed = deferred<Awaited<ReturnType<typeof storage.listTimetables>>>();
-			const list = storage.listTimetables.bind(storage);
-			let snapshot: Awaited<ReturnType<typeof list>> = [];
-			vi.spyOn(storage, 'listTimetables').mockImplementationOnce(async () => {
-				snapshot = await list();
-				started.resolve();
-				return refreshed.promise;
-			});
+			const { started, resume, reject } = pauseRefresh(storage);
 			try {
 				const writing = write();
 				await started.promise;
@@ -254,8 +235,8 @@ describe('timetable publication after deletion', () => {
 				const failed = vi.fn();
 				engine.on('timetables:updated', published);
 				engine.on('timetable:followUpFailed', failed);
-				if (outcome === 'success') refreshed.resolve(snapshot);
-				else refreshed.reject(new Error('Refresh failed'));
+				if (outcome === 'success') resume();
+				else reject(new Error('Refresh failed'));
 				await writing;
 				expect(reading).not.toHaveBeenCalled();
 				expect(selected).not.toHaveBeenCalled();
@@ -264,7 +245,7 @@ describe('timetable publication after deletion', () => {
 				expect(engine.state.currentTimetable).toBeNull();
 				expect(engine.state.timetables).toEqual([]);
 			} finally {
-				refreshed.resolve(snapshot);
+				resume();
 				engine.dispose();
 			}
 		}
@@ -272,26 +253,18 @@ describe('timetable publication after deletion', () => {
 
 	it('keeps a deleted timetable absent when badge cleanup fails before its list refresh', async () => {
 		const { storage, engine, write } = await harness('update');
-		const started = deferred<void>();
-		const refreshed = deferred<Awaited<ReturnType<typeof storage.listTimetables>>>();
-		const list = storage.listTimetables.bind(storage);
-		let snapshot: Awaited<ReturnType<typeof list>> = [];
-		vi.spyOn(storage, 'listTimetables').mockImplementationOnce(async () => {
-			snapshot = await list();
-			started.resolve();
-			return refreshed.promise;
-		});
+		const { started, resume } = pauseRefresh(storage);
 		try {
 			const writing = write();
 			await started.promise;
 			vi.spyOn(engine.badges, 'recalculate').mockRejectedValueOnce(new Error('Badge failed'));
 			expect(await engine.deleteTimetable('existing')).toMatchObject({ followUpFailed: true });
-			refreshed.resolve(snapshot);
+			resume();
 			await writing;
 			expect(engine.state.currentTimetable).toBeNull();
 			expect(engine.state.timetables).toEqual([]);
 		} finally {
-			refreshed.resolve(snapshot);
+			resume();
 			engine.dispose();
 		}
 	});
@@ -299,14 +272,7 @@ describe('timetable publication after deletion', () => {
 	it('publishes another timetable mutation after deleting the selected timetable', async () => {
 		const { storage, engine } = await harness('update');
 		await storage.saveTimetable(createTimetable({ id: 'other', name: 'Other' }));
-		const saved = deferred<void>();
-		const response = deferred<void>();
-		const save = storage.saveTimetable.bind(storage);
-		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-			await save(...args);
-			saved.resolve();
-			await response.promise;
-		});
+		const { saved, response } = pauseAfterSave(storage);
 		try {
 			const writing = engine.updateTimetableDetails('other', { name: 'Committed' });
 			await saved.promise;
@@ -334,14 +300,7 @@ describe('timetable publication after deletion', () => {
 
 	it('still publishes a committed mutation when deletion fails before commit', async () => {
 		const { storage, engine, write } = await harness('update');
-		const saved = deferred<void>();
-		const response = deferred<void>();
-		const save = storage.saveTimetable.bind(storage);
-		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-			await save(...args);
-			saved.resolve();
-			await response.promise;
-		});
+		const { saved, response } = pauseAfterSave(storage);
 		try {
 			const writing = write();
 			await saved.promise;
@@ -361,14 +320,7 @@ describe('timetable publication after deletion', () => {
 
 	it('publishes a recreated timetable with the same id while discarding its old mutation response', async () => {
 		const { storage, engine, write } = await harness('transactional-update');
-		const saved = deferred<void>();
-		const response = deferred<void>();
-		const save = storage.saveTimetable.bind(storage);
-		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-			await save(...args);
-			saved.resolve();
-			await response.promise;
-		});
+		const { saved, response } = pauseAfterSave(storage);
 		try {
 			const writing = write();
 			await saved.promise;
@@ -398,14 +350,7 @@ describe('timetable mutation publication order', () => {
 
 	it('uses the latest committed courses when an earlier mutation response arrives last', async () => {
 		const { storage, engine } = await harness('transactional-update');
-		const saved = deferred<void>();
-		const response = deferred<void>();
-		const save = storage.saveTimetable.bind(storage);
-		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-			await save(...args);
-			saved.resolve();
-			await response.promise;
-		});
+		const { saved, response } = pauseAfterSave(storage);
 		try {
 			const first = engine.saveCourse(course('a'));
 			await saved.promise;
@@ -454,14 +399,7 @@ describe('timetable mutation publication order', () => {
 
 	it('retains a newer published snapshot when an earlier response has a failed canonical read', async () => {
 		const { storage, engine } = await harness('transactional-update');
-		const saved = deferred<void>();
-		const response = deferred<void>();
-		const save = storage.saveTimetable.bind(storage);
-		vi.spyOn(storage, 'saveTimetable').mockImplementationOnce(async (...args) => {
-			await save(...args);
-			saved.resolve();
-			await response.promise;
-		});
+		const { saved, response } = pauseAfterSave(storage);
 		try {
 			const first = engine.saveCourse(course('a'));
 			await saved.promise;
@@ -493,21 +431,13 @@ describe('timetable mutation publication order', () => {
 
 	it('uses the current canonical courses for badges after a newer mutation overtakes its refresh', async () => {
 		const { storage, engine } = await harness('transactional-update');
-		const started = deferred<void>();
-		const refreshed = deferred<Awaited<ReturnType<typeof storage.listTimetables>>>();
-		const list = storage.listTimetables.bind(storage);
-		let snapshot: Awaited<ReturnType<typeof list>> = [];
-		vi.spyOn(storage, 'listTimetables').mockImplementationOnce(async () => {
-			snapshot = await list();
-			started.resolve();
-			return refreshed.promise;
-		});
+		const { started, resume } = pauseRefresh(storage);
 		try {
 			const first = engine.saveCourse(course('a'));
 			await started.promise;
 			await engine.saveCourse(course('b'));
 			const badges = vi.spyOn(engine.badges, 'recalculate');
-			refreshed.resolve(snapshot);
+			resume();
 			await first;
 			expect(engine.state.currentTimetable?.courses.map((entry) => entry.id)).toEqual(['a', 'b']);
 			expect(badges).toHaveBeenLastCalledWith([
@@ -515,7 +445,7 @@ describe('timetable mutation publication order', () => {
 				expect.objectContaining({ id: 'b' })
 			]);
 		} finally {
-			refreshed.resolve(snapshot);
+			resume();
 			engine.dispose();
 		}
 	});

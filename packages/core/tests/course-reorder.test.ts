@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { createCourse } from '@chronos/core';
-import { rearrangeCourseSchedule } from '../src/domain/course-reorder';
+import { rearrangeCourseSchedule, type RearrangeCourseOptions } from '../src/domain/course-reorder';
+
+function move(
+	currentCourses: RearrangeCourseOptions['currentCourses'],
+	draggedCourseId: string,
+	targetDayOfWeek: number,
+	targetStartPeriod: number,
+	{ currentWeek = 2, totalWeeks }: Pick<RearrangeCourseOptions, 'currentWeek' | 'totalWeeks'> = {}
+) {
+	return (
+		rearrangeCourseSchedule({
+			currentCourses,
+			draggedCourseId,
+			targetDayOfWeek,
+			targetStartPeriod,
+			currentWeek,
+			totalWeeks,
+			displayedPeriodCount: 10
+		})?.courses ?? null
+	);
+}
 
 describe('rearrangeCourseSchedule', () => {
 	const courseA = createCourse({
@@ -38,15 +58,7 @@ describe('rearrangeCourseSchedule', () => {
 
 	it('moves course in currentWeek without affecting other weeks', () => {
 		const courses = [courseA, courseB];
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: courses,
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move(courses, 'course-a', 4, 5);
 
 		expect(result).not.toBeNull();
 		// Original course-a retained for weeks [1, 3, 4] at original slot
@@ -108,15 +120,7 @@ describe('rearrangeCourseSchedule', () => {
 			endPeriod: 2,
 			weeks: [2]
 		});
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [singleWeekCourse],
-				draggedCourseId: 'course-single',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([singleWeekCourse], 'course-single', 4, 5);
 
 		expect(result).not.toBeNull();
 		expect(result!.length).toBe(1);
@@ -130,15 +134,7 @@ describe('rearrangeCourseSchedule', () => {
 
 	it('stacks courses in currentWeek without swapping when periods match', () => {
 		const courses = [courseA, courseB];
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: courses,
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 2,
-				targetStartPeriod: 3,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move(courses, 'course-a', 2, 3);
 
 		expect(result).not.toBeNull();
 
@@ -165,15 +161,7 @@ describe('rearrangeCourseSchedule', () => {
 
 	it('does not swap if the target course has a different span', () => {
 		const courses = [courseA, courseC]; // A has span 2, C has span 3
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: courses,
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 3,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move(courses, 'course-a', 3, 5);
 
 		expect(result).not.toBeNull();
 		const origA = result!.find((c) => c.id === 'course-a')!;
@@ -195,15 +183,7 @@ describe('rearrangeCourseSchedule', () => {
 
 	it('returns null when dropped at the identical slot', () => {
 		const courses = [courseA, courseB];
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: courses,
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 1,
-				targetStartPeriod: 1,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move(courses, 'course-a', 1, 1);
 
 		expect(result).toBeNull();
 	});
@@ -217,15 +197,7 @@ describe('rearrangeCourseSchedule', () => {
 			endPeriod: 2,
 			weeks: [2]
 		});
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [singleWeekCourse],
-				draggedCourseId: 'course-single',
-				targetDayOfWeek: 1,
-				targetStartPeriod: 15, // Out of bounds for 10 periods
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([singleWeekCourse], 'course-single', 1, 15);
 
 		expect(result).not.toBeNull();
 		const moved = result![0]!;
@@ -234,15 +206,7 @@ describe('rearrangeCourseSchedule', () => {
 	});
 
 	it('returns null if course id is not found', () => {
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [courseA],
-				draggedCourseId: 'non-existent',
-				targetDayOfWeek: 2,
-				targetStartPeriod: 1,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([courseA], 'non-existent', 2, 1);
 
 		expect(result).toBeNull();
 	});
@@ -256,15 +220,7 @@ describe('rearrangeCourseSchedule', () => {
 			endPeriod: 2,
 			weeks: [5, 6, 7]
 		});
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [futureCourse, courseB],
-				draggedCourseId: 'course-future',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([futureCourse, courseB], 'course-future', 4, 5);
 
 		expect(result).toBeNull();
 	});
@@ -278,44 +234,20 @@ describe('rearrangeCourseSchedule', () => {
 			endPeriod: 2,
 			weeks: [5]
 		});
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [otherWeekCourse],
-				draggedCourseId: 'course-w5',
-				targetDayOfWeek: 3,
-				targetStartPeriod: 3,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([otherWeekCourse], 'course-w5', 3, 3);
 
 		expect(result).toBeNull();
 	});
 
 	it('restores original id and weeks when a peeled week is dragged back', () => {
-		const movedAway =
-			rearrangeCourseSchedule({
-				currentCourses: [courseA, courseB],
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const movedAway = move([courseA, courseB], 'course-a', 4, 5);
 		expect(movedAway).not.toBeNull();
 		const clone = movedAway!.find(
 			(course) => course.name === '高等数学' && course.id !== 'course-a'
 		);
 		expect(clone).toBeDefined();
 
-		const restored =
-			rearrangeCourseSchedule({
-				currentCourses: movedAway!,
-				draggedCourseId: clone!.id,
-				targetDayOfWeek: 1,
-				targetStartPeriod: 1,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const restored = move(movedAway!, clone!.id, 1, 1);
 
 		expect(restored).not.toBeNull();
 		expect(restored).toHaveLength(2);
@@ -376,30 +308,12 @@ describe('rearrangeCourseSchedule', () => {
 			weeks: []
 		});
 		const totalWeeks = { startWeek: 1, endWeek: 4 };
-		const movedAway =
-			rearrangeCourseSchedule({
-				currentCourses: [allWeeksCourse],
-				draggedCourseId: 'course-all',
-				targetDayOfWeek: 5,
-				targetStartPeriod: 3,
-				currentWeek: 2,
-				totalWeeks,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const movedAway = move([allWeeksCourse], 'course-all', 5, 3, { totalWeeks });
 		expect(movedAway).not.toBeNull();
 		const clone = movedAway!.find((course) => course.id !== 'course-all');
 		expect(clone).toBeDefined();
 
-		const restored =
-			rearrangeCourseSchedule({
-				currentCourses: movedAway!,
-				draggedCourseId: clone!.id,
-				targetDayOfWeek: 3,
-				targetStartPeriod: 1,
-				currentWeek: 2,
-				totalWeeks,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const restored = move(movedAway!, clone!.id, 3, 1, { totalWeeks });
 
 		expect(restored).toHaveLength(1);
 		expect(restored![0]).toMatchObject({
@@ -412,26 +326,10 @@ describe('rearrangeCourseSchedule', () => {
 	});
 
 	it('merges a later peeled week into an existing same-slot clone', () => {
-		const afterWeek2 =
-			rearrangeCourseSchedule({
-				currentCourses: [courseA],
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const afterWeek2 = move([courseA], 'course-a', 4, 5);
 		expect(afterWeek2).not.toBeNull();
 
-		const afterWeek3 =
-			rearrangeCourseSchedule({
-				currentCourses: afterWeek2!,
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 3,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const afterWeek3 = move(afterWeek2!, 'course-a', 4, 5, { currentWeek: 3 });
 
 		expect(afterWeek3).not.toBeNull();
 		expect(afterWeek3).toHaveLength(2);
@@ -469,15 +367,7 @@ describe('rearrangeCourseSchedule', () => {
 			weeks: [1, 2, 3, 4]
 		});
 
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [lab, theory],
-				draggedCourseId: 'db-lab',
-				targetDayOfWeek: 4,
-				targetStartPeriod: 5,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([lab, theory], 'db-lab', 4, 5);
 
 		expect(result).not.toBeNull();
 		expect(result).toHaveLength(3);
@@ -489,15 +379,7 @@ describe('rearrangeCourseSchedule', () => {
 	});
 
 	it('does not merge different course names occupying the same slot', () => {
-		const result =
-			rearrangeCourseSchedule({
-				currentCourses: [courseA, courseB],
-				draggedCourseId: 'course-a',
-				targetDayOfWeek: 2,
-				targetStartPeriod: 3,
-				currentWeek: 2,
-				displayedPeriodCount: 10
-			})?.courses ?? null;
+		const result = move([courseA, courseB], 'course-a', 2, 3);
 
 		expect(result).not.toBeNull();
 		const tuesday = result!.filter((course) => course.dayOfWeek === 2 && course.startPeriod === 3);

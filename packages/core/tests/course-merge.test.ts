@@ -3,6 +3,19 @@ import { createCourse } from '../src/domain/course';
 import { rearrangeCourseSchedule } from '../src/domain/course-reorder';
 import { mergeOfferingsWithIdentity, mergeCompatibleOfferings } from '../src/domain/course-merge';
 
+function mathCourse(id: string, weeks: number[]) {
+	return createCourse({
+		id,
+		name: '高等数学',
+		teacher: '张老师',
+		location: '第一教学楼 101',
+		dayOfWeek: 1,
+		startPeriod: 1,
+		endPeriod: 2,
+		weeks
+	});
+}
+
 describe('mergeCompatibleOfferings', () => {
 	it('keeps delimiter-containing identities distinct when an unrelated course moves', () => {
 		const first = createCourse({
@@ -55,26 +68,8 @@ describe('mergeCompatibleOfferings', () => {
 	});
 
 	it('unions weeks and keeps the first id for the same slot identity', () => {
-		const remnant = createCourse({
-			id: 'course-a',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [1, 3, 4]
-		});
-		const clone = createCourse({
-			id: 'course-a-clone',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [2]
-		});
+		const remnant = mathCourse('course-a', [1, 3, 4]);
+		const clone = mathCourse('course-a-clone', [2]);
 
 		const merged = mergeCompatibleOfferings([remnant, clone]);
 		expect(merged).toHaveLength(1);
@@ -83,26 +78,8 @@ describe('mergeCompatibleOfferings', () => {
 	});
 
 	it('treats empty weeks as all weeks when unioning', () => {
-		const allWeeks = createCourse({
-			id: 'course-a',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: []
-		});
-		const fragment = createCourse({
-			id: 'course-a-clone',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [2]
-		});
+		const allWeeks = mathCourse('course-a', []);
+		const fragment = mathCourse('course-a-clone', [2]);
 
 		const merged = mergeCompatibleOfferings([allWeeks, fragment]);
 		expect(merged).toHaveLength(1);
@@ -111,26 +88,8 @@ describe('mergeCompatibleOfferings', () => {
 	});
 
 	it('preserves explicit weeks that cover the academic range after a merge', () => {
-		const remnant = createCourse({
-			id: 'course-a',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [1, 3, 4]
-		});
-		const clone = createCourse({
-			id: 'course-a-clone',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [2]
-		});
+		const remnant = mathCourse('course-a', [1, 3, 4]);
+		const clone = mathCourse('course-a-clone', [2]);
 
 		const merged = mergeCompatibleOfferings([remnant, clone], { startWeek: 1, endWeek: 4 });
 		expect(merged).toHaveLength(1);
@@ -212,26 +171,8 @@ describe('mergeCompatibleOfferings', () => {
 			endPeriod: 4,
 			weeks: [1, 2, 3]
 		});
-		const remnant = createCourse({
-			id: 'course-a',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [1, 3]
-		});
-		const clone = createCourse({
-			id: 'course-a-clone',
-			name: '高等数学',
-			teacher: '张老师',
-			location: '第一教学楼 101',
-			dayOfWeek: 1,
-			startPeriod: 1,
-			endPeriod: 2,
-			weeks: [2]
-		});
+		const remnant = mathCourse('course-a', [1, 3]);
+		const clone = mathCourse('course-a-clone', [2]);
 
 		const merged = mergeCompatibleOfferings([physics, remnant, clone]);
 		expect(merged.map((course) => course.id)).toEqual(['course-b', 'course-a']);
