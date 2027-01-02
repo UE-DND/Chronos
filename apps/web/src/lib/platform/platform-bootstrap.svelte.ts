@@ -13,7 +13,6 @@ import {
 	getOfficialPluginService,
 	registerAppShutdownCleanup
 } from '#lib/services/app-engine.ts';
-import { configureHostI18n } from '#lib/i18n/host-i18n.svelte.ts';
 import { getHostPlatform } from '#lib/platform/host-platform.ts';
 import { installScrollBoundaryFeedback } from '#lib/platform/scroll-boundary-feedback.ts';
 import { installIosPwaRailLayout } from '#lib/platform/ios-pwa-rail.ts';
@@ -161,9 +160,6 @@ export function createPlatformBootstrap(deps: PlatformBootstrapDeps): PlatformBo
 			void ensureEngineReady()
 				.then((engine) => {
 					if (!session.alive) return;
-					configureHostI18n({
-						onLocaleChanged: (handler) => engine.events.on('i18n:localeChanged', handler)
-					});
 					recoverWebUpdate();
 					own(() => deps.shell.destroy());
 					deps.shell.init();

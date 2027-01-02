@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vite-plus/test';
+import { bindHostI18n, hostT } from '#lib/i18n/host-i18n.svelte.ts';
 import { ChronosEngine } from '@chronos/core';
 import { createMockEnv } from '@chronos/core/test-utils';
 
@@ -36,6 +37,23 @@ describe('locale-sync', () => {
 			value: { languages, language: languages[0] }
 		});
 	}
+
+	it('keeps the new locale after a previous host finishes shutting down', async () => {
+		const release = bindHostI18n(engine);
+		const next = new ChronosEngine({ env: createMockEnv().env, initialLocale: 'en' });
+		const releaseNext = bindHostI18n(next);
+		try {
+			release();
+			await applySessionAppLocale(engine, 'zh-cn');
+			expect(hostT('startup.restart')).toBe('Restart');
+			await applySessionAppLocale(next, 'zh-cn');
+			expect(hostT('startup.restart')).toBe('重新启动');
+		} finally {
+			releaseNext();
+			next.dispose();
+			engine.dispose();
+		}
+	});
 
 	it('detectSystemAppLocale ignores stub navigator during SSR', () => {
 		const originalWindow = globalThis.window;

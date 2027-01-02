@@ -15,13 +15,9 @@ import {
 import { snackbar } from '#lib/components/ui/snackbar-state.svelte.ts';
 import { trackEvent } from '#lib/client/analytics.ts';
 import { deploymentHasServerPlugins } from '#lib/boot/plugin-proxy-meta.generated.ts';
-import { enStartup, zhCnStartup } from '#lib/i18n/host-messages/startup.ts';
-import { HOST_UI_PLUGIN_ID } from '#lib/i18n/host-messages/meta.ts';
+import { bindHostI18n } from '#lib/i18n/host-i18n.svelte.ts';
+import { ensureHostLocaleRegistered } from '#lib/i18n/host-messages/loader.ts';
 import { detectSystemAppLocale, syncAppLocaleOnStartup } from '#lib/i18n/locale-sync.ts';
-import {
-	ensureHostLocaleRegistered,
-	registerHostLocaleSyncIfAvailable
-} from '#lib/i18n/host-messages/loader.ts';
 import { openCourseDetail } from '#lib/timetable/course-detail.svelte.ts';
 import {
 	createCoursePaletteRef,
@@ -56,11 +52,6 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 			}
 		}
 	});
-	if (!registerHostLocaleSyncIfAvailable(engine, initialLocale)) {
-		engine.i18nCatalog.register(HOST_UI_PLUGIN_ID, {
-			[initialLocale]: initialLocale === 'en' ? enStartup : zhCnStartup
-		});
-	}
 	env.coursePresentation = createWebCoursePresentationPort(paletteRef, () => engine);
 	return { engine, unbindAnalytics: env.analytics.bind(hostPlatform) };
 }
@@ -91,6 +82,7 @@ class HostBootstrapSession {
 		if (!this.engine) {
 			const { engine, unbindAnalytics } = createEngine(this.palette, options);
 			this.engine = engine;
+			this.addShutdownCleanup(bindHostI18n(this.engine));
 			this.addShutdownCleanup(unbindAnalytics);
 			this.plugins = createOfficialPluginService(this.engine, options?.database);
 		}

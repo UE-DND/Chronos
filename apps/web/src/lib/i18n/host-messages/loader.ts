@@ -11,9 +11,9 @@ type HostLocaleMessages = Readonly<Record<HostMessageKey, string>>;
 
 const localePromises = new Map<AppLocale, Promise<HostLocaleMessages>>();
 const loadedLocalesByEngine = new WeakMap<ChronosEngine, Set<AppLocale>>();
-const loadedListeners = new Set<() => void>();
+const loadedListeners = new Set<(engine: ChronosEngine) => void>();
 
-export function onHostLocaleMessagesLoaded(listener: () => void): () => void {
+export function onHostLocaleMessagesLoaded(listener: (engine: ChronosEngine) => void): () => void {
 	loadedListeners.add(listener);
 	return () => loadedListeners.delete(listener);
 }
@@ -77,5 +77,5 @@ export async function ensureHostLocaleRegistered(
 	const newlyRegistered = registerLocaleMessages(engine, locale, messages);
 	if (!newlyRegistered) return;
 
-	for (const listener of loadedListeners) listener();
+	for (const listener of loadedListeners) listener(engine);
 }
