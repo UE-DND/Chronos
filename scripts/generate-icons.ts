@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
@@ -19,7 +19,6 @@ const SOURCE_VIEWBOX = 108;
 const MASKABLE_SAFE_RATIO = 0.8;
 /** Android magnifies adaptive foregrounds when applying the launcher mask. */
 const ANDROID_FOREGROUND_RATIO = 0.68;
-const ANDROID_LEGACY_RATIO = 0.85;
 
 mkdirSync(pwaDir, { recursive: true });
 
@@ -83,18 +82,18 @@ function writeAndroidIcons(): void {
 	}
 
 	const densities = [
-		['mdpi', 48, 108],
-		['hdpi', 72, 162],
-		['xhdpi', 96, 216],
-		['xxhdpi', 144, 324],
-		['xxxhdpi', 192, 432]
+		['mdpi', 108],
+		['hdpi', 162],
+		['xhdpi', 216],
+		['xxhdpi', 324],
+		['xxxhdpi', 432]
 	] as const;
-	for (const [density, launcherSize, foregroundSize] of densities) {
+	for (const [density, foregroundSize] of densities) {
 		const mipmapDir = resolve(androidRes, `mipmap-${density}`);
 		mkdirSync(mipmapDir, { recursive: true });
-		const launcherSvg = paddedIconSvg(launcherSize, ANDROID_LEGACY_RATIO);
-		writePng(resolve(mipmapDir, 'ic_launcher.png'), launcherSvg, launcherSize);
-		writePng(resolve(mipmapDir, 'ic_launcher_round.png'), launcherSvg, launcherSize);
+		// API 26+ uses adaptive icons. Remove generated fallbacks left by older builds.
+		rmSync(resolve(mipmapDir, 'ic_launcher.png'), { force: true });
+		rmSync(resolve(mipmapDir, 'ic_launcher_round.png'), { force: true });
 		writePng(
 			resolve(mipmapDir, 'ic_launcher_foreground.png'),
 			paddedIconSvg(foregroundSize, ANDROID_FOREGROUND_RATIO, null),

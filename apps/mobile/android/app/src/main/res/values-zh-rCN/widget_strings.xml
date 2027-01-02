@@ -9,7 +9,6 @@
     <string name="widget_week">第 %1$d 周</string>
     <string name="widget_period">第 %1$d–%2$d 节</string>
     <plurals name="widget_total_classes">
-        <item quantity="one">共 %d 节</item>
         <item quantity="other">共 %d 节</item>
     </plurals>
     <string name="widget_status_current">上课中</string>
