@@ -148,8 +148,12 @@ export function countBreakAllLines(
 	return lines;
 }
 
-/** Only accept full titles with a safety margin. Mixed scripts, punctuation,
- * grapheme clusters and ellipses need the browser's line-breaking rules. */
+const PURE_HAN_RE = /^\p{Unified_Ideograph}+$/u;
+const HAN_OR_ALNUM_SPACE_RE = /^[\p{Unified_Ideograph}A-Za-z0-9 ]+$/u;
+const SIMPLE_BMP_TEXT_RE = /^[\p{Unified_Ideograph}\x20-\x7E\u3000-\u303F\uFF00-\uFFEF]+$/u;
+
+/** Only accept full titles with a safety margin. Complex scripts, combining marks,
+ * emoji and borderline multi-line punctuation still defer to the browser's DOM layout. */
 export function fitsFullTitle(
 	content: string,
 	width: number,
@@ -158,16 +162,28 @@ export function fitsFullTitle(
 ): boolean {
 	if (!snapshot.canUseCanvas || height < snapshot.lineHeightPx + MARGIN_PX || width <= MARGIN_PX)
 		return false;
-	const han = /^\p{Unified_Ideograph}+$/u.test(content);
-	if (!han && !/^[A-Za-z0-9]+$/.test(content)) return false;
+	if (!SIMPLE_BMP_TEXT_RE.test(content)) return false;
 	const ctx = getMeasureContext();
 	if (!ctx) return false;
 	if (ctx.font !== snapshot.canvasFont) ctx.font = snapshot.canvasFont;
-	const safeWidth = width - MARGIN_PX;
-	if (!han) return ctx.measureText(content).width <= safeWidth;
+
+	const pureHan = PURE_HAN_RE.test(content);
+	const safeWidth = width - (pureHan ? MARGIN_PX : 4);
+	if (safeWidth <= 0) return false;
+
+	const normalized = content.includes(' ') ? content.replace(/\s+/g, ' ').trim() : content;
+	if (ctx.measureText(normalized).width <= safeWidth) {
+		return true;
+	}
+
 	const cache = getCharCache(snapshot.canvasFont);
-	const lines = countBreakAllLines(content, safeWidth, 0, (ch) => measureCharWidth(ctx, cache, ch));
-	return lines * snapshot.lineHeightPx + MARGIN_PX <= height;
+	const lines = countBreakAllLines(normalized, safeWidth, 0, (ch) =>
+		measureCharWidth(ctx, cache, ch)
+	);
+	// Pure Han and mixed Han/ASCII/space break at every character under `word-break: break-all`.
+	// Titles containing punctuation (e.g. CJK brackets) reserve one extra line for kinsoku rules.
+	const effectiveLines = HAN_OR_ALNUM_SPACE_RE.test(normalized) ? lines : lines + 1;
+	return effectiveLines * snapshot.lineHeightPx + MARGIN_PX <= height;
 }
 
 /** Predict the browser's binary search path. The DOM still decides what fits. */

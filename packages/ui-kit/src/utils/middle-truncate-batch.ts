@@ -101,17 +101,36 @@ function resolveDomBatch(items: DomVerifyItem[]): void {
 		add(content);
 		const glyphs = toGraphemes(content);
 		const cuts = cutBoundaryIndices(content, glyphs);
-		// Most narrow capsules hold few glyphs. Cover those exact alternatives,
-		// plus the logarithmic search path for longer titles, without O(n²) text.
-		const limit = Math.min(24, glyphs.length);
-		for (let n = 0; n < limit; n++) add(buildMiddleCandidate(glyphs, n, '…', cuts));
-		if (glyphs.length > limit) {
-			truncateMiddleByFit(content, (candidate) => {
+		if (snapshot.canUseCanvas) {
+			// Stage the Canvas-predicted binary search path plus a tight bracket around its cut
+			// instead of staging up to 24 speculative spans per capsule.
+			add('…');
+			let estRetained = 0;
+			let low = 0;
+			let high = glyphs.length;
+			while (low <= high) {
+				const mid = Math.floor((low + high) / 2);
+				const candidate = buildMiddleCandidate(glyphs, mid, '…', cuts);
 				add(candidate);
-				if (candidate === content) return false;
-				if (candidate === '…') return true;
-				return estimateTitleFit(candidate, record.width, record.height, snapshot);
-			});
+				if (
+					candidate === '…' ||
+					(candidate !== content &&
+						estimateTitleFit(candidate, record.width, record.height, snapshot))
+				) {
+					estRetained = mid;
+					low = mid + 1;
+				} else {
+					high = mid - 1;
+				}
+			}
+			const bracketStart = Math.max(0, estRetained - 2);
+			const bracketEnd = Math.min(glyphs.length - 1, estRetained + 2);
+			for (let n = bracketStart; n <= bracketEnd; n++) {
+				add(buildMiddleCandidate(glyphs, n, '…', cuts));
+			}
+		} else {
+			const limit = Math.min(24, glyphs.length);
+			for (let n = 0; n < limit; n++) add(buildMiddleCandidate(glyphs, n, '…', cuts));
 		}
 		record.el.replaceChildren(root);
 	}
