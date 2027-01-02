@@ -16,16 +16,15 @@ beforeEach(() => {
 	vi.mocked(runCommand).mockResolvedValue();
 });
 
-it('routes distribution to the build and deployment metadata to Wrangler in the same directory', async () => {
+it('routes distribution to the build and deployment metadata to cf for the prebuilt Worker', async () => {
 	await deployCloudflare([
 		'--',
 		'--distribution',
 		'cqut',
-		'--branch',
-		'master',
-		'--commit-dirty=false',
-		'--commit-hash=abc',
-		'--commit-message=v1.3.3'
+		'--tag',
+		'v1.3.3',
+		'--message=abc',
+		'--dry-run'
 	]);
 	expect(vi.mocked(runCommand).mock.calls).toEqual([
 		[
@@ -42,18 +41,8 @@ it('routes distribution to the build and deployment metadata to Wrangler in the 
 			webRoot
 		],
 		[
-			'vpx',
-			[
-				'wrangler',
-				'pages',
-				'deploy',
-				'.svelte-kit/cloudflare',
-				'--branch',
-				'master',
-				'--commit-dirty=false',
-				'--commit-hash=abc',
-				'--commit-message=v1.3.3'
-			],
+			'vp',
+			['exec', 'cf', 'deploy', '--prebuilt', '--tag', 'v1.3.3', '--message=abc', '--dry-run'],
 			webRoot
 		]
 	]);
@@ -68,12 +57,7 @@ it('keeps default distribution and deployment metadata unset when no CLI overrid
 		'--target',
 		'cloudflare'
 	]);
-	expect(vi.mocked(runCommand).mock.calls[1]?.[1]).toEqual([
-		'wrangler',
-		'pages',
-		'deploy',
-		'.svelte-kit/cloudflare'
-	]);
+	expect(vi.mocked(runCommand).mock.calls[1]?.[1]).toEqual(['exec', 'cf', 'deploy', '--prebuilt']);
 });
 
 it('does not upload after a failed or cancelled build', async () => {

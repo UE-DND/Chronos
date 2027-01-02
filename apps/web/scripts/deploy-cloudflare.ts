@@ -1,12 +1,11 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBuildCliArgs } from './build-config/build-context.ts';
-import { getDeployTargetDefinition } from './build-config/deploy-targets.ts';
 import { runCommand, CommandError } from './run-command.ts';
 
 const webRoot = fileURLToPath(new URL('../', import.meta.url));
 
-/** Build distribution arguments belong to Chronos; upload metadata belongs to Wrangler. */
+/** Build distribution arguments belong to Chronos; upload metadata belongs to the Cloudflare CLI. */
 export async function deployCloudflare(argv: string[]): Promise<void> {
 	const { options, remainingArgs } = parseBuildCliArgs(argv);
 	if (options.target && options.target !== 'cloudflare') {
@@ -27,17 +26,7 @@ export async function deployCloudflare(argv: string[]): Promise<void> {
 		],
 		webRoot
 	);
-	await runCommand(
-		'vpx',
-		[
-			'wrangler',
-			'pages',
-			'deploy',
-			getDeployTargetDefinition('cloudflare').staticOutputDir,
-			...remainingArgs
-		],
-		webRoot
-	);
+	await runCommand('vp', ['exec', 'cf', 'deploy', '--prebuilt', ...remainingArgs], webRoot);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
