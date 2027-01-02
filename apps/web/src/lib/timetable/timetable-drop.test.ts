@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import {
-	createCourse,
-	createTimetable,
-	type Timetable,
-	type Course,
-	type PlacedCourseCapsule
-} from '@chronos/core';
+import { createCourse, createTimetable, type Timetable, type Course } from '@chronos/core';
 import { createTimetableDropController } from './timetable-drop.svelte';
 function harness(rendered: () => Promise<void> = async () => {}) {
 	let timetable: Timetable | null = createTimetable({
@@ -35,14 +29,10 @@ function harness(rendered: () => Promise<void> = async () => {}) {
 	controller.sync({ timetableId: 'a', week: 2, active: true });
 	const session = {
 		course: timetable.courses[0]!,
-		placed: {} as PlacedCourseCapsule,
-		pointerId: 1,
 		week: 2,
 		targetColIndex: 1,
 		targetDayOfWeek: 2,
-		targetStartPeriod: 3,
-		persistAfterDrop: true,
-		overDeleteZone: false
+		targetStartPeriod: 3
 	};
 	return {
 		controller,
@@ -90,6 +80,16 @@ describe('timetable drop submission', () => {
 		await pending;
 		expect(h.controller.state.preview).toBeNull();
 		expect(h.onError).toHaveBeenCalledOnce();
+	});
+	it('propagates a render failure after commit and releases the settling preview', async () => {
+		const failure = new Error('render');
+		const h = harness(async () => {
+			throw failure;
+		});
+		const pending = h.controller.submit(h.session, 10);
+		h.resolve();
+		await expect(pending).rejects.toBe(failure);
+		expect(h.controller.state).toEqual({ busy: false, preview: null });
 	});
 	it('keeps saving the captured timetable after context changes without restoring old preview', async () => {
 		const h = harness();

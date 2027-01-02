@@ -43,9 +43,8 @@
 		timetableTopTextClass
 	} from '@chronos/ui-kit/timetable-preview/timetable-grid-chrome.ts';
 	import type { TimetableDropController } from '#lib/timetable/timetable-drop.svelte.ts';
-	import { type TimetableInteraction } from '#lib/timetable/timetable-interaction.svelte.ts';
-	import { haptic } from '#lib/haptic/haptic.ts';
-	import { getHostPlatform } from '#lib/platform/host-platform.ts';
+	import type { TimetableInteraction } from '#lib/timetable/timetable-interaction.svelte.ts';
+	import { attachCourseDrag } from '#lib/timetable/timetable-course-drag.ts';
 
 	const SCROLL_ROW_HEIGHT = '5.5rem';
 	const SIDEBAR_WIDTH_REM = 3.25;
@@ -152,23 +151,7 @@
 		return settling.course.id === courseId;
 	}
 
-	const dropPreview = $derived(
-		dragState && !dragState.overDeleteZone
-			? {
-					targetColIndex: dragState.targetColIndex,
-					targetStartPeriod: dragState.targetStartPeriod,
-					course: dragState.course,
-					placed: dragState.placed
-				}
-			: settling
-				? {
-						targetColIndex: settling.targetColIndex,
-						targetStartPeriod: settling.targetStartPeriod,
-						course: settling.course,
-						placed: settling.placed
-					}
-				: null
-	);
+	const dropPreview = $derived(dragState && !dragState.overDeleteZone ? dragState : settling);
 
 	const effectiveExpandedSlots = $derived(propExpandedSlots ?? internalExpandedSlots);
 	const visibleDayCount = $derived(gridModel.visibleDays.length);
@@ -361,33 +344,32 @@
 	function handleGridBodyPointerDown(event: PointerEvent) {
 		const hit = findCapsuleFromTarget(event.target);
 		if (!hit) return;
-		if (!isEditing && !interaction.isDragging) {
+		if (!isEditing && event.button === 0 && event.isPrimary) {
 			clearPressedCapsule();
 			pressedCapsuleEl = hit.button;
 			pressedPointerId = event.pointerId;
 			setCapsulePressed(hit.button, true);
 		}
-		const { placed } = hit;
-		interaction.handleCourseCardPointerDown(placed.course, event, {
-			onLongPress: (_c, pressEvent) => {
-				interaction.enterEditFromLongPress(pressEvent);
-				if (placed.displayModel.isInDisplayedWeek) {
-					startDrag(placed, pressEvent, {
-						hapticOnStart: false,
-						persistAfterDrop: false,
-						waitForMove: true
-					});
-				}
-			},
-			onDragStart: (_c, dragEvent) => startDrag(placed, dragEvent, { hapticOnStart: false })
+		const { button, placed } = hit;
+		interaction.handleCourseCardPointerDown(event, (fromLongPress) => {
+			clearPressedCapsule();
+			if (drop.state.busy || !placed.displayModel.isInDisplayedWeek) return;
+			const columnIndex = gridModel.visibleDays.findIndex(
+				(day) => day.dayOfWeek === placed.course.dayOfWeek
+			);
+			if (columnIndex < 0) return;
+			interaction.beginDrag({
+				course: placed.course,
+				week: displayedWeek,
+				columnIndex,
+				event,
+				button,
+				fromLongPress
+			});
 		});
 	}
 
-	function handleGridBodyPointerUp(event: PointerEvent) {
-		if (pressedPointerId === event.pointerId) clearPressedCapsule();
-	}
-
-	function handleGridBodyPointerCancel(event: PointerEvent) {
+	function releasePressedCapsule(event: PointerEvent) {
 		if (pressedPointerId === event.pointerId) clearPressedCapsule();
 	}
 
@@ -406,200 +388,35 @@
 	function handleGridBodyClick(event: MouseEvent) {
 		const hit = findCapsuleFromTarget(event.target);
 		if (!hit) return;
-		interaction.handleCourseCardClick(
-			hit.placed.course,
-			event,
-			isEditing ? undefined : onCourseClick
-		);
+		interaction.handleCourseCardClick(hit.placed.course, event, onCourseClick);
 	}
 
-	function handleGridBodyContextMenu(event: MouseEvent) {
-		if (findCapsuleFromTarget(event.target)) {
-			event.preventDefault();
-		}
+	function handleGridContextMenu(event: MouseEvent) {
+		if (isEditing || findCapsuleFromTarget(event.target)) event.preventDefault();
 	}
 
-	function capturePointer(event: PointerEvent) {
-		const targetEl =
-			(event.target as HTMLElement | null)?.closest<HTMLElement>('.course-capsule') ??
-			(event.currentTarget as HTMLElement | null);
-		if (targetEl && typeof targetEl.setPointerCapture === 'function') {
-			try {
-				targetEl.setPointerCapture(event.pointerId);
-			} catch {
-				// ignore if pointer is not capturable
-			}
-		}
-	}
-
-	function startDrag(
-		placed: PlacedCourseCapsule,
-		event: PointerEvent,
-		options: { hapticOnStart?: boolean; persistAfterDrop?: boolean; waitForMove?: boolean } = {}
-	) {
-		if (drop.state.busy || !placed.displayModel.isInDisplayedWeek) return;
-
-		const { hapticOnStart = true, persistAfterDrop = true, waitForMove = false } = options;
-		if (hapticOnStart) {
-			haptic.light();
-		}
-
-		capturePointer(event);
-
-		const initialColIndex = gridModel.visibleDays.findIndex(
-			(d) => d.dayOfWeek === placed.course.dayOfWeek
-		);
-
-		interaction.beginDrag({
-			course: placed.course,
-			placed,
-			pointerId: event.pointerId,
-			week: displayedWeek,
-			targetColIndex: initialColIndex >= 0 ? initialColIndex : 0,
-			targetDayOfWeek: placed.course.dayOfWeek,
-			targetStartPeriod: placed.course.startPeriod,
-			persistAfterDrop,
-			waitForMove,
-			originX: event.clientX,
-			originY: event.clientY
-		});
-	}
-
-	function isPointerOverDeleteZone(clientX: number, clientY: number): boolean {
-		const target = document.elementFromPoint(clientX, clientY);
-		return target?.closest('.timetable-delete-zone') != null;
-	}
-
-	let pendingDragEvent: PointerEvent | null = null;
-	let dragFrame = 0;
-
-	function cancelDragFrame() {
-		if (dragFrame) cancelAnimationFrame(dragFrame);
-		dragFrame = 0;
-		pendingDragEvent = null;
-	}
-
-	function processDragPointer(event: PointerEvent, allowAutoScroll = true): boolean {
-		if (!dragState || event.pointerId !== dragState.pointerId) return false;
-		interaction.notePointerMove(event);
-		let didScroll = false;
-		const containerRect =
-			scrollContainer && !isFitLayout ? scrollContainer.getBoundingClientRect() : null;
-		const scrollBy = (amount: number) => {
-			if (!allowAutoScroll || !scrollContainer || !amount) return;
-			const previous = scrollContainer.scrollTop;
-			scrollContainer.scrollTop += amount;
-			didScroll ||= scrollContainer.scrollTop !== previous;
-		};
-
-		const overDeleteZone = isPointerOverDeleteZone(event.clientX, event.clientY);
-		if (interaction.setDragOverDeleteZone(overDeleteZone)) {
-			haptic.selection();
-		}
-
-		const autoScrollEdges = (allowTop: boolean) => {
-			if (!containerRect) return;
-			const topThreshold = containerRect.top + 48;
-			const bottomThreshold = containerRect.bottom - 48;
-			if (allowTop && event.clientY < topThreshold) {
-				scrollBy(-Math.round(Math.min(1, (topThreshold - event.clientY) / 48) * 12));
-			} else if (event.clientY > bottomThreshold) {
-				scrollBy(Math.round(Math.min(1, (event.clientY - bottomThreshold) / 48) * 12));
-			}
-		};
-
-		if (overDeleteZone) {
-			autoScrollEdges(false);
-			return didScroll;
-		}
-
-		if (gridBodyEl) {
-			const targetChanged = interaction.updateDragFromPointer(event, {
-				gridRect: gridBodyEl.getBoundingClientRect(),
-				visibleDays: gridModel.visibleDays,
-				displayedPeriodCount: gridModel.displayedPeriodCount
-			});
-			if (targetChanged && getHostPlatform().isNative) haptic.selection();
-		}
-
-		autoScrollEdges(true);
-		return didScroll;
-	}
-
-	function flushDragFrame() {
-		dragFrame = 0;
-		const event = pendingDragEvent;
-		pendingDragEvent = null;
-		if (!event) return;
-		if (processDragPointer(event)) {
-			pendingDragEvent = event;
-			dragFrame = requestAnimationFrame(flushDragFrame);
-		}
-	}
-
-	function handleWindowPointerMove(event: PointerEvent) {
-		if (!dragState || event.pointerId !== dragState.pointerId) return;
-		pendingDragEvent = event;
-		if (!dragFrame) dragFrame = requestAnimationFrame(flushDragFrame);
-	}
-
-	function handleWindowPointerUp(event: PointerEvent) {
-		if (!dragState || event.pointerId !== dragState.pointerId) return;
-		cancelDragFrame();
-		processDragPointer(event, false);
-		const session = dragState;
-		if (session.overDeleteZone) {
-			const current = interaction.endDrag();
-			if (current) onRequestWeekDelete?.(current.course, displayedWeek);
-			return;
-		}
-
-		const current = interaction.endDrag();
-		if (current) void drop.submit(current, gridModel.displayedPeriodCount);
-	}
-
-	function handleWindowPointerCancel(event: PointerEvent) {
-		if (!dragState || event.pointerId !== dragState.pointerId) return;
-		cancelDragFrame();
-		interaction.cancelDrag();
-	}
-
-	const gridGestureHandlers = $derived(
-		interaction.createGridHandlers({
-			onClickEmpty: () => interaction.exitEdit()
-		})
-	);
+	const gridGestureHandlers = $derived(interaction.createGridHandlers());
 
 	$effect(() => {
-		if (!interactive || !dragState) return;
-
-		const preventTouchScroll = (e: TouchEvent) => {
-			if (e.cancelable) {
-				e.preventDefault();
+		if (!active || !interactive || !dragState || !gridBodyEl) return;
+		return attachCourseDrag({
+			interaction,
+			session: dragState,
+			grid: gridBodyEl,
+			model: gridModel,
+			scrollport: isFitLayout ? null : (scrollContainer ?? null),
+			onDrop(session) {
+				if (session.overDeleteZone) onRequestWeekDelete?.(session.course, session.week);
+				else void drop.submit(session, gridModel.displayedPeriodCount);
 			}
-		};
-
-		window.addEventListener('touchmove', preventTouchScroll, { passive: false });
-		return () => {
-			cancelDragFrame();
-			window.removeEventListener('touchmove', preventTouchScroll);
-		};
+		});
 	});
 </script>
-
-<svelte:window
-	onpointermove={interactive && dragState ? handleWindowPointerMove : undefined}
-	onpointerup={interactive && dragState ? handleWindowPointerUp : undefined}
-	onpointercancel={interactive && dragState ? handleWindowPointerCancel : undefined}
-	oncontextmenu={interactive && (dragState || isEditing) ? (e) => e.preventDefault() : undefined}
-	ondragstart={interactive ? (e) => e.preventDefault() : undefined}
-	ondrop={interactive ? (e) => e.preventDefault() : undefined}
-/>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div
 	class="relative flex h-full w-full flex-col select-none {solidBgClass}"
-	inert={!interactive}
+	inert={!active || !interactive}
 	style="--row-height: {rowHeightCss}; --sidebar-width: 3.25rem"
 	onpointerdown={gridGestureHandlers.onpointerdown}
 	onpointermove={gridGestureHandlers.onpointermove}
@@ -607,7 +424,9 @@
 	onpointerleave={gridGestureHandlers.onpointerleave}
 	onpointercancel={gridGestureHandlers.onpointercancel}
 	onclick={gridGestureHandlers.onclick}
+	oncontextmenu={handleGridContextMenu}
 	ondragstart={(e) => e.preventDefault()}
+	ondrop={(e) => e.preventDefault()}
 >
 	<div
 		class="timetable-grid-header flex shrink-0 items-center py-2 {timetableSidebarTintClass(
@@ -678,11 +497,10 @@
 				class="timetable-grid-body relative min-w-0 flex-1"
 				style:height="calc(var(--row-height) * {gridModel.displayedPeriodCount})"
 				onpointerdown={handleGridBodyPointerDown}
-				onpointerup={handleGridBodyPointerUp}
-				onpointercancel={handleGridBodyPointerCancel}
+				onpointerup={releasePressedCapsule}
+				onpointercancel={releasePressedCapsule}
 				onpointerout={handleGridBodyPointerOut}
 				onclick={handleGridBodyClick}
-				oncontextmenu={handleGridBodyContextMenu}
 			>
 				{#each gridModel.visibleDays as day, columnIndex (day.dayOfWeek)}
 					{#if day.holiday}

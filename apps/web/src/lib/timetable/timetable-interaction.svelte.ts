@@ -1,83 +1,40 @@
-import type { Course, PlacedCourseCapsule } from '@chronos/core';
+import type { Course } from '@chronos/core';
 import { createSinglePointerSession } from '@chronos/ui-kit/gesture/single-pointer-session.svelte.ts';
-import { TIMETABLE_CLICK_GUARD_MS } from './week-navigation';
+import type { TimetableDropTarget } from './timetable-drop.svelte';
 
 export const TIMETABLE_POINTER_THRESHOLD_PX = 5;
 export const TIMETABLE_LONG_PRESS_DELAY_MS = 450;
 const TIMETABLE_LONG_PRESS_CLICK_SUPPRESS_MS = 50;
+const TIMETABLE_CLICK_GUARD_MS = 120;
 
-export type TimetableInteractionMode = 'view' | 'edit' | 'dragging';
-
-export interface DragTargetPatch {
-	targetColIndex: number;
-	targetDayOfWeek: number;
-	targetStartPeriod: number;
-}
-
-interface DragSource extends DragTargetPatch {
-	course: Course;
-	placed: PlacedCourseCapsule;
+export interface TimetableDragSession extends TimetableDropTarget {
 	pointerId: number;
-	week: number;
 	persistAfterDrop: boolean;
-}
-
-export interface TimetableDragSession extends DragSource {
 	overDeleteZone: boolean;
 }
 
-export interface BeginDragInput extends DragSource {
-	waitForMove?: boolean;
-	originX?: number;
-	originY?: number;
-}
-
-export interface DragGridGeometry {
+interface DragGridGeometry {
 	gridRect: { left: number; top: number; width: number; height: number };
 	visibleDays: readonly { dayOfWeek: number }[];
 	displayedPeriodCount: number;
 }
 
-export interface GridHandlerOptions {
-	onEmptyLongPress?: (event: PointerEvent) => void;
-	onClickEmpty?: (event: MouseEvent) => void;
-}
-
-interface CourseCardHandlerOptions {
-	onLongPress?: (course: Course, event: PointerEvent) => void;
-	onDragStart?: (course: Course, event: PointerEvent) => void;
-}
-
-export interface TimetableInteractionOptions {
-	now?: () => number;
-	longPressDelayMs?: number;
-	thresholdPx?: number;
-	clickGuardMs?: number;
-	onLongPressFeedback?: () => void;
-}
-
 function isEmptyTarget(target: EventTarget | null): boolean {
+	return !(target as Element | null)?.closest('button');
+}
+
+function moved(event: PointerEvent, x: number, y: number) {
 	return (
-		typeof target !== 'object' ||
-		target === null ||
-		!('closest' in target) ||
-		typeof (target as { closest?: unknown }).closest !== 'function' ||
-		!(target as { closest: (selector: string) => unknown }).closest('.course-capsule, button')
+		Math.abs(event.clientX - x) > TIMETABLE_POINTER_THRESHOLD_PX ||
+		Math.abs(event.clientY - y) > TIMETABLE_POINTER_THRESHOLD_PX
 	);
 }
 
-export function createTimetableInteraction(options: TimetableInteractionOptions = {}) {
-	const now = options.now ?? Date.now;
-	const longPressDelayMs = options.longPressDelayMs ?? TIMETABLE_LONG_PRESS_DELAY_MS;
-	const thresholdPx = options.thresholdPx ?? TIMETABLE_POINTER_THRESHOLD_PX;
-	const clickGuardMs = options.clickGuardMs ?? TIMETABLE_CLICK_GUARD_MS;
-
-	let mode = $state<TimetableInteractionMode>('view');
+export function createTimetableInteraction(options: { onLongPressFeedback?: () => void } = {}) {
+	let editing = $state(false);
 	let drag = $state<TimetableDragSession | null>(null);
-	let clickGuardUntil = $state(0);
-
-	// Drag move lock
-	let dragMoveLock: { pointerId: number; startX: number; startY: number } | null = null;
+	let clickGuardUntil = 0;
+	let waitForMove = false;
 
 	// Long-press tracker
 	const pointer = createSinglePointerSession();
@@ -87,13 +44,11 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 	let longPressFired = false;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let releaseTimer: ReturnType<typeof setTimeout> | null = null;
-	let longPressCallback: ((event: PointerEvent) => void) | null = null;
-	let longPressEvent: PointerEvent | null = null;
 
 	const armClickGuard = () => {
-		clickGuardUntil = now() + clickGuardMs;
+		clickGuardUntil = Date.now() + TIMETABLE_CLICK_GUARD_MS;
 	};
-	const isClickGuarded = () => now() < clickGuardUntil;
+	const isClickGuarded = () => Date.now() < clickGuardUntil;
 
 	const clearTimer = () => {
 		if (timer !== null) {
@@ -112,64 +67,74 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		longPressFired = false;
 		hasMoved = false;
 	};
-	const clearLongPress = () => {
-		clearTimer();
-		clearReleaseTimer();
-		pointer.end();
-		longPressCallback = null;
-		longPressEvent = null;
-		hasMoved = false;
-		longPressFired = false;
-	};
 
 	function enterEdit() {
-		if (mode !== 'dragging') mode = 'edit';
+		editing = true;
 	}
 
-	function enterEditFromLongPress(_event: PointerEvent) {
+	function enterEditFromLongPress() {
 		enterEdit();
 		options.onLongPressFeedback?.();
 	}
 
 	function exitEdit() {
-		clearLongPress();
-		dragMoveLock = null;
+		clearTimer();
+		resetClickFlags();
+		pointer.end();
+		waitForMove = false;
 		if (drag) {
 			drag = null;
 			armClickGuard();
 		}
-		mode = 'view';
+		editing = false;
 	}
 
-	function beginDrag(input: BeginDragInput): boolean {
-		if (mode === 'dragging') return false;
-		const { waitForMove = false, originX = 0, originY = 0, ...session } = input;
-		drag = { ...session, overDeleteZone: false };
-		dragMoveLock = waitForMove
-			? { pointerId: session.pointerId, startX: originX, startY: originY }
-			: null;
-		mode = 'dragging';
-		return true;
-	}
-
-	function updateDragTarget(patch: DragTargetPatch): boolean {
-		if (!drag || dragMoveLock) return false;
-		if (
-			drag.targetColIndex === patch.targetColIndex &&
-			drag.targetDayOfWeek === patch.targetDayOfWeek &&
-			drag.targetStartPeriod === patch.targetStartPeriod
-		)
-			return false;
-		drag.targetColIndex = patch.targetColIndex;
-		drag.targetDayOfWeek = patch.targetDayOfWeek;
-		drag.targetStartPeriod = patch.targetStartPeriod;
-		return true;
+	function beginDrag({
+		course,
+		week,
+		columnIndex,
+		event,
+		fromLongPress,
+		button
+	}: {
+		course: Course;
+		week: number;
+		columnIndex: number;
+		event: PointerEvent;
+		fromLongPress: boolean;
+		button?: HTMLButtonElement;
+	}) {
+		if (drag) return;
+		// A long press already owns the pointer, but only a drag should capture it.
+		if (pointer.owns(event)) pointer.end();
+		if (!pointer.start(event, button)) return;
+		startX = event.clientX;
+		startY = event.clientY;
+		// A tap can land on any row of a multi-period course, including in edit mode.
+		waitForMove = true;
+		editing = true;
+		drag = {
+			course,
+			week,
+			pointerId: event.pointerId,
+			persistAfterDrop: !fromLongPress,
+			targetColIndex: columnIndex,
+			targetDayOfWeek: course.dayOfWeek,
+			targetStartPeriod: course.startPeriod,
+			overDeleteZone: false
+		};
 	}
 
 	function updateDragFromPointer(event: PointerEvent, geometry: DragGridGeometry): boolean {
-		if (!drag || event.pointerId !== drag.pointerId || dragMoveLock) return false;
+		if (!drag || event.pointerId !== drag.pointerId || waitForMove) return false;
 		const visibleDayCount = geometry.visibleDays.length;
-		if (visibleDayCount <= 0 || geometry.displayedPeriodCount <= 0) return false;
+		if (
+			visibleDayCount <= 0 ||
+			geometry.displayedPeriodCount <= 0 ||
+			geometry.gridRect.width <= 0 ||
+			geometry.gridRect.height <= 0
+		)
+			return false;
 		const colIdx = Math.max(
 			0,
 			Math.min(
@@ -188,88 +153,67 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 				geometry.displayedPeriodCount - span + 1
 			)
 		);
-		return updateDragTarget({
-			targetColIndex: colIdx,
-			targetDayOfWeek: geometry.visibleDays[colIdx]?.dayOfWeek ?? drag.targetDayOfWeek,
-			targetStartPeriod: periodIdx
-		});
+		const day = geometry.visibleDays[colIdx].dayOfWeek;
+		if (
+			drag.targetColIndex === colIdx &&
+			drag.targetDayOfWeek === day &&
+			drag.targetStartPeriod === periodIdx
+		)
+			return false;
+		drag.targetColIndex = colIdx;
+		drag.targetDayOfWeek = day;
+		drag.targetStartPeriod = periodIdx;
+		return true;
 	}
 
 	function setDragOverDeleteZone(over: boolean): boolean {
-		if (!drag || dragMoveLock || drag.overDeleteZone === over) return false;
+		if (!drag || waitForMove || drag.overDeleteZone === over) return false;
 		drag.overDeleteZone = over;
 		return true;
 	}
 
 	function endDrag(): TimetableDragSession | null {
-		if (drag && dragMoveLock) {
-			dragMoveLock = null;
-			drag = null;
-			mode = 'edit';
-			return null;
-		}
-		if (mode !== 'dragging' || !drag) return null;
+		if (!drag) return null;
 		const current = drag;
 		drag = null;
-		mode = current.persistAfterDrop ? 'edit' : 'view';
+		pointer.end();
+		if (waitForMove) {
+			waitForMove = false;
+			return null;
+		}
+		editing = current.persistAfterDrop;
 		armClickGuard();
 		return current;
 	}
 
-	function watchLongPress(event: PointerEvent, onFire: (event: PointerEvent) => void): boolean {
-		if (mode !== 'view' || !pointer.start(event)) return false;
+	function watchLongPress(event: PointerEvent, onFire?: () => void) {
+		if (editing || !pointer.start(event)) return;
 		startX = event.clientX;
 		startY = event.clientY;
-		hasMoved = false;
-		longPressFired = false;
-		longPressCallback = onFire;
-		longPressEvent = event;
 		clearTimer();
 		timer = setTimeout(() => {
 			longPressFired = true;
 			timer = null;
-			const cb = longPressCallback;
-			const src = longPressEvent;
-			longPressCallback = null;
-			longPressEvent = null;
-			if (cb && src) cb(src);
-		}, longPressDelayMs);
-		return true;
+			enterEditFromLongPress();
+			onFire?.();
+		}, TIMETABLE_LONG_PRESS_DELAY_MS);
 	}
 
 	function notePointerMove(event: PointerEvent) {
-		if (
-			dragMoveLock &&
-			event.pointerId === dragMoveLock.pointerId &&
-			(Math.abs(event.clientX - dragMoveLock.startX) > thresholdPx ||
-				Math.abs(event.clientY - dragMoveLock.startY) > thresholdPx)
-		) {
-			dragMoveLock = null;
-		}
-		if (
-			pointer.owns(event) &&
-			!hasMoved &&
-			(Math.abs(event.clientX - startX) > thresholdPx ||
-				Math.abs(event.clientY - startY) > thresholdPx)
-		) {
-			hasMoved = true;
-			clearTimer();
-		}
+		if (!moved(event, startX, startY)) return;
+		if (drag?.pointerId === event.pointerId) waitForMove = false;
+		if (pointer.owns(event) && !hasMoved) notePagerFirstMove();
 	}
 
 	function notePagerFirstMove() {
 		hasMoved = true;
 		clearTimer();
-		longPressCallback = null;
-		longPressEvent = null;
 	}
 
 	function finishPointer(event: PointerEvent, kind: 'up' | 'lost' | 'cancel') {
 		if (pointer.id !== null && !pointer.owns(event)) return;
 		clearTimer();
 		pointer.end();
-		longPressCallback = null;
-		longPressEvent = null;
 		if (kind === 'up' && longPressFired) {
 			clearReleaseTimer();
 			releaseTimer = setTimeout(() => {
@@ -277,9 +221,7 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 				releaseTimer = null;
 			}, TIMETABLE_LONG_PRESS_CLICK_SUPPRESS_MS);
 		} else if (kind === 'cancel') {
-			clearReleaseTimer();
-			hasMoved = false;
-			longPressFired = false;
+			resetClickFlags();
 		}
 	}
 
@@ -299,16 +241,11 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		return false;
 	}
 
-	function createGridHandlers(handlerOptions: GridHandlerOptions = {}) {
-		const { onEmptyLongPress, onClickEmpty } = handlerOptions;
+	function createGridHandlers() {
 		let emptyTap: { pointerId: number; x: number; y: number } | null = null;
 		let suppressTouchClick = false;
 		const cancelMovedTap = (event: PointerEvent) => {
-			if (
-				emptyTap?.pointerId === event.pointerId &&
-				(Math.abs(event.clientX - emptyTap.x) > thresholdPx ||
-					Math.abs(event.clientY - emptyTap.y) > thresholdPx)
-			) {
+			if (emptyTap?.pointerId === event.pointerId && moved(event, emptyTap.x, emptyTap.y)) {
 				emptyTap = null;
 			}
 		};
@@ -319,15 +256,11 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 				suppressTouchClick = false;
 				resetClickFlags();
 				if (isClickGuarded() || !isEmptyTarget(event.target)) return;
-				if (mode === 'edit' && event.pointerType === 'touch') {
+				if (editing && !drag && event.pointerType === 'touch') {
 					emptyTap = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
 					suppressTouchClick = true;
 				}
-				if (mode !== 'view') return;
-				watchLongPress(event, (pressEvent) => {
-					if (onEmptyLongPress) onEmptyLongPress(pressEvent);
-					else enterEditFromLongPress(pressEvent);
-				});
+				watchLongPress(event);
 			},
 			onpointermove: (event: PointerEvent) => {
 				cancelMovedTap(event);
@@ -340,8 +273,8 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 				emptyTap = null;
 				// iOS can omit click on non-interactive grid content. Finish an empty tap
 				// from its pointer sequence, but never from the long press that entered edit.
-				if (mode === 'edit' && !isClickGuarded() && isEmptyTarget(event.target)) {
-					onClickEmpty?.(event);
+				if (editing && !drag && !isClickGuarded() && isEmptyTarget(event.target)) {
+					exitEdit();
 				}
 			},
 			onpointerleave: (event: PointerEvent) => {
@@ -359,29 +292,24 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 					event.stopPropagation();
 					return;
 				}
-				if (consumeClickSuppression() || mode === 'dragging' || isClickGuarded()) {
+				if (consumeClickSuppression() || drag || isClickGuarded()) {
 					event.preventDefault();
 					event.stopPropagation();
 					return;
 				}
-				if (mode !== 'view' && isEmptyTarget(event.target)) onClickEmpty?.(event);
+				if (editing && isEmptyTarget(event.target)) exitEdit();
 			}
 		};
 	}
 
 	function handleCourseCardPointerDown(
-		course: Course,
 		event: PointerEvent,
-		handlerOptions: CourseCardHandlerOptions = {}
+		onDragStart: (fromLongPress: boolean) => void
 	) {
-		if (event.button !== 0 || !event.isPrimary) return;
+		if (event.button !== 0 || !event.isPrimary || drag || isClickGuarded()) return;
 		resetClickFlags();
-		if (mode === 'dragging' || isClickGuarded()) return;
-		if (mode !== 'view') {
-			handlerOptions.onDragStart?.(course, event);
-			return;
-		}
-		watchLongPress(event, (pressEvent) => handlerOptions.onLongPress?.(course, pressEvent));
+		if (editing) onDragStart(false);
+		else watchLongPress(event, () => onDragStart(true));
 	}
 
 	function handleCourseCardClick(
@@ -389,7 +317,7 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		event: MouseEvent,
 		onCourseClick?: (course: Course) => void
 	) {
-		if (consumeClickSuppression() || mode !== 'view' || isClickGuarded()) {
+		if (consumeClickSuppression() || editing || isClickGuarded()) {
 			event.preventDefault();
 			return;
 		}
@@ -397,10 +325,7 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 	}
 
 	function destroy() {
-		clearLongPress();
-		dragMoveLock = null;
-		drag = null;
-		mode = 'view';
+		exitEdit();
 		clickGuardUntil = 0;
 	}
 
@@ -409,10 +334,10 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 			return drag;
 		},
 		get isEditing() {
-			return mode !== 'view';
+			return editing;
 		},
 		get isDragging() {
-			return mode === 'dragging';
+			return drag !== null;
 		},
 		enterEdit,
 		enterEditFromLongPress,
@@ -421,7 +346,6 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		updateDragFromPointer,
 		setDragOverDeleteZone,
 		endDrag,
-		cancelDrag: endDrag,
 		notePointerMove,
 		notePagerFirstMove,
 		notePointerLost,

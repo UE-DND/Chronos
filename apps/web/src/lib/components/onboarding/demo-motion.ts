@@ -103,6 +103,7 @@ export function createLongPressTimeline(root: HTMLElement, demo: LongPressDemoCo
 		});
 	function updateTarget() {
 		const event = pointer();
+		demo.interaction.notePointerMove(event);
 		const overDelete = event.clientY >= deleteRect.top;
 		demo.interaction.setDragOverDeleteZone(overDelete);
 		if (!overDelete)

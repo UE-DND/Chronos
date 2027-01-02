@@ -2,7 +2,6 @@ import type { ReadonlyTimetable } from '@chronos/core';
 
 /** Neighboring weeks to keep laid out and mounted around the live pager week. */
 export const WEEK_PAGER_NEIGHBOR_RADIUS = 2;
-export const TIMETABLE_CLICK_GUARD_MS = 120;
 
 export function buildWeekList(startWeek: number, endWeek: number): number[] {
 	const start = Math.min(startWeek, endWeek);

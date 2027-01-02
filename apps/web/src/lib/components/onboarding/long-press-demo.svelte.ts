@@ -94,16 +94,10 @@ export function createLongPressDemo(names: () => { primary: string; secondary: s
 		if (!placed) return;
 		interaction.beginDrag({
 			course: placed.course,
-			placed,
-			pointerId: event.pointerId,
 			week: 1,
-			targetColIndex: placed.course.dayOfWeek - 1,
-			targetDayOfWeek: placed.course.dayOfWeek,
-			targetStartPeriod: placed.course.startPeriod,
-			persistAfterDrop: !fromLongPress,
-			waitForMove: fromLongPress,
-			originX: event.clientX,
-			originY: event.clientY
+			columnIndex: placed.course.dayOfWeek - 1,
+			event,
+			fromLongPress
 		});
 	}
 	async function release() {
@@ -131,7 +125,7 @@ export function createLongPressDemo(names: () => { primary: string; secondary: s
 		drop,
 		reset,
 		hold(event: PointerEvent) {
-			interaction.enterEditFromLongPress(event);
+			interaction.enterEditFromLongPress();
 			beginDrag(event, true);
 		},
 		beginDrag,
