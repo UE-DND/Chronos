@@ -18,14 +18,13 @@ import {
 	resetAppToInitialState
 } from '#lib/services/app-engine.ts';
 import {
-	type CapsuleCornerStyle,
+	type FontSizeScale,
 	type ThemeMode,
 	type TimetableLayoutMode,
 	type UserPreferences
 } from '@chronos/core';
 import { applyReduceMotionClass } from '@chronos/ui-kit/motion/motion.ts';
 import { applyFontSizeScale } from '@chronos/ui-kit/theme/font-size.svelte.ts';
-import type { FontSizeScale } from '@chronos/core';
 import { untrack } from 'svelte';
 import { setAnalyticsCollectionEnabled } from '#lib/client/analytics.ts';
 
@@ -193,51 +192,15 @@ export function createAppShell() {
 		await updatePreferences({ visualThemeId: themeId, wallpaperSource });
 	}
 
-	async function setWallpaperMaskEnabled(enabled: boolean) {
-		await updatePreferences({ wallpaperMaskEnabled: enabled });
-	}
-
-	async function setThemeMode(mode: ThemeMode) {
-		await updatePreferences({ themeMode: mode });
-	}
-
 	async function setTimetableLayoutMode(mode: TimetableLayoutMode) {
 		if (compactLandscape && mode === 'compact') return;
 		await updatePreferences({ timetableLayoutMode: mode });
-	}
-
-	async function setCapsuleCornerStyle(style: CapsuleCornerStyle) {
-		await updatePreferences({ capsuleCornerStyle: style });
-	}
-
-	async function setHapticFeedbackEnabled(enabled: boolean) {
-		await updatePreferences({ hapticFeedbackEnabled: enabled });
-	}
-
-	async function setReduceMotionEnabled(enabled: boolean) {
-		await updatePreferences({ reduceMotionEnabled: enabled });
-	}
-
-	async function setPrepareReminderMinutes(minutes: number) {
-		await updatePreferences({ prepareReminderMinutes: minutes });
-	}
-
-	async function setCurrentPeriodHighlightEnabled(enabled: boolean) {
-		await updatePreferences({ currentPeriodHighlightEnabled: enabled });
 	}
 
 	async function setAnalyticsEnabled(enabled: boolean) {
 		if (!enabled) setAnalyticsCollectionEnabled(false);
 		await updatePreferences({ analyticsEnabled: enabled });
 		if (enabled) setAnalyticsCollectionEnabled(true);
-	}
-
-	async function switchTimetable(id: string) {
-		await controller.switchTimetable(id);
-	}
-
-	async function deleteTimetable(id: string) {
-		return controller.deleteTimetable(id);
 	}
 
 	async function clearAllData() {
@@ -251,16 +214,7 @@ export function createAppShell() {
 		});
 	}
 
-	const shellState: {
-		initialized: boolean;
-		isDark: boolean;
-		compactLandscape: boolean;
-		effectiveTimetableLayoutMode: TimetableLayoutMode;
-		hasWallpaper: boolean;
-		wallpaperColorsAvailable: boolean;
-		wallpaperMaskEnabled: boolean;
-		wallpaperUri: string | null;
-	} = {
+	const state = {
 		get initialized() {
 			return initialized;
 		},
@@ -279,9 +233,6 @@ export function createAppShell() {
 		get wallpaperColorsAvailable() {
 			return wallpaperColorsAvailable;
 		},
-		get wallpaperMaskEnabled() {
-			return controller.userPreferences.wallpaperMaskEnabled;
-		},
 		get wallpaperUri() {
 			return wallpaperUri;
 		}
@@ -289,7 +240,7 @@ export function createAppShell() {
 
 	return {
 		get state() {
-			return shellState;
+			return state;
 		},
 		get appearance() {
 			return appearance;
@@ -304,22 +255,12 @@ export function createAppShell() {
 		init,
 		destroy,
 		updatePreferences,
-		setThemeMode,
 		previewFontSizeScale: (scale: FontSizeScale | null) => {
 			fontSizePreview = scale;
 		},
-		setFontSizeScale: (fontSizeScale: FontSizeScale) => updatePreferences({ fontSizeScale }),
 		setVisualTheme,
-		setWallpaperMaskEnabled,
 		setTimetableLayoutMode,
-		setCapsuleCornerStyle,
-		setHapticFeedbackEnabled,
-		setReduceMotionEnabled,
-		setPrepareReminderMinutes,
-		setCurrentPeriodHighlightEnabled,
 		setAnalyticsEnabled,
-		switchTimetable,
-		deleteTimetable,
 		clearAllData
 	};
 }

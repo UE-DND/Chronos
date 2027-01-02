@@ -51,7 +51,7 @@
 		if (busy || id === currentTimetableId) return;
 		switchingId = id;
 		try {
-			await shell.switchTimetable(id);
+			await shell.controller.switchTimetable(id);
 			trackEvent('timetable_switch');
 		} catch (error) {
 			console.error('[ManageTimetablesScreen] Failed to switch timetable:', error);
@@ -71,7 +71,7 @@
 		}
 		isDeleting = true;
 		try {
-			const result = await shell.deleteTimetable(target.id);
+			const result = await shell.controller.deleteTimetable(target.id);
 			trackEvent('timetable_delete');
 			deleteDialogOpen = false;
 			if (result.followUpFailed) {

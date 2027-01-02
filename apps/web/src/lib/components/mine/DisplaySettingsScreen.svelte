@@ -24,7 +24,7 @@
 	const fontSettings = createFontSizeSettings({
 		initial: untrack(() => shell.controller.userPreferences.fontSizeScale),
 		preview: (scale) => shell.previewFontSizeScale(scale),
-		save: (scale) => shell.setFontSizeScale(scale),
+		save: (scale) => shell.updatePreferences({ fontSizeScale: scale }),
 		onError: () => shell.controller.notify(hostT('wallpaper.settings.saveFailed'), 'error')
 	});
 	const fontIndex = $derived(FONT_SIZE_SCALE_OPTIONS.indexOf(fontSettings.state.draft));
@@ -51,6 +51,8 @@
 	}
 
 	let fontSlider: HTMLInputElement | undefined;
+	const layoutModes = ['compact', 'fixed'] as const;
+	const cornerStyles = ['sharp', 'pill'] as const;
 	const fontSteps = FONT_SIZE_SCALE_OPTIONS.length - 1;
 	// Native thumbs are inset about 8px; the grab pad stays centered on that point.
 	const thumbInset = 8;
@@ -98,36 +100,6 @@
 		handle.addEventListener('lostpointercapture', finish);
 	}
 
-	const layoutOptions = $derived.by(() => {
-		void shell.controller.locale;
-		return [
-			{
-				mode: 'compact' as const,
-				label: hostT('display.layout.compact.label'),
-				description: hostT('display.layout.compact.desc')
-			},
-			{
-				mode: 'fixed' as const,
-				label: hostT('display.layout.fixed.label'),
-				description: hostT('display.layout.fixed.desc')
-			}
-		] as const;
-	});
-
-	const capsuleCornerOptions = $derived.by(() => {
-		void shell.controller.locale;
-		return [
-			{
-				mode: 'sharp' as const,
-				label: hostT('display.capsule.sharp.label')
-			},
-			{
-				mode: 'pill' as const,
-				label: hostT('display.capsule.pill.label')
-			}
-		] as const;
-	});
-
 	async function selectLayoutMode(mode: TimetableLayoutMode) {
 		if (layoutMode === mode || (compactLandscape && mode === 'compact')) return;
 		haptic.light();
@@ -149,7 +121,7 @@
 		const previous = capsuleCornerStyle;
 		capsuleCornerStyle = style;
 		try {
-			await shell.setCapsuleCornerStyle(style);
+			await shell.updatePreferences({ capsuleCornerStyle: style });
 		} catch {
 			capsuleCornerStyle = previous;
 			shell.controller.notify(hostT('wallpaper.settings.saveFailed'), 'error');
@@ -159,7 +131,7 @@
 	async function toggleCurrentPeriodHighlight(checked: boolean) {
 		trackEvent('settings_period_highlight_change', { enabled: checked });
 		try {
-			await shell.setCurrentPeriodHighlightEnabled(checked);
+			await shell.updatePreferences({ currentPeriodHighlightEnabled: checked });
 		} catch {
 			currentPeriodHighlightEnabled =
 				shell.controller.userPreferences.currentPeriodHighlightEnabled;
@@ -185,7 +157,7 @@
 						class="pointer-events-none block h-11 min-h-[44px] w-full accent-brand"
 						type="range"
 						min="0"
-						max="3"
+						max={fontSteps}
 						step="1"
 						value={fontIndex}
 						aria-label={hostT('display.font.title')}
@@ -231,24 +203,24 @@
 	</MineSection>
 
 	<MineSection title={hostT('display.section.layout')}>
-		{#each layoutOptions as option (option.mode)}
-			{const selected = $derived(layoutMode === option.mode)}
+		{#each layoutModes as mode (mode)}
+			{const disabled = $derived(compactLandscape && mode === 'compact')}
 			<MineRow
-				label={true}
-				title={option.label}
+				label
+				title={hostT(`display.layout.${mode}.label`)}
 				supporting={
-					compactLandscape && option.mode === 'compact'
+					disabled
 						? hostT('display.layout.compact.landscapeUnavailable')
-						: option.description
+						: hostT(`display.layout.${mode}.desc`)
 				}
-				aria-disabled={compactLandscape && option.mode === 'compact'}
+				aria-disabled={disabled}
 			>
 				{#snippet trailing()}
 					<Radio
 						name="timetable-layout-mode"
-						checked={selected}
-						disabled={compactLandscape && option.mode === 'compact'}
-						onchange={() => selectLayoutMode(option.mode)}
+						checked={layoutMode === mode}
+						{disabled}
+						onchange={() => selectLayoutMode(mode)}
 					/>
 				{/snippet}
 			</MineRow>
@@ -267,14 +239,13 @@
 	</MineSection>
 
 	<MineSection title={hostT('display.section.capsule')}>
-		{#each capsuleCornerOptions as option (option.mode)}
-			{const selected = $derived(capsuleCornerStyle === option.mode)}
-			<MineRow label={true} title={option.label}>
+		{#each cornerStyles as style (style)}
+			<MineRow label title={hostT(`display.capsule.${style}.label`)}>
 				{#snippet trailing()}
 					<Radio
 						name="capsule-corner-style"
-						checked={selected}
-						onchange={() => selectCapsuleCornerStyle(option.mode)}
+						checked={capsuleCornerStyle === style}
+						onchange={() => selectCapsuleCornerStyle(style)}
 					/>
 				{/snippet}
 			</MineRow>

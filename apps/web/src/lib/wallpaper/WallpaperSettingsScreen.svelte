@@ -82,14 +82,7 @@
 			);
 	});
 
-	const themeOptions = $derived.by(() => {
-		void shell.controller.locale;
-		return [
-			{ mode: 'auto' as const, label: hostT('display.theme.auto') },
-			{ mode: 'light' as const, label: hostT('display.theme.light') },
-			{ mode: 'dark' as const, label: hostT('display.theme.dark') }
-		] as const;
-	});
+	const themeModes = ['auto', 'light', 'dark'] as const;
 
 	async function selectThemeMode(mode: ThemeMode) {
 		if (themeMode === mode) return;
@@ -98,7 +91,7 @@
 		const previous = themeMode;
 		themeMode = mode;
 		try {
-			await shell.setThemeMode(mode);
+			await shell.updatePreferences({ themeMode: mode });
 		} catch {
 			themeMode = previous;
 			shell.controller.notify(hostT('wallpaper.settings.saveFailed'), 'error');
@@ -127,7 +120,7 @@
 		if (wallpaperMaskDisabled) return;
 		trackEvent('wallpaper_mask_change', { enabled });
 		try {
-			await shell.setWallpaperMaskEnabled(enabled);
+			await shell.updatePreferences({ wallpaperMaskEnabled: enabled });
 		} catch {
 			shell.controller.notify(hostT('wallpaper.settings.saveFailed'), 'error');
 		}
@@ -136,14 +129,13 @@
 
 <div class="flex flex-col gap-5">
 	<MineSection title={hostT('display.section.themeAppearance')}>
-		{#each themeOptions as option (option.mode)}
-			{const selected = $derived(themeMode === option.mode)}
-			<MineRow label={true} title={option.label}>
+		{#each themeModes as mode (mode)}
+			<MineRow label title={hostT(`display.theme.${mode}`)}>
 				{#snippet trailing()}
 					<Radio
 						name="theme-mode"
-						checked={selected}
-						onchange={() => selectThemeMode(option.mode)}
+						checked={themeMode === mode}
+						onchange={() => selectThemeMode(mode)}
 					/>
 				{/snippet}
 			</MineRow>
@@ -152,12 +144,11 @@
 
 	<MineSection title={hostT('wallpaper.themes.installed')}>
 		{#each colorSchemeOptions as option (option.id)}
-			{const selected = $derived(visualThemeId === option.id)}
-			<MineRow label={true} title={option.label} supporting={option.description}>
+			<MineRow label title={option.label} supporting={option.description}>
 				{#snippet trailing()}
 					<Radio
 						name="color-scheme"
-						checked={selected}
+						checked={visualThemeId === option.id}
 						disabled={option.disabled}
 						onchange={() => selectTheme(option.id)}
 					/>

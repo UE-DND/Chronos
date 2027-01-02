@@ -74,7 +74,7 @@
 		const selectedCourseId = course.id;
 		if (timetable.id !== shell.controller.currentTimetable?.id) {
 			try {
-				await shell.switchTimetable(timetable.id);
+				await shell.controller.switchTimetable(timetable.id);
 			} catch {
 				shell.controller.notify(hostT('timetable.manage.switchFailed'), 'error');
 				return;

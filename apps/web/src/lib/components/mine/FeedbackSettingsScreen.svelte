@@ -52,7 +52,7 @@
 		}
 		prepareSaving = true;
 		try {
-			await shell.setPrepareReminderMinutes(minutes);
+			await shell.updatePreferences({ prepareReminderMinutes: minutes });
 			trackEvent('settings_prepare_reminder_change', { minutes });
 			prepareOpen = false;
 		} catch {
@@ -64,7 +64,7 @@
 
 	async function toggleHapticFeedback(checked: boolean) {
 		trackEvent('settings_haptic_feedback_change', { enabled: checked });
-		await shell.setHapticFeedbackEnabled(checked);
+		await shell.updatePreferences({ hapticFeedbackEnabled: checked });
 		if (checked) {
 			haptic.light();
 		}
@@ -72,7 +72,7 @@
 
 	async function toggleReduceMotion(checked: boolean) {
 		trackEvent('settings_reduce_motion_change', { enabled: checked });
-		await shell.setReduceMotionEnabled(checked);
+		await shell.updatePreferences({ reduceMotionEnabled: checked });
 	}
 </script>
 
