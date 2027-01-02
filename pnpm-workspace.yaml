@@ -60,3 +60,4 @@ minimumReleaseAgeExclude:
   - '@sveltejs/adapter-vercel@7.0.3'
 overrides:
   vite@*: 'catalog:'
+  vitest@*: 5.1.2
