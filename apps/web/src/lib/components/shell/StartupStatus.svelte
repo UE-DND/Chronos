@@ -54,11 +54,12 @@
 		let frame = 0;
 		void tick().then(() => {
 			if (!alive) return;
+			// Android can defer the first frame while the native splash is visible.
+			platform.hideBootSplash?.();
 			frame = requestAnimationFrame(() => {
 				if (!alive) return;
 				appStartup.markDisplayed(display);
 				window.__chronosHideBootFallback?.();
-				if (display !== 'loading') window.__chronosStartupDisplayReady = true;
 			});
 		});
 		return () => {

@@ -87,16 +87,14 @@
 		top: calc(
 			var(--app-viewport-top, 0px) +
 				(
-					var(--app-viewport-height, 100dvh) +
-						var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) -
-						var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+					var(--app-viewport-height, 100dvh) + env(safe-area-inset-top, 0px) -
+						env(safe-area-inset-bottom, 0px)
 				) /
 				2
 		);
 		max-height: calc(
-			var(--app-viewport-height, 100dvh) -
-				var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) -
-				var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 2rem
+			var(--app-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) -
+				env(safe-area-inset-bottom, 0px) - 2rem
 		);
 	}
 </style>

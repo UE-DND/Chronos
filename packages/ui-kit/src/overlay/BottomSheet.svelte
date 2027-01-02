@@ -299,14 +299,11 @@
 								showHandle
 									? [
 											'app-scroll-y content-scroll min-h-0 flex-1 overflow-y-auto',
-											!footer &&
-												'pb-[calc(1rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]'
+											!footer && 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
 										]
 									: [
 											'shrink-0 px-6',
-											footer
-												? 'pb-5'
-												: 'pb-[calc(1.25rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]'
+											footer ? 'pb-5' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
 										]
 							]}
 						>
@@ -331,8 +328,8 @@
 							class={[
 								'flex shrink-0 items-center gap-2',
 								showHandle
-									? 'mt-2 justify-end ps-4 pe-[calc(1rem+var(--tabbar-inline-safe,0px))] pb-[calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))+0.75rem)]'
-									: 'w-full justify-stretch gap-3 border-t border-outline-variant/40 ps-6 pe-[calc(1.5rem+var(--tabbar-inline-safe,0px))] pt-4 pb-[calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))+0.75rem)] [&>button]:flex-1'
+									? 'mt-2 justify-end ps-4 pe-[calc(1rem+var(--tabbar-inline-safe,0px))] pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]'
+									: 'w-full justify-stretch gap-3 border-t border-outline-variant/40 ps-6 pe-[calc(1.5rem+var(--tabbar-inline-safe,0px))] pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] [&>button]:flex-1'
 							]}
 						>
 							{@render footer()}
@@ -354,10 +351,7 @@
 		:global(.bottom-sheet-content[data-dialog-content]) {
 			inset-inline-end: var(--shell-tab-bar-inline-size, 0px);
 			max-width: min(32rem, calc(100vw - var(--shell-tab-bar-inline-size, 0px)));
-			max-height: calc(
-				var(--app-viewport-height, 100dvh) -
-					var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - 0.5rem
-			);
+			max-height: calc(var(--app-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) - 0.5rem);
 			margin-inline: auto;
 		}
 	}

@@ -78,6 +78,7 @@ export function createStartupController(
 			if (state.core === 'pending' || state.core === 'running') return;
 			if (state.display === display) return;
 			state = { ...state, display };
+			performance.mark(`chronos-display-${display}`);
 		},
 		reset() {
 			generation++;

@@ -24,7 +24,7 @@
 		headerClass = 'relative z-10 shrink-0 border-b border-outline/10 bg-surface/90 px-4 pt-6 pb-4 backdrop-blur-sm',
 		compactHeaderClass = 'ui-section-surface ui-section-surface--comfortable',
 		scrollClass = 'ui-page-surface secondary-scroll relative z-0 min-h-0 flex-1 overflow-y-auto',
-		contentClass = 'mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-[max(1rem,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]',
+		contentClass = 'mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]',
 		children
 	}: Props = $props();
 

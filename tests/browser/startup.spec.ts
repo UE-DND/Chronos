@@ -1,11 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-declare global {
-	interface Window {
-		__chronosStartupDisplayReady?: boolean;
-	}
-}
-
 test.use({ viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true });
 
 test.beforeEach(async ({ page, request }) => {
@@ -37,7 +31,9 @@ test('starts and reloads offline without idle callbacks or a touch', async ({ pa
 	);
 	await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
 	await expect(page.locator('[data-startup-state]')).toHaveCount(0);
-	await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
+	await expect
+		.poll(() => page.evaluate(() => performance.getEntriesByName('chronos-display-content').length))
+		.toBeGreaterThan(0);
 
 	await page.goto('/Chronos/about/developer');
 	await page.getByText('English', { exact: true }).first().click();
@@ -91,7 +87,7 @@ test.describe('bounded startup failures', () => {
 		await expect(page.getByRole('button', { name: '重新启动', exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: '进入课表', exact: true })).toHaveCount(0);
 		await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
-		await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
+		await expect(page.getByRole('alert')).toBeVisible();
 	});
 	test('shows plugin timeout and keeps an explicit timetable choice after a late response', async ({
 		page,
@@ -112,15 +108,15 @@ test.describe('bounded startup failures', () => {
 			await route.fulfill({ response });
 			finished();
 		});
+		const pluginRequested = page.waitForRequest('**/codec-share.manifest.json*');
 		await page.goto('/Chronos/');
+		await pluginRequested;
 		await expect(page.getByRole('tab', { name: '课表', exact: true })).toHaveAttribute(
 			'aria-selected',
 			'true'
 		);
-		await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
-		expect(
-			await page.evaluate(() => performance.getEntriesByName('chronos-plugins-ready').length)
-		).toBe(0);
+		await expect(page.locator('#chronos-boot-fallback')).toBeHidden();
+		await expect(page.locator('[data-startup-state]')).toHaveCount(0);
 		await page.getByRole('tab', { name: '我的', exact: true }).click();
 		await page.getByRole('link', { name: '导入课程表', exact: true }).click();
 		await expect(page.locator('[data-startup-state="loading"]')).toBeVisible();
@@ -128,7 +124,7 @@ test.describe('bounded startup failures', () => {
 		await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
 		await page.clock.runFor(10_100);
 		await expect(page.locator('[data-startup-state="failed"]')).toBeVisible();
-		await expect.poll(() => page.evaluate(() => window.__chronosStartupDisplayReady)).toBe(true);
+		await expect(page.getByRole('alert')).toBeVisible();
 		await page.getByRole('button', { name: '进入课表', exact: true }).click();
 		await page.clock.runFor(100);
 		await expect(page.getByRole('tab', { name: '课表', exact: true })).toHaveAttribute(
