@@ -48,9 +48,8 @@
 	function updateViewport(width: number, height: number) {
 		if (width !== viewport.width || height !== viewport.height) viewport = { width, height };
 	}
-	const paletteByName = $derived(
-		assignCourseDisplayColors(screenState.currentTimetable?.courses ?? [], coursePalette)
-	);
+	const paletteCourses = $derived(screenState.currentTimetable?.courses ?? []);
+	const paletteByName = $derived(assignCourseDisplayColors(paletteCourses, coursePalette));
 
 	const pager = createWeekPagerController({
 		setPreview: (week) => pagerPreview?.setPreview(week),
@@ -127,6 +126,7 @@
 						{active}
 						gridModel={models.gridModel}
 						{scrollPositions}
+						scrubbing={scrubbing && week === paintWeek}
 						courseDisplayModels={models.courseDisplayModels}
 						courseBadges={shell.controller.courseBadges}
 						{hasDynamicBackground}
@@ -134,7 +134,7 @@
 						{paletteByName}
 						{viewport}
 						onViewportResize={week === paintWeek ? updateViewport : undefined}
-						paletteCourses={screenState.currentTimetable?.courses}
+						{paletteCourses}
 						{layoutMode}
 						{capsuleCornerStyle}
 						onCourseClick={(course) => onCourseClick(course.id)}

@@ -4,7 +4,6 @@
 	import type { Attachment } from 'svelte/attachments';
 	import {
 		ALL_CORNERS_ROUNDED,
-		placeCapsules,
 		type Course,
 		type ReadonlyCourseBadges,
 		type CoursePaletteEntry,
@@ -20,6 +19,7 @@
 		readResizeEntryBox
 	} from '@chronos/ui-kit/utils/shared-resize-observer.ts';
 	import { timetableDayColumnHeaderLabel, timetableMonthLabel } from '#lib/timetable/day-labels.ts';
+	import { createWeekPlacements } from '#lib/timetable/week-viewport.ts';
 	import {
 		buildCourseCapsuleAriaLabel,
 		buildOverlapPlaceholderAriaLabel
@@ -74,10 +74,11 @@
 		onExpandSlot?: (slotKey: string) => void;
 		gridModel: TimetableGridModel;
 		scrollPositions?: Map<number, number>;
+		scrubbing?: boolean;
 		courseDisplayModels: TimetableCourseDisplayModel[];
 		hasDynamicBackground: boolean;
 		coursePalette: readonly CoursePaletteEntry[];
-		paletteCourses?: readonly { name: string }[];
+		paletteCourses: readonly { name: string }[];
 		paletteByName?: ReadonlyMap<string, CoursePaletteEntry>;
 		viewport?: { width: number; height: number };
 		onViewportResize?: (width: number, height: number) => void;
@@ -102,6 +103,7 @@
 		onExpandSlot,
 		gridModel,
 		scrollPositions,
+		scrubbing = false,
 		courseDisplayModels,
 		hasDynamicBackground,
 		coursePalette,
@@ -174,14 +176,13 @@
 		visibleDayCount > 0 ? effectiveGridBodyWidth / visibleDayCount : 0
 	);
 
-	const placements = $derived(
-		placeCapsules({
+	const displayedPeriodCount = $derived(gridModel.displayedPeriodCount);
+	const placeWeek = $derived(
+		createWeekPlacements({
 			fontScale: rootFontMetrics.scale,
-			courseDisplayModels,
-			visibleDays: gridModel.visibleDays,
-			displayedPeriodCount: gridModel.displayedPeriodCount,
+			displayedPeriodCount,
 			columnWidthPx,
-			expandedSlotKeys: effectiveExpandedSlots,
+			expandedSlotKeys: new Set(effectiveExpandedSlots),
 			coursePalette,
 			paletteCourses,
 			paletteByName,
@@ -189,10 +190,12 @@
 			capsuleCornerStyle
 		})
 	);
+	const placements = $derived(placeWeek(courseDisplayModels, gridModel.visibleDays, scrubbing));
 
 	const placedCourseByKey = $derived.by(() => {
 		const map = new Map<string, PlacedCourseCapsule>();
-		for (const item of placements) {
+		for (const item of placements.items) {
+			if (placements.visible && !placements.visible.has(item)) continue;
 			if (item.kind === 'course') map.set(item.key, item);
 		}
 		return map;
@@ -689,13 +692,16 @@
 					{/if}
 				{/each}
 				{#if capsuleLayoutReady}
-					{#each placements as item (item.key)}
+					{#each placements.items as item (item.key)}
 						{@const span = item.geometry.endPeriod - item.geometry.startPeriod + 1}
 						{@const isConcealed = item.kind === 'course' && isCourseConcealed(item.course.id)}
 						<div
 							class="absolute box-border overflow-hidden transition-transform duration-200 ease-out {isConcealed
 								? 'opacity-0'
 								: ''}"
+							style:visibility={placements.visible && !placements.visible.has(item)
+								? 'hidden'
+								: undefined}
 							style:top="calc((var(--row-height) * {item.geometry.startPeriod - 1}))"
 							style:left="{item.geometry.leftPercent}%"
 							style:width="{item.geometry.widthPercent}%"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { createCourse, createTimetable } from '@chronos/core';
-import { createWeekViewport } from './week-viewport';
+import { createWeekPlacements, createWeekViewport } from './week-viewport';
 
 const timetable = createTimetable({
 	id: 'tt-viewport',
@@ -43,5 +43,45 @@ describe('timetable week viewport', () => {
 		const withoutHoliday = createWeekViewport({ ...scope, holidays: [] });
 		expect(withoutHoliday(2).gridModel.visibleDays[0]).not.toHaveProperty('holiday');
 		expect(withoutHoliday(2).courseDisplayModels[0]).not.toHaveProperty('isHolidayMuted');
+	});
+
+	it('reuses unchanged cards but updates touching corners, holiday muting and future badges', () => {
+		const monday = timetable.courses[0];
+		const courses = [
+			{ ...monday, weeks: [1, 2, 3, 4] },
+			{ ...monday, id: 'tue', dayOfWeek: 2, weeks: [1] },
+			{ ...monday, id: 'fri', dayOfWeek: 5, weeks: [1, 2, 4] }
+		];
+		const week = createWeekViewport({
+			timetable: {
+				...timetable,
+				courses,
+				viewPrefs: { ...timetable.viewPrefs, showNonCurrentWeekCourses: true }
+			},
+			todayIso: '2026-03-02',
+			holidays: [{ date: '2026-03-16', label: 'Holiday' }]
+		});
+		const place = createWeekPlacements({
+			capsuleCornerStyle: 'pill',
+			columnWidthPx: 60,
+			paletteCourses: courses,
+			expandedSlotKeys: new Set()
+		});
+		const preview = (n: number, scrubbing = true) =>
+			place(week(n).courseDisplayModels, week(n).gridModel.visibleDays, scrubbing);
+		const cards = (n: number) => preview(n, false).items;
+		const first = cards(1);
+		const second = cards(2);
+		expect(first[0].corners.topRight).toBe(false);
+		expect(second[0].corners.topRight).toBe(true);
+		expect(second[1]).toBe(first[2]);
+		const active = preview(2);
+		expect(active.items.filter((item) => active.visible?.has(item))).toEqual(second);
+		expect(preview(1).items).toEqual(first);
+		expect(cards(3)).toMatchObject([
+			{ displayModel: { isHolidayMuted: true } },
+			{ badgeLabel: '非本周' }
+		]);
+		expect(cards(4)).toBe(second);
 	});
 });
