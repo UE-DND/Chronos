@@ -220,7 +220,7 @@ GitHub Actions 读取仓库变量 `CLOUDFLARE_ACCOUNT_ID` 和七个 `PUBLIC_FIRE
 
 `vp run mobile:build` 使用 `mobile` target 和 `mobile` 发行项，然后同步 Capacitor 工程。移动端不运行 Web 的服务端处理器。带原生实现的动作通过静态注册表在安装包内执行，Profile 可以禁用其中的动作。
 
-移动端使用 [Capacitor 9](https://capacitorjs.com/docs/updating/9-0)。Android 构建使用 JDK 21、Android SDK 37 和 Build Tools 37.0.0，使用 IDE 时需要 Android Studio 2026.1.4 或更高版本。iOS 最低为 17.4，使用 Xcode 27 或更高版本。先运行 `vp run mobile:build` 再打开 Xcode，Swift Package Manager 需要同步生成的本地 Capacitor 源码链接。
+移动端使用 [Capacitor 9](https://capacitorjs.com/docs/updating/9-0)。Android 构建使用 JDK 21、Android SDK 37 和 Build Tools 37.0.0，使用 IDE 时需要 Android Studio 2026.2.2 或更高版本。iOS 最低为 17.4，使用 Xcode 27 或更高版本。先运行 `vp run mobile:build` 再打开 Xcode，Swift Package Manager 需要同步生成的本地 Capacitor 源码链接。
 
 Android 最低为 8.0（API 26），最低 Chromium WebView 版本是 116。Tailwind 4 要求 111，应用和插件使用的 `AbortSignal.any` 要求 116。版本过低或主页面加载失败时，显示本地的中英文错误页，提示更新系统 WebView 或 Chrome 后再打开。华为 WebView 使用另一套版本号，不能把这个 Chromium 下限当成华为包的版本号。
 
