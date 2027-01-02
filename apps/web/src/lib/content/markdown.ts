@@ -47,6 +47,7 @@ export async function parseMarkdown(markdown: string): Promise<DocumentFragment>
 		ALLOW_DATA_ATTR: false,
 		RETURN_DOM_FRAGMENT: true
 	});
+	if (fragment === null) throw new Error('DOMPurify could not parse the Markdown HTML');
 	for (const link of fragment.querySelectorAll('a')) {
 		const href = link.getAttribute('href');
 		if (href === null) continue;
