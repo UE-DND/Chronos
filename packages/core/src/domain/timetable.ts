@@ -74,17 +74,16 @@ export function normalizeImportMetadata(meta?: ImportMetadata | null): ImportMet
 	return campusId ? { source, campusId } : { source };
 }
 
+type TimetableDefaults =
+	| 'schemaVersion'
+	| 'academicConfig'
+	| 'viewPrefs'
+	| 'createdAt'
+	| 'updatedAt'
+	| 'courses';
+
 export function createTimetable(
-	partial: Omit<
-		Timetable,
-		'schemaVersion' | 'academicConfig' | 'viewPrefs' | 'createdAt' | 'updatedAt' | 'courses'
-	> &
-		Partial<
-			Pick<
-				Timetable,
-				'schemaVersion' | 'academicConfig' | 'viewPrefs' | 'createdAt' | 'updatedAt' | 'courses'
-			>
-		>
+	partial: Omit<Timetable, TimetableDefaults> & Partial<Pick<Timetable, TimetableDefaults>>
 ): Timetable {
 	const now = Date.now();
 	const importMetadata = normalizeImportMetadata(partial.importMetadata);

@@ -42,12 +42,7 @@ export class AcademicCalendarService {
 		today: string,
 		academicConfig?: DeepReadonly<AcademicConfig> | null
 	): number {
-		const configured = academicConfig ?? {
-			termStartDate: '',
-			startWeek: 1,
-			endWeek: 20,
-			periodTimes: []
-		};
+		const configured = academicConfig ?? fallbackAcademicConfig;
 		const termStart = parseIsoDate(this.normalizeTermStartDate(configured.termStartDate, today));
 		const todayDate = parseIsoDate(today);
 
