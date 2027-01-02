@@ -93,13 +93,16 @@ jobs:
         include:
           - name: CQUT
             command: vp run build:cloudflare -- --distribution cqut
-            license_path: apps/web/.svelte-kit/cloudflare/licenses/third-party.json
+            cloudflare: true
+            license_path: apps/web/.cloudflare/output/v1/workers/default/assets/licenses/third-party.json
           - name: CQUT offline
             command: vp run build:cloudflare -- --distribution cqut-offline
-            license_path: apps/web/.svelte-kit/cloudflare/licenses/third-party.json
+            cloudflare: true
+            license_path: apps/web/.cloudflare/output/v1/workers/default/assets/licenses/third-party.json
           - name: Default
             command: vp run build:cloudflare
-            license_path: apps/web/.svelte-kit/cloudflare/licenses/third-party.json
+            cloudflare: true
+            license_path: apps/web/.cloudflare/output/v1/workers/default/assets/licenses/third-party.json
           - name: Mobile
             command: vp run build:mobile
             license_path: apps/web/build/licenses/third-party.json
@@ -124,6 +127,9 @@ jobs:
         run: vp install --frozen-lockfile
       - name: Build ${{ matrix.name }} distribution
         run: ${{ matrix.command }}
+      - name: Validate prebuilt Worker and static assets
+        if: matrix.cloudflare
+        run: vp -C apps/web exec cf deploy --prebuilt --dry-run
       - name: Verify third-party license artifact
         run: test -s "${{ matrix.license_path }}"
 

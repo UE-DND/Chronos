@@ -49,7 +49,7 @@ vp run dev
 | `vp run build`                                                           | 按默认 target 和发行配置构建应用及插件    |
 | `vp run build:cqut`、`vp run build:cqut-offline`、`vp run build:default` | 构建预设的 Web 发行版                     |
 | `vp run build:pages`                                                     | 构建 GitHub Pages 静态站点                |
-| `vp run build:cloudflare`、`preview:cloudflare`、`deploy:cloudflare`     | 构建、本地运行或上传 Cloudflare Pages     |
+| `vp run build:cloudflare`、`preview:cloudflare`、`deploy:cloudflare`     | 构建、本地运行或上传 Cloudflare Workers   |
 | `vp run mobile:build`                                                    | 构建移动端资源并同步 Capacitor 工程       |
 | `vp run mobile:open:android`                                             | 用 Android Studio 打开 Android 工程       |
 | `vp run --filter @chronos/mobile run:android`                            | 在已配置的设备或模拟器上运行 Android 应用 |
@@ -175,12 +175,12 @@ deployment = "chronos-default"
 
 然后执行 `CHRONOS_DISTRIBUTION=my-offline vp run build`。临时组合可以直接覆盖，例如 `vp run build -- --profile chronos-default --deployment chronos-cqut`，也可以用对应的环境变量。构建会检查所选 profile、deployment 和 target 是否有效、能否一起使用。
 
-| Deploy target | 构建形态                                          | PWA  | 默认 deployment        |
-| ------------- | ------------------------------------------------- | ---- | ---------------------- |
-| `vercel`      | Vercel Serverless 和静态资源                      | 启用 | `chronos-default`      |
-| `cloudflare`  | Cloudflare Pages Functions 和静态资源，根路径为空 | 启用 | `chronos-default`      |
-| `pages`       | 静态站点，路径前缀为 `/Chronos`                   | 启用 | `pages`，无服务端插件  |
-| `mobile`      | Capacitor 使用的静态 SPA                          | 禁用 | `mobile`，无服务端插件 |
+| Deploy target | 构建形态                                  | PWA  | 默认 deployment        |
+| ------------- | ----------------------------------------- | ---- | ---------------------- |
+| `vercel`      | Vercel Serverless 和静态资源              | 启用 | `chronos-default`      |
+| `cloudflare`  | Cloudflare Workers 和静态资源，根路径为空 | 启用 | `chronos-default`      |
+| `pages`       | 静态站点，路径前缀为 `/Chronos`           | 启用 | `pages`，无服务端插件  |
+| `mobile`      | Capacitor 使用的静态 SPA                  | 禁用 | `mobile`，无服务端插件 |
 
 target 的定义在 [deploy-targets.ts](apps/web/src/lib/config/deploy-targets.ts)，profile 和 deployment 的组合在 [distributions.toml](apps/web/config/distributions.toml)。
 
@@ -190,25 +190,23 @@ target 的定义在 [deploy-targets.ts](apps/web/src/lib/config/deploy-targets.t
 | `build:cqut-offline`                               | 上述插件和 `source-cqut`，默认使用 HTML 导入 | 无            |
 | `build:cqut`                                       | 上述插件和 `source-cqut`，默认使用在线导入   | `source-cqut` |
 
-### Cloudflare Pages
+### Cloudflare Workers
 
-正式的 Web 站点发布到 Cloudflare Pages。`v*` 标签在 Quality 通过后，由 [cloudflare-production.yml](.github/workflows/cloudflare-production.yml) 选择 `cqut` 发行配置，部署到生产分支 `master`。也可以手动运行 [Release CI](.github/workflows/release.yml)，用已有的发行标签部署。
+正式站点 [timetable.uednd.tech](https://timetable.uednd.tech) 使用 `chronos-timetable` Worker 和 `cqut` 在线版。[Release CI](.github/workflows/release.yml) 校验发行标签与提交后，将同一个提交交给 Quality 和 [生产工作流](.github/workflows/cloudflare-production.yml)。生产工作流构建一次，先执行试部署，再上传同一份产物，最后核对正式站点的构建标识、离线资源和插件接口。重试时选用包含 Workers 配置的发行标签。
 
-`vp run build:cloudflare` 与 Vercel 一样默认使用 `default` 发行配置。CQUT 在线版加上 `--distribution cqut`。客户端、Functions 和离线资源写到 `apps/web/.svelte-kit/cloudflare`。`vp run preview:cloudflare` 用 Wrangler 的本地 Pages 模式运行。
-
-`vp run deploy:cloudflare` 在 Web 包目录里先构建再上传。`--distribution`、`--profile` 和 `--deployment` 传给 Chronos 构建；`--branch`、`--commit-dirty`、`--commit-hash`、`--commit-message` 等参数传给 Wrangler。例如 `vp run deploy:cloudflare -- --distribution cqut --branch master --commit-dirty=true` 会发布工作区里尚未提交的 CQUT 在线版。任务不写死发行配置、分支或工作区状态；没指定时，分别使用发行配置的默认值和 Wrangler 检测到的 Git 信息。
-
-上传前在 `apps/web` 运行 `vpx wrangler login`。Wrangler 的登录和 `cf` CLI 无关。第一次建项目时使用：
+在仓库根目录构建并预览 CQUT 在线版。省略 `--distribution cqut` 会构建 `default` 发行版。
 
 ```sh
-vpx wrangler pages project create chronos-timetable --production-branch master --compatibility-date 2026-11-12 --force
+vp run build:cloudflare -- --distribution cqut
+vp -C apps/web exec cf deploy --prebuilt --dry-run
+vp run preview:cloudflare
 ```
 
-`--force` 用来让新项目走 Direct Upload Pages，避免 Wrangler 转去创建 Workers。项目建好之后直接部署，不必再加 `--force`。
+[适配器](https://svelte.dev/docs/kit/adapter-cloudflare) 将 Worker 和资源写到 `apps/web/.cloudflare/output/v1/`，Chronos 随后在 `workers/default/assets/` 内完成离线入口和更新资源的生成。上传时保留 `--prebuilt`，避免 CLI 重新构建覆盖这些文件。预览和线上均使用 `workerd`，CQUT 使用原生 fetch 会话。静态资源优先匹配，`_headers` 控制缓存，`htmlHandling: 'none'` 保留版本化 `shell.html` 的原始路径。更新目标仍为 `cloudflare`。
 
-GitHub Actions 使用仓库 secret `CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_ACCOUNT_ID`。Token 只需要该账户的 Pages Write 权限。生产工作流还会用到七个 `PUBLIC_FIREBASE_*` 仓库变量。这条发布链路不使用 Vercel 的 Token、组织或项目变量。
+本地发布前运行 `vp -C apps/web exec cf login`。用 `vp run deploy:cloudflare -- --distribution cqut --dry-run` 重新构建并试部署。去掉 `--dry-run` 会直接更新 [cloudflare.config.ts](apps/web/cloudflare.config.ts) 中的正式域名。`--distribution`、`--profile` 和 `--deployment` 交给 Chronos，`--tag`、`--message` 等发布参数交给 `cf deploy --prebuilt`。
 
-Cloudflare 上的服务端代码按 `workerd` 条件使用 CQUT 的原生 fetch 会话；Vercel 仍使用 Node 和 undici。`wrangler.jsonc` 配置 Pages 的输出路径和兼容日期。Web 根目录的 `_headers`，以及适配器生成的静态排除规则，让 Service Worker、manifest、更新描述和带版本的离线资源由静态服务返回。新站使用单独的 `cloudflare` 更新身份。首次安装、普通更新和离线启动都要保持可用。
+GitHub Actions 读取仓库变量 `CLOUDFLARE_ACCOUNT_ID` 和七个 `PUBLIC_FIREBASE_*` 变量。只有上传步骤读取 `CLOUDFLARE_API_TOKEN` secret。按 [Workers 权限说明](https://developers.cloudflare.com/workers/authorization/) 为令牌授予目标 Worker 的 Editor 权限和 `uednd.tech` 的 Workers Routes Write 权限，以便管理自定义域名。
 
 ### Vercel
 

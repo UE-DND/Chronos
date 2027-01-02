@@ -343,10 +343,11 @@ jobs:
         run: node scripts/official-plugin-build/plugin-release.ts smoke https://ue-dnd.github.io/Chronos/plugins/releases/ "$VERSION" "$PREVIOUS"
 
   cloudflare:
-    name: Deploy Cloudflare production
+    name: Deploy Cloudflare Worker
     needs: [version, verify]
     uses: ./.github/workflows/cloudflare-production.yml
     with:
+      commit: ${{ needs.version.outputs.commit }}
       tag: ${{ needs.version.outputs.tag }}
     secrets: inherit
 
