@@ -5,10 +5,13 @@ export function applyWorkbenchColors(
 	colors: Record<string, string>
 ): string[] {
 	const appliedKeys: string[] = [];
+	const canRead = typeof target.style.getPropertyValue === 'function';
 	for (const [key, value] of Object.entries(colors)) {
 		if (!isWorkbenchColorKey(key)) continue;
 		const def = WORKBENCH_COLOR_REGISTRY[key];
-		target.style.setProperty(def.cssVar, value);
+		if (!canRead || target.style.getPropertyValue(def.cssVar) !== value) {
+			target.style.setProperty(def.cssVar, value);
+		}
 		appliedKeys.push(def.cssVar);
 	}
 	return appliedKeys;

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { ThemeContribution } from '@chronos/core';
+import { ChronosEngine, type ThemeContribution } from '@chronos/core';
+import { createMockEnv } from '@chronos/core/test-utils';
+import { applyActiveTheme } from './apply-active-theme';
 import { applyAppearance, type ApplyAppearanceInput } from './apply-appearance';
 
 function target() {
@@ -110,5 +112,72 @@ describe('theme-owned wallpaper colors', () => {
 		pending.resolve({ workbenchColors: { 'color.primary': '#ff0000' } });
 		await expect(task).rejects.toMatchObject({ name: 'AbortError' });
 		expect(values.size).toBe(0);
+	});
+
+	it('diff-applies root theme variables without clearing unchanged properties', async () => {
+		const { env } = createMockEnv();
+		const engine = new ChronosEngine({ env });
+		await engine.init();
+		engine.themes.registerTheme({
+			id: 'theme-a',
+			name: 'A',
+			className: 'theme-a-cls',
+			workbenchColors: {
+				light: { 'color.primary': '#111111', 'color.surface': '#fafafa' },
+				dark: { 'color.primary': '#eeeeee', 'color.surface': '#121212' }
+			}
+		});
+		const classes = new Set<string>();
+		const vars = new Map<string, string>();
+		const setProperty = vi.fn((key: string, value: string) => {
+			vars.set(key, value);
+		});
+		const removeProperty = vi.fn((key: string) => {
+			vars.delete(key);
+		});
+		const el = {
+			classList: {
+				contains: (name: string) => classes.has(name),
+				add: (name: string) => classes.add(name),
+				remove: (name: string) => classes.delete(name),
+				toggle: (name: string, force?: boolean) => {
+					if (force) classes.add(name);
+					else classes.delete(name);
+				}
+			},
+			style: {
+				get length() {
+					return vars.size;
+				},
+				item: (index: number) => [...vars.keys()][index] ?? '',
+				getPropertyValue: (key: string) => vars.get(key) ?? '',
+				setProperty,
+				removeProperty
+			}
+		} as unknown as HTMLElement;
+
+		applyActiveTheme(engine, 'theme-a', false, { target: el });
+		expect(vars.get('--color-primary')).toBe('#111111');
+		expect(vars.get('--color-surface')).toBe('#fafafa');
+		expect(classes.has('theme-a-cls')).toBe(true);
+
+		setProperty.mockClear();
+		removeProperty.mockClear();
+		applyActiveTheme(engine, 'theme-a', false, { target: el });
+		expect(setProperty).not.toHaveBeenCalled();
+		expect(removeProperty).not.toHaveBeenCalled();
+
+		// Switching to dark updates changed values in-place without removing shared keys first.
+		applyActiveTheme(engine, 'theme-a', true, { target: el });
+		expect(vars.get('--color-primary')).toBe('#eeeeee');
+		expect(vars.get('--color-surface')).toBe('#121212');
+		expect(removeProperty).not.toHaveBeenCalled();
+
+		// Clearing theme removes all managed properties and theme class.
+		applyActiveTheme(engine, null, true, { target: el });
+		expect(vars.size).toBe(0);
+		expect(classes.has('theme-a-cls')).toBe(false);
+		expect(classes.has('chronos-theme-active')).toBe(false);
+		engine.dispose();
 	});
 });

@@ -13,8 +13,16 @@ export type ApplyAppearanceInput = {
 
 function syncThemeChrome(target: HTMLElement) {
 	if (typeof document === 'undefined' || target !== document.documentElement) return;
-	const color = getComputedStyle(target).getPropertyValue('--color-surface').trim();
-	if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+	// Prefer the inline custom property written by applyActiveTheme/applyWorkbenchColors
+	// to avoid triggering a forced synchronous full-document style recalculation.
+	const inlineColor =
+		typeof target.style.getPropertyValue === 'function'
+			? target.style.getPropertyValue('--color-surface').trim()
+			: '';
+	const color = inlineColor || getComputedStyle(target).getPropertyValue('--color-surface').trim();
+	if (!color) return;
+	const meta = document.querySelector('meta[name="theme-color"]');
+	if (meta && meta.getAttribute('content') !== color) meta.setAttribute('content', color);
 }
 
 export async function applyAppearance(
@@ -46,8 +54,13 @@ export async function applyAppearance(
 		check();
 		options.applyBaseTheme?.();
 		if (target) {
-			target.classList.toggle('dark', input.isDark);
-			target.style.colorScheme = input.isDark ? 'dark' : 'light';
+			if (!target.classList.contains || target.classList.contains('dark') !== input.isDark) {
+				target.classList.toggle('dark', input.isDark);
+			}
+			const scheme = input.isDark ? 'dark' : 'light';
+			if (target.style.colorScheme !== scheme) {
+				target.style.colorScheme = scheme;
+			}
 			syncThemeChrome(target);
 		}
 	};
