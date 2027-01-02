@@ -1,7 +1,6 @@
 <script lang="ts">
 	import TimetableWallpaperImage from '@chronos/ui-kit/timetable-preview/TimetableWallpaperImage.svelte';
 	import { timetableWallpaperPreblurredClass } from '@chronos/ui-kit/timetable-preview/timetable-wallpaper-layer.ts';
-	import { getPreblurredWallpaperUri } from '#lib/wallpaper/wallpaper-theme.ts';
 
 	let {
 		uri,
@@ -31,16 +30,18 @@
 		const run = () => {
 			if (started || ac.signal.aborted || image.getAttribute('src') !== current) return;
 			started = true;
-			void getPreblurredWallpaperUri(image, w, h, ac.signal).then(
-				(url) => {
-					if (!url) return;
-					if (ac.signal.aborted) URL.revokeObjectURL(url);
-					else preblurredUri = owned = url;
-				},
-				(error) => {
-					if (!ac.signal.aborted) console.warn('[wallpaper] Using CSS blur', error);
-				}
-			);
+			void import('#lib/wallpaper/wallpaper-theme.ts')
+				.then(({ getPreblurredWallpaperUri }) => getPreblurredWallpaperUri(image, w, h, ac.signal))
+				.then(
+					(url) => {
+						if (!url) return;
+						if (ac.signal.aborted) URL.revokeObjectURL(url);
+						else preblurredUri = owned = url;
+					},
+					(error) => {
+						if (!ac.signal.aborted) console.warn('[wallpaper] Using CSS blur', error);
+					}
+				);
 		};
 		startBake = run;
 		const timer = window.setTimeout(run, 1200);
