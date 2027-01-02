@@ -36,6 +36,7 @@ async function setup() {
 		manifest,
 		origin: { kind: 'user' as const },
 		installedAt: 1,
+		acceptedHostVersion: '1.0.0',
 		wallpaperAssetId: 'old-image'
 	};
 	const blobs = new Map<string, Blob>([
@@ -55,21 +56,28 @@ async function setup() {
 	const previous = store.find(manifest.id)!;
 	const nextBlob = new Blob(['new']);
 	const download = vi.fn().mockResolvedValue({ colorsJson: '{}', wallpaper: nextBlob });
-	let active = true;
+	let active: InstalledOfficialPluginRecord | undefined = previous;
 	const runtime = {
-		isActive: () => active,
+		get registeredIds() {
+			return active ? [manifest.id] : [];
+		},
+		get activeRecord() {
+			return active;
+		},
+		isActive: () => Boolean(active),
 		accept: vi.fn(),
-		activate: vi.fn(async (_record: InstalledOfficialPluginRecord) => {
-			active = true;
+		activate: vi.fn(async (record: InstalledOfficialPluginRecord) => {
+			active = record;
 		}),
 		deactivate: vi.fn(async () => {
-			active = false;
+			active = undefined;
 		}),
 		disposeAll: () => {
-			active = false;
+			active = undefined;
 		}
 	};
 	const service = new OfficialPluginService(engine, {
+		hostVersion: '1.0.0',
 		installedStore: store,
 		runtimeActivator: runtime as unknown as OfficialPluginRuntimeActivator,
 		assetPipeline: { download } as unknown as OfficialPluginAssetPipeline,
@@ -78,6 +86,26 @@ async function setup() {
 	return { engine, service, store, previous, blobs, images, nextBlob, runtime, persist, download };
 }
 describe('theme image replacement lifecycle', () => {
+	it('preserves an installation created in another window while removing an absent plugin', async () => {
+		const { service, store, engine, runtime, previous } = await setup();
+		const other = createTestInstalledStore(engine);
+		try {
+			await service.uninstall(manifest.id);
+			runtime.deactivate.mockImplementationOnce(async () => {
+				await other.upsert(previous);
+			});
+			await expect(service.uninstall(manifest.id)).rejects.toThrow(
+				'Plugin changed during uninstall'
+			);
+			await store.load();
+			expect(store.find(manifest.id)).toEqual(other.find(manifest.id));
+			expect(store.find(manifest.id)?.manifest).toEqual(manifest);
+		} finally {
+			other.dispose();
+			service.dispose();
+		}
+	});
+
 	it('waits through failed uninstall rollback before allowing external publication', async () => {
 		const { service, store, runtime, persist, previous, blobs } = await setup();
 		persist.mockRejectedValueOnce(new Error('transaction failed'));
@@ -135,10 +163,8 @@ describe('theme image replacement lifecycle', () => {
 		try {
 			await started.promise;
 			await other.remove(manifest.id);
-			await store.load();
-			const loading = vi.spyOn(store, 'load');
-			store.notify();
-			await vi.waitFor(() => expect(loading).toHaveBeenCalled());
+			store.invalidate();
+			await vi.waitFor(() => expect(store.find(manifest.id)).toEqual(other.find(manifest.id)));
 			release.resolve();
 			await rejected;
 			await vi.waitFor(() => expect(service.isPluginActive(manifest.id)).toBe(false));
@@ -169,14 +195,12 @@ describe('theme image replacement lifecycle', () => {
 		try {
 			await started.promise;
 			await other.upsert({ ...store.find(manifest.id)!, colorsJson: '{"replacement":true}' });
-			await store.load();
-			const loading = vi.spyOn(store, 'load');
-			store.notify();
-			await vi.waitFor(() => expect(loading).toHaveBeenCalled());
+			store.invalidate();
+			await vi.waitFor(() => expect(store.find(manifest.id)).toEqual(other.find(manifest.id)));
 			release.resolve();
 			await rejected;
 			await vi.waitFor(() => expect(service.isPluginActive(manifest.id)).toBe(true));
-			expect(runtime.activate.mock.calls.at(-1)?.[0].colorsJson).toBe('{"replacement":true}');
+			expect(runtime.activeRecord?.colorsJson).toBe('{"replacement":true}');
 		} finally {
 			release.resolve();
 			service.dispose();
@@ -228,8 +252,7 @@ describe('theme image replacement lifecycle', () => {
 						wallpaperAssetId: 'replacement-image'
 					});
 				}
-				await store.load();
-				store.notify();
+				store.invalidate();
 			} finally {
 				release.resolve();
 			}
@@ -253,7 +276,27 @@ describe('theme image replacement lifecycle', () => {
 			await expect(service.install(manifest)).rejects.toThrow(failure);
 			expect(store.find(manifest.id)).toEqual(previous);
 			expect([...blobs.keys()]).toEqual(['old-image', 'custom-wallpaper']);
-			if (failure !== 'download') expect(runtime.activate).toHaveBeenLastCalledWith(previous);
+			expect(runtime.activeRecord).toEqual(previous);
 		}
 	);
+
+	it('rechecks the installation after a failed uninstall restores its runtime', async () => {
+		const { engine, service, store, runtime, persist } = await setup();
+		const other = createTestInstalledStore(engine);
+		persist.mockRejectedValueOnce(new Error('transaction failed'));
+		const activate = runtime.activate.getMockImplementation()!;
+		runtime.activate.mockImplementationOnce(async (record) => {
+			await other.remove(record.manifest.id);
+			await activate(record);
+		});
+		try {
+			await expect(service.uninstall(manifest.id)).rejects.toThrow('transaction failed');
+			await service.waitForSettled();
+			expect(service.isPluginActive(manifest.id)).toBe(false);
+			expect(store.find(manifest.id)).toBeUndefined();
+		} finally {
+			service.dispose();
+			other.dispose();
+		}
+	});
 });

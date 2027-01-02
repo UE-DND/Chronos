@@ -94,10 +94,12 @@ export function parseInstallationState(value: unknown): PluginInstallationState 
 	return state;
 }
 
+type InstallationChange = 'committed' | 'reconcile';
+
 export class OfficialPluginInstalledStore {
 	private state = emptyInstallationState();
 	private generation = '';
-	private listeners = new Set<() => void>();
+	private listeners = new Set<(change: InstallationChange) => void>();
 	private channel?: BroadcastChannel;
 	private loadingPromise?: Promise<InstalledOfficialPluginRecord[]>;
 	private loaded = false;
@@ -113,26 +115,30 @@ export class OfficialPluginInstalledStore {
 			typeof BroadcastChannel !== 'undefined'
 		) {
 			this.channel = new BroadcastChannel(storageNamespace.key('plugin-installations'));
-			this.channel.onmessage = () => {
-				// A notification can supersede an in-flight read of the previous revision.
-				this.writeSeq++;
-				this.loadingPromise = undefined;
-				void this.load()
-					.then(() => this.notify())
-					.catch(console.error);
-			};
+			this.channel.onmessage = () => this.invalidate();
 		}
 	}
 
-	onChanged(listener: () => void): Disposable {
+	/** Announce invalidation synchronously so callers waiting for idle include the new read. */
+	invalidate(): void {
+		const pending = this.loadingPromise;
+		this.writeSeq++;
+		this.loadingPromise = undefined;
+		this.loaded = false;
+		this.notify('reconcile');
+		// An existing caller must join the replacement read even during bootstrap.
+		if (pending) void this.load().catch(console.error);
+	}
+
+	onChanged(listener: (change: InstallationChange) => void): Disposable {
 		this.listeners.add(listener);
 		return { dispose: () => this.listeners.delete(listener) };
 	}
 
-	notify(): void {
+	private notify(change: InstallationChange = 'committed'): void {
 		for (const listener of this.listeners) {
 			try {
-				listener();
+				listener(change);
 			} catch (error) {
 				console.error(error);
 			}
@@ -155,8 +161,12 @@ export class OfficialPluginInstalledStore {
 			.read({ reuseResources: true })
 			.then<InstalledOfficialPluginRecord[]>((state) => {
 				if (this.writeSeq === seq) {
+					// A revision check during activation can also discover an unrelated
+					// installation, even if its broadcast has not arrived.
+					const changed = this.loaded && this.state.revision !== state.revision;
 					this.state = state;
 					this.loaded = true;
+					if (this.hostChanged || changed) this.notify('reconcile');
 				}
 				// Broadcast invalidation starts a newer read. Its callers must not
 				// accept the old revision while that replacement is still pending.
@@ -260,6 +270,7 @@ export class OfficialPluginInstalledStore {
 		change: (state: PluginInstallationState) => void,
 		options?: { deletePluginData?: readonly string[] }
 	): Promise<void> {
+		const previousRevision = this.state.revision;
 		this.loadingPromise = undefined;
 		this.state = await this.repository.transaction((state) => {
 			if (
@@ -273,7 +284,8 @@ export class OfficialPluginInstalledStore {
 		}, options);
 		this.writeSeq++;
 		this.broadcast({ revision: this.state.revision });
-		this.notify();
+		// A skipped revision means the transaction also picked up a different writer's changes.
+		this.notify(this.state.revision === previousRevision + 1 ? 'committed' : 'reconcile');
 	}
 
 	async markSeeded() {
@@ -299,8 +311,7 @@ export class OfficialPluginInstalledStore {
 	async remove(id: string, expectedRevision?: number) {
 		await this.mutate(
 			(state) => {
-				const record = state.records.find((entry) => entry.manifest.id === id);
-				if (expectedRevision !== undefined && record?.revision !== expectedRevision)
+				if (expectedRevision !== undefined && pluginRevision(state, id) !== expectedRevision)
 					throw new Error('Plugin changed during uninstall; retry');
 				state.records = state.records.filter((entry) => entry.manifest.id !== id);
 				state.removed = [...new Set([...state.removed, id])];
@@ -314,7 +325,7 @@ export class OfficialPluginInstalledStore {
 		await this.mutate((state) => {
 			const record = state.records.find((entry) => entry.manifest.id === id);
 			if (!record) throw new Error(`Plugin not installed: ${id}`);
-			if ((record.revision ?? -1) !== expectedRevision)
+			if (pluginRevision(state, id) !== expectedRevision)
 				throw new Error('Plugin changed during compatibility confirmation; retry');
 			record.acceptedHostVersion = hostVersion;
 			record.revision = state.revision + 1;
@@ -350,13 +361,8 @@ export class OfficialPluginInstalledStore {
 		});
 		this.writeSeq++;
 		this.broadcast({ cancelled: token });
-		this.notify();
+		this.notify('reconcile');
 		return cancelled;
-	}
-
-	async persist() {
-		await this.load();
-		this.notify();
 	}
 
 	clear() {

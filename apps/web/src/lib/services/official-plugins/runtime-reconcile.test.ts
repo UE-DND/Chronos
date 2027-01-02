@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ChronosEngine } from '@chronos/core';
 import { OfficialPluginService } from './official-plugin-service';
-import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
+import { OfficialPluginInstalledStore } from './installed-store';
+import {
+	createMemoryInstallationRepository,
+	createTestInstalledStore
+} from '../../../test-mocks/plugin-installation-repository';
 import type { InstalledOfficialPluginRecord } from './official-plugin-types';
 import type { OfficialPluginRuntimeActivator } from './runtime-activator';
 import type { OfficialPluginAssetPipeline } from './asset-pipeline';
 import type { OfficialPluginCatalogClient } from './catalog-client';
 
-async function fixture() {
+async function fixture(initialize = true, broadcast = false) {
 	let persisted: unknown = null;
 	const engine = {
 		storage: {
@@ -18,14 +22,22 @@ async function fixture() {
 		},
 		clearDefaultTheme: vi.fn()
 	} as unknown as ChronosEngine;
-	const store = createTestInstalledStore(engine);
+	const store = new OfficialPluginInstalledStore(createMemoryInstallationRepository(engine), {
+		broadcast
+	});
 	const other = createTestInstalledStore(engine);
 	const active = new Map<string, number | undefined>();
 	const started = Promise.withResolvers<void>();
 	const release = Promise.withResolvers<void>();
 	const activated = Promise.withResolvers<void>();
 	const runtime = {
-		isActive: (id: string) => active.has(id),
+		get registeredIds() {
+			return active.keys();
+		},
+		isActive: (id: string, revision?: number) =>
+			active.has(id) && (revision === undefined || active.get(id) === revision),
+		accept: (record: InstalledOfficialPluginRecord) =>
+			active.set(record.manifest.id, record.revision),
 		activate: vi.fn(async (record: InstalledOfficialPluginRecord) => {
 			if (record.manifest.id === 'slow-plugin') {
 				started.resolve();
@@ -47,7 +59,7 @@ async function fixture() {
 		hostVersion: '1'
 	});
 	vi.spyOn(service, 'retryPendingUpdates').mockResolvedValue();
-	await service.init();
+	if (initialize) await service.init();
 	const record = (id: string): InstalledOfficialPluginRecord => ({
 		manifest: { id, version: '1' } as never,
 		acceptedHostVersion: '1',
@@ -64,15 +76,14 @@ describe('runtime follows external installation changes', () => {
 		try {
 			runtime.activate.mockRejectedValueOnce(new Error('Temporary activation failure'));
 			await other.upsert(record(id));
-			await store.load();
-			store.notify();
+			store.invalidate();
 			await expect(service.waitForSettled()).rejects.toThrow('Plugin restoration failed');
 			expect(service.getUpdateStatus(id)?.status).toBe('failed');
 			expect(service.isPluginActive(id)).toBe(false);
 
 			const observed: ReturnType<typeof service.getUpdateStatus>[] = [];
 			const subscription = service.onChanged(() => observed.push(service.getUpdateStatus(id)));
-			store.notify();
+			store.invalidate();
 			await service.waitForSettled();
 
 			expect(service.isPluginActive(id)).toBe(true);
@@ -94,12 +105,10 @@ describe('runtime follows external installation changes', () => {
 				origin: { kind: 'user' },
 				installedAt: 1
 			});
-			await store.load();
-			store.notify();
+			store.invalidate();
 			await started.promise;
 			await other.remove('slow-plugin');
-			await store.load();
-			store.notify();
+			store.invalidate();
 			release.resolve();
 			await activated.promise;
 			await vi.waitFor(() => expect(service.isPluginActive('slow-plugin')).toBe(false));
@@ -114,12 +123,10 @@ describe('runtime follows external installation changes', () => {
 		const { service, store, other, started, release, record } = await fixture();
 		try {
 			await other.upsert(record('slow-plugin'));
-			await store.load();
-			store.notify();
+			store.invalidate();
 			await started.promise;
 			await other.upsert(record('next-plugin'));
-			await store.load();
-			store.notify();
+			store.invalidate();
 			release.resolve();
 			await vi.waitFor(() => expect(service.isPluginActive('next-plugin')).toBe(true));
 			expect(service.isPluginActive('slow-plugin')).toBe(true);
@@ -145,16 +152,14 @@ describe('runtime follows external installation changes', () => {
 				origin: { kind: 'user' },
 				installedAt: 1
 			});
-			await store.load();
-			store.notify();
+			store.invalidate();
 
 			await expect(service.waitForSettled()).resolves.toBeUndefined();
 			expect(service.getUpdateStatus('pending-official')?.status).toBe('pending');
 			expect(service.getUpdateStatus('unconfirmed-external')?.status).toBe('confirmation-required');
 
 			await other.upsert(record('compatible-plugin'));
-			await store.load();
-			store.notify();
+			store.invalidate();
 			await expect(service.waitForSettled()).resolves.toBeUndefined();
 
 			active.delete('compatible-plugin');
@@ -163,6 +168,74 @@ describe('runtime follows external installation changes', () => {
 			);
 		} finally {
 			service.dispose();
+		}
+	});
+
+	it.each([true, false])(
+		'reconciles an installation during initial restoration (broadcast=%s)',
+		async (announced) => {
+			const { service, store, other, record, started, release, active } = await fixture(false);
+			try {
+				await other.upsert(record('slow-plugin'));
+				const startup = service.init();
+				await started.promise;
+				await other.upsert(record('next-plugin'));
+				if (announced) store.invalidate();
+				release.resolve();
+				await startup;
+				await service.waitForSettled();
+				expect([...active.keys()]).toEqual(['slow-plugin', 'next-plugin']);
+			} finally {
+				release.resolve();
+				service.dispose();
+			}
+		}
+	);
+
+	it('withdraws stale status and failures on an external uninstall', async () => {
+		const { service, store, other, record, runtime } = await fixture();
+		try {
+			runtime.activate.mockRejectedValueOnce(new Error('broken cache'));
+			await other.upsert(record('broken'));
+			store.invalidate();
+			await expect(service.waitForSettled()).rejects.toThrow('broken');
+			await other.remove('broken');
+			store.invalidate();
+			await service.waitForSettled();
+			expect(service.getUpdateStatus('broken')).toBeUndefined();
+			expect([...service.listFailures()]).toEqual([]);
+		} finally {
+			service.dispose();
+		}
+	});
+
+	it('keeps external publication blocked until a failed reconciliation is retried', async () => {
+		let broadcast!: () => void;
+		vi.stubGlobal('window', {});
+		vi.stubGlobal(
+			'BroadcastChannel',
+			class {
+				set onmessage(handler: () => void) {
+					broadcast = handler;
+				}
+				close() {}
+			}
+		);
+		const { service, store, other, record } = await fixture(true, true);
+		try {
+			await other.upsert(record('external-plugin'));
+			broadcast();
+			await service.waitForSettled();
+			await other.remove('external-plugin');
+			vi.spyOn(store, 'load').mockRejectedValueOnce(new Error('database unavailable'));
+			broadcast();
+			await expect(service.waitForSettled()).rejects.toThrow('database unavailable');
+			broadcast();
+			await service.waitForSettled();
+			expect(service.isPluginActive('external-plugin')).toBe(false);
+		} finally {
+			service.dispose();
+			vi.unstubAllGlobals();
 		}
 	});
 });

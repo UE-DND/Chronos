@@ -1,129 +1,80 @@
 import type { Disposable } from '@chronos/core';
-
-export interface PluginOperationHandle {
-	signal: AbortSignal;
-}
-
-export interface RunOperationOptions {
-	/** If true, aborts any currently active operation for this plugin before running */
-	cancelExisting?: boolean;
-	/** Optional external abort signal */
-	signal?: AbortSignal;
-}
+import { mergeAbortSignals } from '#lib/utils/abort-signal.ts';
 
 interface PluginQueueEntry {
 	controllers: Set<AbortController>;
-	tail: Promise<unknown>;
+	tail: Promise<void>;
+	reconcile: boolean;
 }
 
+/** A queue per plugin. Invalidations during a write run once its entire queue is idle. */
 export class PluginOperationCoordinator implements Disposable {
 	private readonly chains = new Map<string, PluginQueueEntry>();
 	private disposed = false;
 
-	isBusy(pluginId: string): boolean {
-		return this.chains.has(pluginId);
-	}
+	constructor(private readonly reconcile: () => void) {}
 
-	getBusyIds(): string[] {
-		return Array.from(this.chains.keys());
-	}
-
-	async abort(pluginId: string): Promise<void> {
+	deferIfBusy(pluginId: string): boolean {
 		const entry = this.chains.get(pluginId);
-		if (!entry) return;
-		for (const ctrl of entry.controllers) {
-			ctrl.abort();
-		}
-		try {
-			await entry.tail;
-		} catch {
-			// Ignore rejection from aborted tasks
-		}
+		if (entry) entry.reconcile = true;
+		return Boolean(entry);
+	}
+
+	get busy() {
+		return this.chains.size > 0;
 	}
 
 	async waitForAllSettled(): Promise<void> {
-		const tails = Array.from(this.chains.values()).map((c) => c.tail);
-		await Promise.allSettled(tails);
-	}
-
-	/** Waits for the operations currently queued for one plugin. */
-	async waitForSettled(pluginId: string): Promise<void> {
-		await this.chains.get(pluginId)?.tail;
+		while (this.chains.size) {
+			await Promise.all(Array.from(this.chains.values(), (entry) => entry.tail));
+		}
 	}
 
 	async run<T>(
 		pluginId: string,
-		operation: (handle: PluginOperationHandle) => Promise<T>,
-		options: RunOperationOptions = {}
+		operation: (handle: { signal: AbortSignal }) => Promise<T>,
+		options: { cancelExisting?: boolean; signal?: AbortSignal } = {}
 	): Promise<T> {
-		if (this.disposed) {
-			throw new DOMException('Plugin operation coordinator is disposed', 'AbortError');
+		if (this.disposed || options.signal?.aborted) {
+			throw new DOMException('Operation aborted', 'AbortError');
 		}
-
-		const existing = this.chains.get(pluginId);
-		if (options.cancelExisting && existing) {
-			for (const ctrl of existing.controllers) {
-				ctrl.abort();
-			}
-		}
-
+		const entry = this.chains.get(pluginId) ?? {
+			controllers: new Set<AbortController>(),
+			tail: Promise.resolve(),
+			reconcile: false
+		};
+		const prior = entry.tail;
 		const controller = new AbortController();
-		let externalCleanup: (() => void) | undefined;
-
-		if (options.signal) {
-			if (options.signal.aborted) {
-				controller.abort(options.signal.reason);
-			} else {
-				const onExternalAbort = () => controller.abort(options.signal?.reason);
-				options.signal.addEventListener('abort', onExternalAbort, { once: true });
-				externalCleanup = () => options.signal?.removeEventListener('abort', onExternalAbort);
-			}
-		}
-
-		let resolveSettled!: () => void;
-		const settled = new Promise<void>((resolve) => {
-			resolveSettled = resolve;
+		const merged = options.signal && mergeAbortSignals([controller.signal, options.signal]);
+		const signal = merged?.signal ?? controller.signal;
+		// Reserve the turn before abort handlers can synchronously queue another operation.
+		let settle!: () => void;
+		entry.tail = new Promise<void>((resolve) => {
+			settle = resolve;
 		});
-
-		const priorTail = existing ? existing.tail : Promise.resolve();
-		const controllers = existing ? existing.controllers : new Set<AbortController>();
-		controllers.add(controller);
-
-		this.chains.set(pluginId, {
-			controllers,
-			tail: settled
-		});
-
+		const canceled = options.cancelExisting ? [...entry.controllers] : [];
+		entry.controllers.add(controller);
+		this.chains.set(pluginId, entry);
+		for (const previous of canceled) previous.abort();
 		try {
-			try {
-				await priorTail;
-			} catch {
-				// Prior operation settled with error or abort; continue to next
-			}
-
-			if (this.disposed || controller.signal.aborted) {
-				throw new DOMException('Operation aborted', 'AbortError');
-			}
-
-			return await operation({ signal: controller.signal });
+			await prior;
+			signal.throwIfAborted();
+			return await operation({ signal });
 		} finally {
-			controllers.delete(controller);
-			externalCleanup?.();
-			if (this.chains.get(pluginId)?.tail === settled) {
+			merged?.dispose();
+			entry.controllers.delete(controller);
+			settle();
+			if (!entry.controllers.size) {
 				this.chains.delete(pluginId);
+				if (entry.reconcile && !this.disposed) this.reconcile();
 			}
-			resolveSettled();
 		}
 	}
 
 	dispose(): void {
-		if (this.disposed) return;
 		this.disposed = true;
 		for (const entry of this.chains.values()) {
-			for (const ctrl of entry.controllers) {
-				ctrl.abort();
-			}
+			for (const controller of entry.controllers) controller.abort();
 		}
-		this.chains.clear();
 	}
 }

@@ -1074,6 +1074,32 @@ describe('profile preinstallation lifecycle', () => {
 		expect(service.getInstalled(tool.id)).toBeDefined();
 	});
 
+	it('adopts a new default theme revision from another window without releasing its protection', async () => {
+		const { engine, service, theme, colors, env } = await setupProfile();
+		const other = createTestInstalledStore(engine);
+		try {
+			await service.init();
+			await service.waitForSettled();
+			const next = colors.replace('#123456', '#abc123');
+			await other.upsert({
+				...service.getInstalled(theme.id)!,
+				manifest: { ...theme, colorsSha256: await env.runtime.sha256(next) },
+				colorsJson: next
+			});
+			service.installationStore.invalidate();
+			await service.waitForSettled();
+			expect(engine.state.activeThemeId).toBe('custom-default');
+			expect(engine.themes.getTheme('custom-default')?.workbenchColors.light['color.primary']).toBe(
+				'#abc123'
+			);
+			await expect(engine.unloadPlugin(theme.id)).rejects.toThrow('cannot be removed');
+		} finally {
+			other.dispose();
+			service.dispose();
+			engine.dispose();
+		}
+	});
+
 	it('keeps the default theme selected throughout asset replacement', async () => {
 		const { engine, service, theme } = await setupProfile();
 		const changes: (string | null)[] = [];

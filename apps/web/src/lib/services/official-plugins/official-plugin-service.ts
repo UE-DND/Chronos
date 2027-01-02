@@ -17,19 +17,14 @@ import { db, type ChronosDB } from '#lib/storage/db.ts';
 import { createPluginInstallationRepository } from '#lib/storage/plugin-installation-repository.ts';
 import { APP_VERSION, HOST_BUILD } from '#lib/config/app-meta.ts';
 import { isAbortError } from './abort-utils';
-import { mergeAbortSignals } from '#lib/utils/abort-signal.ts';
-import { PluginOperationCoordinator } from './plugin-operation-coordinator';
+import { PluginRuntimeReconciler } from './runtime-reconcile';
 import { installationAssets, OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
 import { OfficialPluginInstalledStore } from './installed-store';
 import type { PluginHotUpdate, InstalledOfficialPluginRecord } from './official-plugin-types';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import { validatePluginManifest } from './plugin-bundle';
-import {
-	OfficialPluginInstallQueue,
-	type PluginInstallStage,
-	type PluginInstallOptions
-} from './install-queue';
+import { OfficialPluginInstallQueue, type PluginInstallOptions } from './install-queue';
 import { syncInstalledPluginsWithHost } from './sync-installed-plugins';
 import {
 	RESERVED_OFFICIAL_PLUGIN_IDS,
@@ -43,22 +38,18 @@ import {
 	type HostPluginPreparation
 } from './host-update-transaction-service';
 
-export type { HostPluginPreparation, InstalledOfficialPluginRecord, PluginInstallStage };
-export { OfficialPluginInstallQueue };
+export type { InstalledOfficialPluginRecord };
 
 // The clock plugin can restore a frozen date, changing the first displayed week.
 const BACKGROUND_PLUGINS = new Set(['codec-share', 'tool-qrcode', 'source-cqut', 'tool-error-log']);
 
-class PluginReplacementRollbackError extends AggregateError {
-	constructor(pluginId: string, cause: unknown, rollbackError: unknown) {
-		super(
-			[cause, rollbackError],
-			`Failed to replace plugin ${pluginId} and rollback previous runtime`
-		);
-	}
+interface InstallOptions extends PluginInstallOptions {
+	silent?: boolean;
+	system?: boolean;
+	preinstall?: { profileId: string; config?: Record<string, unknown> };
 }
 
-export interface OfficialPluginServiceDeps {
+interface OfficialPluginServiceDeps {
 	catalogClient: OfficialPluginCatalogClient;
 	assetPipeline: OfficialPluginAssetPipeline;
 	installedStore: OfficialPluginInstalledStore;
@@ -68,14 +59,11 @@ export interface OfficialPluginServiceDeps {
 	hostBuild?: HostBuildIdentity;
 }
 
-function createOfficialPluginServiceDeps(
-	engine: ChronosEngine,
-	database: ChronosDB = db
-): OfficialPluginServiceDeps {
+export function createOfficialPluginService(engine: ChronosEngine, database: ChronosDB = db) {
 	const installedStore = new OfficialPluginInstalledStore(
 		createPluginInstallationRepository(database)
 	);
-	return {
+	return new OfficialPluginService(engine, {
 		hostBuild: HOST_BUILD,
 		catalogClient: new OfficialPluginCatalogClient(engine),
 		assetPipeline: new OfficialPluginAssetPipeline(engine),
@@ -85,36 +73,20 @@ function createOfficialPluginServiceDeps(
 			(pluginId) => installedStore.find(pluginId),
 			new ImageRepository(database)
 		)
-	};
-}
-
-export function createOfficialPluginService(engine: ChronosEngine, database?: ChronosDB) {
-	return new OfficialPluginService(engine, createOfficialPluginServiceDeps(engine, database));
+	});
 }
 
 export class OfficialPluginService implements Disposable {
 	private profile?: ChronosProfile;
-	private failures = new Map<string, string>();
+	private readonly listeners = new Set<() => void>();
 	private initialized = false;
 	private initPromise?: Promise<void>;
 	private lifecycle = new AbortController();
-	private operations = new PluginOperationCoordinator();
+	private runtime: PluginRuntimeReconciler;
 	private syncPromise?: Promise<void>;
 	private factoryResetting = false;
 	private skipNextHostSync = false;
 	private readonly hostUpdates: HostUpdateTransactionService;
-	private updateStatuses = new Map<
-		string,
-		{
-			status: 'pending' | 'downloading' | 'failed' | 'ready' | 'confirmation-required';
-			error?: string;
-		}
-	>();
-	private storeSubscription?: Disposable;
-	private reconciling?: Promise<void>;
-	private reconcileRequested = false;
-	private readonly deferredReconciles = new Map<string, Promise<void>>();
-	private activeVersions = new Map<string, number | undefined>();
 	private disposed = false;
 	private readonly catalogClient: OfficialPluginCatalogClient;
 	private readonly assetPipeline: OfficialPluginAssetPipeline;
@@ -126,25 +98,31 @@ export class OfficialPluginService implements Disposable {
 
 	constructor(
 		private readonly engine: ChronosEngine,
-		deps?: OfficialPluginServiceDeps
+		deps: OfficialPluginServiceDeps
 	) {
-		const resolved = deps ?? createOfficialPluginServiceDeps(engine);
-		this.catalogClient = resolved.catalogClient;
-		this.assetPipeline = resolved.assetPipeline;
-		this.installedStore = resolved.installedStore;
-		this.runtimeActivator = resolved.runtimeActivator;
-		this.hostVersion = resolved.hostVersion ?? APP_VERSION;
-		this.hostUpdates = new HostUpdateTransactionService(resolved.hostBuild, {
+		this.catalogClient = deps.catalogClient;
+		this.assetPipeline = deps.assetPipeline;
+		this.installedStore = deps.installedStore;
+		this.runtimeActivator = deps.runtimeActivator;
+		this.hostVersion = deps.hostVersion ?? APP_VERSION;
+		this.runtime = this.createRuntime();
+		this.installedStore.onChanged((change) => {
+			if (this.installedStore.hostChanged) {
+				this.dispose();
+				if (typeof window !== 'undefined') window.location.reload();
+				return;
+			}
+			if (change === 'reconcile') this.runtime.request();
+			else this.notify();
+		});
+		this.hostUpdates = new HostUpdateTransactionService(deps.hostBuild, {
 			installedStore: this.installedStore,
 			catalogClient: this.catalogClient,
 			assetPipeline: this.assetPipeline,
-			waitForPluginChanges: async () => {
-				await this.operations.waitForAllSettled();
-				if (this.syncPromise) await this.syncPromise.catch(() => {});
-			}
+			waitForPluginChanges: () => this.waitForPluginChanges('host-update')
 		});
 		this.installQueue =
-			resolved.installQueue ??
+			deps.installQueue ??
 			new OfficialPluginInstallQueue({
 				runner: (manifest, manifestUrl, options) => this.install(manifest, manifestUrl, options),
 				getInstalledRevision: (id) => this.installedStore.getPluginRevision(id),
@@ -163,22 +141,22 @@ export class OfficialPluginService implements Disposable {
 		}
 	}
 
-	private markReady(id: string): void {
-		this.failures.delete(id);
-		this.updateStatuses.set(id, { status: 'ready' });
-	}
-
-	private markFailure(id: string, error: unknown): void {
-		const message = String(error);
-		this.failures.set(id, message);
-		this.updateStatuses.set(id, { status: 'failed', error: message });
+	private createRuntime() {
+		return new PluginRuntimeReconciler(
+			this.engine,
+			this.installedStore,
+			this.runtimeActivator,
+			this.hostVersion,
+			this.lifecycle.signal,
+			() => this.notify()
+		);
 	}
 
 	isPreinstalledPlugin(id: string): boolean {
 		return this.profile?.preinstall.some((entry) => entry.id === id) ?? false;
 	}
 	listFailures(): ReadonlyMap<string, string> {
-		return this.failures;
+		return this.runtime.failures;
 	}
 	private assertUserRemoval(id: string): void {
 		if (this.isPreinstalledPlugin(id)) throw new Error(`Preinstalled plugin ${id} is required`);
@@ -194,6 +172,7 @@ export class OfficialPluginService implements Disposable {
 		this.lifecycle.signal.throwIfAborted();
 		validateProfile(profile);
 		this.profile = profile;
+		this.runtime.defaultTheme = profile.defaultTheme;
 		await this.hostUpdates.start(this.lifecycle.signal);
 		if (!this.installedStore.isSeeded) {
 			if (profile.preferences) await this.engine.updatePreferences(profile.preferences);
@@ -201,11 +180,10 @@ export class OfficialPluginService implements Disposable {
 		}
 		const id = profile.defaultTheme.pluginId;
 		const cached = this.installedStore.find(id);
-		if (cached && this.isCompatible(cached)) {
+		if (cached && this.runtime.isCompatible(cached)) {
 			try {
-				if (!(await this.activateCachedRecord(cached)))
+				if (!(await this.runtime.activateCached(cached)))
 					throw new Error('Default theme changed during activation');
-				this.engine.validateDefaultTheme(profile.defaultTheme);
 				if (this.installedStore.getRemoved().includes(id)) await this.installedStore.upsert(cached);
 			} catch (error) {
 				console.error('[preinstall] Default cache could not activate', error);
@@ -242,14 +220,17 @@ export class OfficialPluginService implements Disposable {
 
 	async retryPreinstall(): Promise<void> {
 		await this.restorePreinstalls(() => true);
-		this.installedStore.notify();
+		this.notify();
 	}
 
 	private async restorePreinstalls(include: (id: string) => boolean): Promise<void> {
 		if (!this.profile) return;
 		const healthyIds = new Set(
 			this.listInstalled()
-				.filter((record) => this.isCompatible(record) && !this.failures.has(record.manifest.id))
+				.filter(
+					(record) =>
+						this.runtime.isCompatible(record) && !this.runtime.failures.has(record.manifest.id)
+				)
 				.map((record) => record.manifest.id)
 		);
 		for (const entry of this.profile.preinstall) {
@@ -257,16 +238,17 @@ export class OfficialPluginService implements Disposable {
 			this.lifecycle.signal.throwIfAborted();
 			try {
 				const cached = this.installedStore.find(entry.id);
-				if (cached && this.isCompatible(cached)) {
+				if (cached && this.runtime.isCompatible(cached)) {
 					try {
-						if (!(await this.activateCachedRecord(cached))) await this.installPreinstall(entry.id);
+						if (!(await this.runtime.activateCached(cached)))
+							await this.installPreinstall(entry.id);
 					} catch {
 						await this.installPreinstall(entry.id);
 					}
 				} else await this.installPreinstall(entry.id);
-				this.failures.delete(entry.id);
+				this.runtime.failures.delete(entry.id);
 			} catch (error) {
-				this.failures.set(entry.id, String(error));
+				this.runtime.failures.set(entry.id, String(error));
 			}
 		}
 		for (const id of this.installedStore.getRemoved()) {
@@ -307,71 +289,27 @@ export class OfficialPluginService implements Disposable {
 			}
 		}
 		const critical = (id: string) => !deferred.has(id);
-		await this.activateInstalledFromCache({ include: critical });
+		await this.runtime.restore(critical);
 		await this.restorePreinstalls(critical);
 		this.lifecycle.signal.throwIfAborted();
 		onShellReady?.();
 		if (deferred.size) {
 			const background = (id: string) => deferred.has(id);
-			await this.activateInstalledFromCache({ include: background });
+			await this.runtime.restore(background);
 			await this.restorePreinstalls(background);
 		}
 		this.lifecycle.signal.throwIfAborted();
 		this.initialized = true;
-		this.installedStore.notify();
+		this.notify();
 		if (!this.skipNextHostSync && this.hostUpdates.hostBuild?.target !== 'mobile')
 			void this.retryPendingUpdates();
 		this.skipNextHostSync = false;
-		this.storeSubscription = this.installedStore.onChanged(() => {
-			if (this.installedStore.hostChanged) {
-				this.dispose();
-				if (typeof window !== 'undefined') window.location.reload();
-				return;
-			}
-			this.requestRuntimeReconcile();
-		});
-		if (this.reconcileRequested) this.requestRuntimeReconcile();
+		this.runtime.start();
 		this.setupDevHmr();
 	}
 
-	private requestRuntimeReconcile(): void {
-		if (this.disposed || this.factoryResetting) return;
-		this.reconcileRequested = true;
-		if (this.reconciling) return;
-		// Start in a microtask so notifications during the first pass see its promise.
-		this.reconciling = Promise.resolve()
-			.then(async () => {
-				while (this.reconcileRequested && !this.disposed && !this.factoryResetting) {
-					this.reconcileRequested = false;
-					await this.reconcileRuntime();
-				}
-			})
-			.catch((error) => console.error('[plugin-reconcile]', error))
-			.finally(() => {
-				this.reconciling = undefined;
-				if (this.reconcileRequested) this.requestRuntimeReconcile();
-			});
-	}
-
-	private reconcileAfterOperation(pluginId: string): void {
-		if (this.deferredReconciles.has(pluginId)) return;
-		const operations = this.operations;
-		const settled = operations.waitForSettled(pluginId).then(() => {
-			if (this.deferredReconciles.get(pluginId) !== settled) return;
-			this.deferredReconciles.delete(pluginId);
-			if (this.operations === operations) this.requestRuntimeReconcile();
-		});
-		this.deferredReconciles.set(pluginId, settled);
-	}
-
-	private isCompatible(record: InstalledOfficialPluginRecord): boolean {
-		return isOfficialCatalogManifestUrl(record.manifestUrl, record.manifest.id)
-			? record.manifest.version === this.hostVersion
-			: record.acceptedHostVersion === this.hostVersion;
-	}
-
 	getUpdateStatus(id: string) {
-		return this.updateStatuses.get(id);
+		return this.runtime.updates.get(id);
 	}
 	get installationStore() {
 		return this.installedStore;
@@ -384,11 +322,11 @@ export class OfficialPluginService implements Disposable {
 			preinstallIds: this.profile?.preinstall.map((plugin) => plugin.id) ?? [],
 			catalogClient: this.catalogClient,
 			getInstalledRecords: () => this.installedStore.getCache(),
-			retryIds: [...this.failures.keys()],
+			retryIds: [...this.runtime.failures.keys()],
 			onStatus: (id, status, error) => {
 				if (signal.aborted) return;
-				this.updateStatuses.set(id, { status, error });
-				this.installedStore.notify();
+				this.runtime.updates.set(id, { status, error });
+				this.notify();
 			},
 			install: (manifest, manifestUrl, options) => {
 				signal.throwIfAborted();
@@ -409,107 +347,13 @@ export class OfficialPluginService implements Disposable {
 				const preferred = this.engine.state.userPreferences.visualThemeId;
 				if (preferred && this.engine.themes.isSelectable(preferred))
 					this.engine.setTheme(preferred);
-				this.installedStore.notify();
+				this.notify();
 			})
 			.finally(() => {
 				if (this.syncPromise === operation) this.syncPromise = undefined;
 			});
 		this.syncPromise = operation;
 		return operation;
-	}
-
-	private async reconcileRuntime(): Promise<void> {
-		if (this.factoryResetting || this.disposed) return;
-		await this.installedStore.load();
-		this.lifecycle.signal.throwIfAborted();
-		for (const id of this.activeVersions.keys()) {
-			if (this.operations.isBusy(id)) {
-				this.reconcileAfterOperation(id);
-				continue;
-			}
-			await this.operations.run(
-				id,
-				async () => {
-					const record = this.installedStore.find(id);
-					if (
-						!record ||
-						!this.isCompatible(record) ||
-						this.activeVersions.get(id) !== record.revision
-					) {
-						await this.runtimeActivator.deactivate(id, { revertThemes: false });
-						this.activeVersions.delete(id);
-					}
-				},
-				{ signal: this.lifecycle.signal }
-			);
-		}
-		if (!this.installedStore.isFrozen) {
-			await this.activateInstalledFromCache({
-				skipIds: new Set(this.operations.getBusyIds())
-			});
-		}
-	}
-
-	private async activateCachedRecord(
-		record: InstalledOfficialPluginRecord,
-		batch?: {
-			previous: Promise<void>;
-			finish: () => void;
-			refresh: () => Promise<unknown>;
-			styles?: DocumentFragment;
-		}
-	): Promise<boolean> {
-		return this.operations.run(
-			record.manifest.id,
-			async ({ signal }) => {
-				signal.throwIfAborted();
-				const current = this.installedStore.find(record.manifest.id);
-				if (!current || current.revision !== record.revision || !this.isCompatible(current)) {
-					this.reconcileRequested = true;
-					return false;
-				}
-				if (
-					this.runtimeActivator.isActive(record.manifest.id) &&
-					this.activeVersions.get(record.manifest.id) === record.revision
-				)
-					return true;
-				let activated = false;
-				try {
-					await this.runtimeActivator.activate(record, {
-						beforeRegister: batch?.previous,
-						styles: batch?.styles,
-						signal
-					});
-					activated = true;
-					if (batch) {
-						batch.finish();
-						await batch.refresh();
-					} else await this.installedStore.load();
-					signal.throwIfAborted();
-					const retained = this.installedStore.find(record.manifest.id);
-					if (
-						this.installedStore.hostChanged ||
-						!retained ||
-						retained.revision !== record.revision ||
-						!this.isCompatible(retained)
-					) {
-						await this.runtimeActivator.deactivate(record.manifest.id, { revertThemes: false });
-						this.activeVersions.delete(record.manifest.id);
-						this.reconcileRequested = true;
-						return false;
-					}
-					this.activeVersions.set(record.manifest.id, record.revision);
-					return true;
-				} catch (error) {
-					if (activated) {
-						await this.runtimeActivator.deactivate(record.manifest.id, { revertThemes: false });
-						this.activeVersions.delete(record.manifest.id);
-					}
-					throw error;
-				}
-			},
-			{ signal: this.lifecycle.signal }
-		);
 	}
 
 	async prepareHostUpdate(
@@ -537,80 +381,19 @@ export class OfficialPluginService implements Disposable {
 		});
 	}
 
-	private async activateInstalledFromCache(options?: {
-		skipIds?: Set<string>;
-		include?: (id: string) => boolean;
-	}): Promise<void> {
-		const eligible: InstalledOfficialPluginRecord[] = [];
-		for (const record of this.installedStore.getCache()) {
-			this.lifecycle.signal.throwIfAborted();
-			const id = record.manifest.id;
-			if (options?.include && !options.include(id)) continue;
-			if (options?.skipIds?.has(id) || this.operations.isBusy(id)) {
-				this.reconcileAfterOperation(id);
-				continue;
-			}
-			const current = this.installedStore.find(id);
-			if (!current || current.revision !== record.revision) {
-				this.reconcileRequested = true;
-				continue;
-			}
-			if (!this.isCompatible(record)) {
-				this.updateStatuses.set(id, {
-					status: isOfficialCatalogManifestUrl(record.manifestUrl, id)
-						? 'pending'
-						: 'confirmation-required'
-				});
-				continue;
-			}
-			if (!this.runtimeActivator.isActive(id)) {
-				eligible.push(record);
-			}
-		}
-		if (eligible.length === 0) return;
-		// Reserve each operation until the shared post-activation revision check.
-		// A failed/skipped item also releases its successor, but cannot bypass an earlier item.
-		let previous = Promise.resolve();
-		const turns = eligible.map(() => {
-			let finish!: () => void;
-			const done = new Promise<void>((resolve) => {
-				finish = resolve;
-			});
-			const turn = { previous, finish };
-			previous = Promise.all([previous, done]).then(() => {});
-			return turn;
-		});
-		const styles =
-			typeof document !== 'undefined' && eligible.length > 1
-				? document.createDocumentFragment()
-				: undefined;
-		let refreshed: Promise<unknown> | undefined;
-		const refresh = () => (refreshed ??= previous.then(() => this.installedStore.load()));
-		let anyReady = false;
-		await Promise.all(
-			eligible.map(async (record, index) => {
-				const id = record.manifest.id;
-				const turn = turns[index]!;
-				try {
-					if (!(await this.activateCachedRecord(record, { ...turn, refresh, styles }))) return;
-					this.markReady(id);
-					anyReady = true;
-				} catch (err) {
-					if (this.lifecycle.signal.aborted || isAbortError(err)) return;
-					this.markFailure(id, err);
-					console.error(`[OfficialPluginService] Failed to load plugin ${id}:`, err);
-				} finally {
-					turn.finish();
-				}
-			})
-		);
-		this.lifecycle.signal.throwIfAborted();
-		if (styles?.childNodes.length) document.head.appendChild(styles);
-		if (anyReady && this.initialized) this.installedStore.notify();
+	onChanged(listener: () => void): Disposable {
+		this.listeners.add(listener);
+		return { dispose: () => this.listeners.delete(listener) };
 	}
 
-	onChanged(listener: () => void): Disposable {
-		return this.installedStore.onChanged(listener);
+	private notify(): void {
+		for (const listener of this.listeners) {
+			try {
+				listener();
+			} catch (error) {
+				console.error(error);
+			}
+		}
 	}
 
 	async fetchCatalog(catalogUrl = officialCatalogUrl(this.hostVersion)) {
@@ -655,7 +438,7 @@ export class OfficialPluginService implements Disposable {
 		options?: { signal?: AbortSignal }
 	): Promise<InstalledOfficialPluginRecord> {
 		if (this.disposed) throw new DOMException('Aborted', 'AbortError');
-		return this.operations.run(
+		return this.runtime.operations.run(
 			data.id,
 			async ({ signal }) => {
 				const existing = this.installedStore.find(data.id);
@@ -669,145 +452,66 @@ export class OfficialPluginService implements Disposable {
 				);
 				return this.replacePluginAssets(candidate, {
 					expectedRevision: existing.revision ?? 0,
-					preserveInstalledAt: true,
-					signal,
-					revertThemesOnDeactivate: false
+					signal
 				});
 			},
 			{ cancelExisting: true, signal: options?.signal }
 		);
 	}
 
-	private async swapAssetsWithRollback(
-		candidate: InstalledOfficialPluginRecord,
-		options: {
-			expectedRevision: number;
-			preserveInstalledAt?: boolean;
-			revertThemesOnDeactivate?: boolean;
-			signal?: AbortSignal;
-			validate?: () => void;
-		}
-	): Promise<InstalledOfficialPluginRecord> {
-		const pluginId = candidate.manifest.id;
-		const existing = this.installedStore.find(pluginId);
-		if (this.installedStore.getPluginRevision(pluginId) !== options.expectedRevision) {
-			throw new Error('Plugin changed during download; retry');
-		}
-		const hadActiveRuntime = this.runtimeActivator.isActive(pluginId);
-		const record: InstalledOfficialPluginRecord = {
-			...candidate,
-			installedAt:
-				options.preserveInstalledAt && existing ? existing.installedAt : candidate.installedAt,
-			manifestUrl: candidate.manifestUrl ?? existing?.manifestUrl
-		};
-		let runtimeTouched = false;
-		try {
-			options.signal?.throwIfAborted();
-			if (existing && hadActiveRuntime) {
-				await this.runtimeActivator.deactivate(pluginId, {
-					revertThemes: options.revertThemesOnDeactivate ?? false
-				});
-				runtimeTouched = true;
-			}
-			options.signal?.throwIfAborted();
-			runtimeTouched = true;
-			await this.runtimeActivator.activate(record, { deferAcceptance: true });
-			options.signal?.throwIfAborted();
-			if (this.disposed) throw new DOMException('Aborted', 'AbortError');
-			options.validate?.();
-			await this.installedStore.upsert(record, options.expectedRevision);
-			const saved = this.installedStore.find(pluginId)!;
-			this.runtimeActivator.accept(saved);
-			runtimeTouched = false;
-			return saved;
-		} catch (cause) {
-			if (runtimeTouched) {
-				try {
-					await this.runtimeActivator.deactivate(pluginId, {
-						revertThemes: options.revertThemesOnDeactivate ?? true
-					});
-					if (existing && hadActiveRuntime && !this.disposed) {
-						await this.installedStore.load();
-						const retained = this.installedStore.find(pluginId);
-						if (retained && retained.revision === existing.revision) {
-							await this.runtimeActivator.activate(existing);
-							try {
-								await this.installedStore.load();
-							} catch (error) {
-								try {
-									await this.runtimeActivator.deactivate(pluginId, { revertThemes: false });
-								} catch (cleanupError) {
-									throw new AggregateError(
-										[error, cleanupError],
-										'Could not verify or release restored plugin'
-									);
-								}
-								throw error;
-							}
-							const restored = this.installedStore.find(pluginId);
-							if (this.disposed || !restored || restored.revision !== existing.revision) {
-								await this.runtimeActivator.deactivate(pluginId, { revertThemes: false });
-							}
-						}
-					}
-				} catch (rollbackError) {
-					throw new PluginReplacementRollbackError(pluginId, cause, rollbackError);
-				}
-			}
-			throw cause;
-		}
-	}
-
 	private async replacePluginAssets(
 		next: InstalledOfficialPluginRecord,
-		options?: {
-			expectedRevision?: number;
-			preserveInstalledAt?: boolean;
-			revertThemesOnDeactivate?: boolean;
-			signal?: AbortSignal;
-		}
+		options: { expectedRevision: number; signal: AbortSignal }
 	): Promise<InstalledOfficialPluginRecord> {
 		const id = next.manifest.id;
-		const expectedRevision = options?.expectedRevision ?? this.installedStore.getPluginRevision(id);
-		const required =
-			this.profile?.defaultTheme.pluginId === id ? this.profile.defaultTheme : undefined;
-		let result: InstalledOfficialPluginRecord;
-		try {
-			const replace = () =>
-				this.swapAssetsWithRollback(next, {
-					...options,
-					expectedRevision,
-					validate: required ? () => this.engine.validateDefaultTheme(required) : undefined
-				});
-			result = required ? await this.engine.withPluginReplacement(id, replace) : await replace();
-		} catch (error) {
-			if (error instanceof PluginReplacementRollbackError && this.installedStore.find(id)) {
-				this.activeVersions.delete(id);
-				this.markFailure(id, error);
+		const { signal, expectedRevision } = options;
+		this.assertMutable();
+		const existing = this.installedStore.find(id);
+		if (this.installedStore.getPluginRevision(id) !== expectedRevision)
+			throw new Error('Plugin changed during download; retry');
+		return this.runtime.withReplacement(id, async () => {
+			signal.throwIfAborted();
+			const previous = this.runtimeActivator.isActive(id) ? existing : undefined;
+			if (previous) await this.runtimeActivator.deactivate(id, { revertThemes: false });
+			try {
+				signal.throwIfAborted();
+				await this.runtimeActivator.activate(next, { deferAcceptance: true, signal });
+				signal.throwIfAborted();
+				this.runtime.validateTheme(id);
+				await this.installedStore.upsert(next, expectedRevision);
+				const saved = this.installedStore.find(id)!;
+				this.runtimeActivator.accept(saved);
+				this.runtime.markReady(id);
+				return saved;
+			} catch (cause) {
+				try {
+					await this.runtimeActivator.deactivate(id, { revertThemes: false });
+					if (previous) await this.runtime.restorePrevious(previous);
+				} catch (rollbackError) {
+					const failure = new AggregateError(
+						[cause, rollbackError],
+						`Failed to replace plugin ${id} and rollback previous runtime`
+					);
+					if (this.installedStore.has(id)) this.runtime.markFailure(id, failure);
+					this.notify();
+					throw failure;
+				}
+				throw cause;
 			}
-			throw error;
-		} finally {
-			if (!this.disposed && required && this.engine.themes.isSelectable(required.themeId))
-				this.engine.configureDefaultTheme(required);
-		}
-		this.activeVersions.set(id, this.installedStore.find(id)?.revision);
-		this.markReady(id);
-		return result;
+		});
 	}
 
 	async install(
 		manifest: PluginManifest,
 		manifestUrl?: string,
-		options?: Parameters<OfficialPluginService['performInstall']>[2]
+		options?: InstallOptions
 	): Promise<boolean> {
 		if (this.disposed) throw new DOMException('Aborted', 'AbortError');
-		return this.operations.run(
+		return this.runtime.operations.run(
 			manifest.id,
 			async ({ signal }) => {
 				const installed = await this.performInstall(manifest, manifestUrl, { ...options, signal });
-				// performInstall commits through installedStore.upsert(), which already hydrates the store.
-				if (!this.disposed && !installed) await this.installedStore.load();
-				this.installedStore.notify();
+				this.notify();
 				return installed;
 			},
 			{ signal: options?.signal }
@@ -816,127 +520,109 @@ export class OfficialPluginService implements Disposable {
 
 	private async performInstall(
 		manifest: PluginManifest,
-		manifestUrl?: string,
-		options?: PluginInstallOptions & {
-			silent?: boolean;
-			system?: boolean;
-			preinstall?: { profileId: string; config?: Record<string, unknown> };
-		}
+		manifestUrl: string | undefined,
+		options: InstallOptions & { signal: AbortSignal }
 	): Promise<boolean> {
-		options?.signal?.throwIfAborted();
+		options.signal.throwIfAborted();
 		this.lifecycle.signal.throwIfAborted();
 		if (Array.isArray(manifest?.allowedDomains) && manifest.allowedDomains.length > 0) {
 			await ensurePublicSuffixRulesLoaded();
 		}
 		validatePluginManifest(manifest);
-		const existingBeforeLoad = this.installedStore.find(manifest.id);
-		const sourceUrl =
-			manifestUrl ?? (options?.system ? existingBeforeLoad?.manifestUrl : undefined);
+		await this.installedStore.load();
+		this.assertMutable();
+		const existingSnapshot = this.installedStore.find(manifest.id);
+		const sourceUrl = manifestUrl ?? (options.system ? existingSnapshot?.manifestUrl : undefined);
 		if (
 			(RESERVED_OFFICIAL_PLUGIN_IDS.includes(manifest.id) ||
-				isOfficialCatalogManifestUrl(existingBeforeLoad?.manifestUrl, manifest.id)) &&
+				isOfficialCatalogManifestUrl(existingSnapshot?.manifestUrl, manifest.id)) &&
 			!isOfficialCatalogManifestUrl(sourceUrl, manifest.id)
 		) {
 			throw new Error('Official plugin IDs cannot be installed from external sources');
 		}
 		assertOfficialManifestVersion(manifest, sourceUrl, this.hostVersion);
-		if (!options?.system) this.assertUserRemoval(manifest.id);
+		if (!options.system) this.assertUserRemoval(manifest.id);
 
-		await this.installedStore.load();
-		this.assertMutable();
-		const existingSnapshot = this.installedStore.find(manifest.id);
 		const expectedRevision = this.installedStore.getPluginRevision(manifest.id);
 		// A queued install or catalog refresh must not overwrite a newer user decision.
 		if (
-			options?.expectedInstalledRevision !== undefined &&
+			options.expectedInstalledRevision !== undefined &&
 			expectedRevision !== options.expectedInstalledRevision
 		)
 			return false;
 
-		const mergedSignal = mergeAbortSignals(
-			options?.signal ? [options.signal, this.lifecycle.signal] : [this.lifecycle.signal]
-		);
-		const { signal } = mergedSignal;
-
+		const { signal } = options;
 		try {
 			signal.throwIfAborted();
 			const assets = await this.assetPipeline.download(manifest, manifestUrl, {
 				signal,
-				onProgress: options?.onProgress
+				onProgress: options.onProgress
 			});
 
 			signal.throwIfAborted();
 			await this.installedStore.load();
-			this.assertMutable();
-			if (this.installedStore.getPluginRevision(manifest.id) !== expectedRevision)
-				throw new Error('Plugin changed during download; retry');
 
-			options?.onProgress?.({ stage: 'installing', percent: 88 });
+			options.onProgress?.({ stage: 'installing', percent: 88 });
 			const record: InstalledOfficialPluginRecord = {
 				manifest,
 				acceptedHostVersion: this.hostVersion,
 				origin:
 					existingSnapshot?.origin ??
-					(options?.preinstall
+					(options.preinstall
 						? { kind: 'profile', profileId: options.preinstall.profileId }
 						: { kind: 'user' }),
 				initialConfig: existingSnapshot
 					? existingSnapshot.initialConfig
-					: options?.preinstall?.config,
+					: options.preinstall?.config,
 				...installationAssets(manifest.id, assets),
 				manifestUrl: manifestUrl ?? existingSnapshot?.manifestUrl,
 				installedAt: existingSnapshot?.installedAt ?? Date.now()
 			};
 
 			signal.throwIfAborted();
-			options?.onProgress?.({ stage: 'installing', percent: 96 });
+			options.onProgress?.({ stage: 'installing', percent: 96 });
 			await this.replacePluginAssets(record, {
 				expectedRevision,
-				preserveInstalledAt: Boolean(existingSnapshot),
-				revertThemesOnDeactivate: false,
 				signal
 			});
 
-			options?.onProgress?.({ stage: 'completed', percent: 100 });
-			if (!options?.silent) {
+			options.onProgress?.({ stage: 'completed', percent: 100 });
+			if (!options.silent) {
 				this.engine.notify(hostT('plugins.notify.installed', { pluginId: manifest.id }), 'info');
 			}
 			return true;
 		} catch (err: unknown) {
-			if (signal.aborted || isAbortError(err)) throw new DOMException('Aborted', 'AbortError');
+			if (!(err instanceof AggregateError) && (signal.aborted || isAbortError(err)))
+				throw new DOMException('Aborted', 'AbortError');
 			throw err;
-		} finally {
-			mergedSignal.dispose();
 		}
 	}
 
 	async uninstall(pluginId: string): Promise<void> {
 		this.assertUserRemoval(pluginId);
 		this.installQueue.cancel(pluginId);
-		return this.operations.run(
+		return this.runtime.operations.run(
 			pluginId,
 			async ({ signal }) => {
 				await this.installedStore.load();
 				this.assertMutable();
 				signal.throwIfAborted();
 				const previous = this.installedStore.find(pluginId);
+				const expectedRevision = this.installedStore.getPluginRevision(pluginId);
 				const wasActive = this.runtimeActivator.isActive(pluginId);
 				const preferred = this.engine.state.userPreferences.visualThemeId;
 				const ownedTheme =
 					preferred !== undefined && this.runtimeActivator.providesTheme(pluginId, preferred);
 				await this.runtimeActivator.deactivate(pluginId, { revertThemes: false });
 				try {
-					await this.installedStore.remove(pluginId, previous?.revision);
+					await this.installedStore.remove(pluginId, expectedRevision);
 				} catch (error) {
-					await this.installedStore.load();
-					const retained = this.installedStore.find(pluginId);
-					if (previous && wasActive && retained && retained.revision === previous.revision) {
+					if (previous && wasActive) {
 						try {
-							await this.runtimeActivator.activate(retained);
-							this.failures.delete(pluginId);
+							await this.runtime.restorePrevious(previous);
 						} catch (restoreError) {
-							this.activeVersions.delete(pluginId);
-							this.markFailure(pluginId, restoreError);
+							this.runtime.markFailure(pluginId, restoreError);
+							this.notify();
 							throw new AggregateError(
 								[error, restoreError],
 								'Plugin uninstall failed and runtime could not be restored'
@@ -945,9 +631,7 @@ export class OfficialPluginService implements Disposable {
 					}
 					throw error;
 				}
-				this.activeVersions.delete(pluginId);
-				this.failures.delete(pluginId);
-				this.updateStatuses.delete(pluginId);
+				this.runtime.forget(pluginId);
 				if (ownedTheme && this.engine.state.userPreferences.visualThemeId === preferred)
 					await this.engine.revertToDefaultThemes();
 				this.installQueue.clearFinished(pluginId);
@@ -958,7 +642,7 @@ export class OfficialPluginService implements Disposable {
 	}
 
 	async confirmHostCompatibility(pluginId: string): Promise<void> {
-		return this.operations.run(pluginId, async ({ signal }) => {
+		return this.runtime.operations.run(pluginId, async ({ signal }) => {
 			await this.installedStore.load();
 			this.lifecycle.signal.throwIfAborted();
 			signal.throwIfAborted();
@@ -968,20 +652,19 @@ export class OfficialPluginService implements Disposable {
 			if (isOfficialCatalogManifestUrl(record.manifestUrl, pluginId))
 				throw new Error('Official plugins do not require compatibility confirmation');
 			if (record.acceptedHostVersion === this.hostVersion) return;
-			await this.runtimeActivator.activate(record, { deferAcceptance: true });
+			await this.runtimeActivator.activate(record, { deferAcceptance: true, signal });
 			try {
 				this.lifecycle.signal.throwIfAborted();
 				signal.throwIfAborted();
 				await this.installedStore.acceptHostVersion(
 					pluginId,
 					this.hostVersion,
-					record.revision ?? -1
+					record.revision ?? 0
 				);
 				const updated = this.installedStore.find(pluginId)!;
 				this.runtimeActivator.accept(updated);
-				this.activeVersions.set(pluginId, updated.revision);
-				this.updateStatuses.set(pluginId, { status: 'ready' });
-				this.installedStore.notify();
+				this.runtime.markReady(pluginId);
+				this.notify();
 			} catch (error) {
 				await this.runtimeActivator.deactivate(pluginId, { revertThemes: true });
 				throw error;
@@ -998,34 +681,18 @@ export class OfficialPluginService implements Disposable {
 		return this.installedStore.getCache();
 	}
 
-	/** External plans publish only after replacements, rollback and reconciliation settle. */
-	async waitForSettled(): Promise<void> {
-		for (;;) {
-			await this.operations.waitForAllSettled();
-			await this.reconciling;
+	private async waitForPluginChanges(purpose: 'host-update' | 'publication'): Promise<void> {
+		do {
+			await this.runtime.waitForIdle();
 			await this.syncPromise;
-			await Promise.all(this.deferredReconciles.values());
-			if (
-				!this.operations.getBusyIds().length &&
-				!this.reconciling &&
-				!this.deferredReconciles.size &&
-				!this.syncPromise
-			)
-				break;
-		}
+		} while (this.runtime.busy || this.syncPromise);
 		if (this.disposed) throw new Error('Plugin service is disposed');
-		const failed = this.installedStore
-			.getCache()
-			.filter(
-				(record) =>
-					this.failures.has(record.manifest.id) ||
-					(this.isCompatible(record) && !this.runtimeActivator.isActive(record.manifest.id))
-			);
-		if (failed.length) {
-			throw new Error(
-				`Plugin restoration failed: ${failed.map((record) => record.manifest.id).join(', ')}`
-			);
-		}
+		// A host update may repair a broken plugin. Widget and notification plans need a healthy runtime.
+		if (purpose === 'publication') this.runtime.assertHealthy();
+	}
+
+	waitForSettled(): Promise<void> {
+		return this.waitForPluginChanges('publication');
 	}
 
 	getInstalled(pluginId: string): InstalledOfficialPluginRecord | undefined {
@@ -1045,18 +712,13 @@ export class OfficialPluginService implements Disposable {
 		this.factoryResetting = true;
 		this.lifecycle.abort();
 		this.installQueue.cancelAll();
-		this.storeSubscription?.dispose();
-		this.storeSubscription = undefined;
-		const pending = this.operations.waitForAllSettled();
-		this.operations.dispose();
-		await Promise.allSettled([pending, this.syncPromise, this.reconciling]);
+		this.runtime.operations.dispose();
+		await Promise.allSettled([this.runtime.waitForIdle(), this.syncPromise]);
 		this.engine.clearDefaultTheme();
 		await this.runtimeActivator.deactivateAll();
 		this.installedStore.clear();
-		this.failures.clear();
-		this.activeVersions.clear();
-		this.deferredReconciles.clear();
-		this.updateStatuses.clear();
+		this.runtime.failures.clear();
+		this.runtime.updates.clear();
 		this.initialized = false;
 		this.hostUpdates.reset();
 		this.syncPromise = undefined;
@@ -1064,8 +726,8 @@ export class OfficialPluginService implements Disposable {
 	}
 
 	resumeAfterFactoryClear(): void {
-		this.operations = new PluginOperationCoordinator();
 		this.lifecycle = new AbortController();
+		this.runtime = this.createRuntime();
 		this.factoryResetting = false;
 		this.skipNextHostSync = true;
 	}
@@ -1074,9 +736,8 @@ export class OfficialPluginService implements Disposable {
 		this.disposed = true;
 		this.lifecycle.abort();
 		this.engine.clearDefaultTheme();
-		this.operations.dispose();
-		this.deferredReconciles.clear();
-		this.storeSubscription?.dispose();
+		this.runtime.operations.dispose();
+		this.listeners.clear();
 		this.installedStore.dispose();
 		this.hmrDisposable?.dispose();
 		this.installQueue.dispose();
