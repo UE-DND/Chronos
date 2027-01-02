@@ -4,7 +4,10 @@ import { createMockEnv } from '@chronos/core/test-utils';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
 import type { ImageRepository } from '#lib/storage/image-repository.ts';
 import type { InstalledOfficialPluginRecord } from './official-plugin-types';
-import { SAMPLE_PLUGIN_BUNDLE as SAMPLE_BUNDLE } from '../../../test-mocks/official-plugin-fixtures';
+import {
+	SAMPLE_PLUGIN_BUNDLE as SAMPLE_BUNDLE,
+	makeOfficialManifest
+} from '../../../test-mocks/official-plugin-fixtures';
 
 const THEME_COLORS_JSON = JSON.stringify({
 	id: 'theme-test',
@@ -14,6 +17,60 @@ const THEME_COLORS_JSON = JSON.stringify({
 		dark: { colors: { 'editor.background': '#000000' } }
 	}
 });
+
+function stubStyleDocument() {
+	type FakeStyle = {
+		attrs: Map<string, string>;
+		textContent: string | null;
+		removed: boolean;
+		setAttribute: (key: string, value: string) => void;
+		remove: () => void;
+	};
+	const styles: FakeStyle[] = [];
+	vi.stubGlobal('document', {
+		createElement: () => {
+			const el: FakeStyle = {
+				attrs: new Map(),
+				textContent: null,
+				removed: false,
+				setAttribute(key: string, value: string) {
+					el.attrs.set(key, value);
+				},
+				remove() {
+					el.removed = true;
+				}
+			};
+			styles.push(el);
+			return el;
+		},
+		head: { appendChild: vi.fn() },
+		querySelector: (selector: string) => {
+			const match = /data-plugin-id="([^"]+)"/.exec(selector);
+			return (
+				styles.find((el) => !el.removed && el.attrs.get('data-plugin-id') === match?.[1]) ?? null
+			);
+		}
+	});
+	return styles;
+}
+
+function bundleRecord(id = 'test-plugin', cssCode?: string): InstalledOfficialPluginRecord {
+	return {
+		manifest: makeOfficialManifest(id, {
+			name: { 'zh-CN': 'T' },
+			version: '1',
+			description: { 'zh-CN': 'T' },
+			author: 'Chronos',
+			bundleUrl: '/b.js',
+			sha256: 'hash',
+			...(cssCode ? { cssUrl: '/style.css', cssSha256: 'hash' } : {})
+		}),
+		code: SAMPLE_BUNDLE,
+		...(cssCode ? { cssCode } : {}),
+		origin: { kind: 'user' },
+		installedAt: 1
+	};
+}
 
 describe('OfficialPluginRuntimeActivator', () => {
 	let engine: ChronosEngine;
@@ -179,119 +236,22 @@ describe('OfficialPluginRuntimeActivator', () => {
 
 	it('rejects ESM bundle id mismatch', async () => {
 		installed.add('wrong-id');
-		await expect(
-			activator.activate({
-				manifest: {
-					id: 'wrong-id',
-					name: { 'zh-CN': 'T' },
-					version: '1',
-					description: { 'zh-CN': 'T' },
-					author: 'Chronos',
-					type: 'tool',
-					bundleFormat: 'esm',
-					bundleUrl: '/b.js',
-					sha256: 'hash'
-				},
-				code: SAMPLE_BUNDLE,
-				origin: { kind: 'user' as const },
-				installedAt: 1
-			})
-		).rejects.toThrow(/id mismatch/);
+		await expect(activator.activate(bundleRecord('wrong-id'))).rejects.toThrow(/id mismatch/);
 	});
 
 	it('leaves no CSS in DOM when activation fails', async () => {
-		type FakeStyle = {
-			attrs: Map<string, string>;
-			textContent: string | null;
-			removed: boolean;
-			setAttribute: (key: string, value: string) => void;
-			remove: () => void;
-		};
-		const styles: FakeStyle[] = [];
-		vi.stubGlobal('document', {
-			createElement: () => {
-				const el: FakeStyle = {
-					attrs: new Map(),
-					textContent: null,
-					removed: false,
-					setAttribute(key: string, value: string) {
-						el.attrs.set(key, value);
-					},
-					remove() {
-						el.removed = true;
-					}
-				};
-				styles.push(el);
-				return el;
-			},
-			head: { appendChild: vi.fn() },
-			querySelector: (selector: string) => {
-				const match = /data-plugin-id="([^"]+)"/.exec(selector);
-				return (
-					styles.find((el) => !el.removed && el.attrs.get('data-plugin-id') === match?.[1]) ?? null
-				);
-			}
-		});
+		const styles = stubStyleDocument();
 
 		installed.add('wrong-id');
-		await expect(
-			activator.activate({
-				manifest: {
-					id: 'wrong-id',
-					name: { 'zh-CN': 'T' },
-					version: '1',
-					description: { 'zh-CN': 'T' },
-					author: 'Chronos',
-					type: 'tool',
-					bundleFormat: 'esm',
-					bundleUrl: '/b.js',
-					sha256: 'hash',
-					cssUrl: '/style.css',
-					cssSha256: 'hash'
-				},
-				code: SAMPLE_BUNDLE,
-				cssCode: '.x{color:red}',
-				origin: { kind: 'user' as const },
-				installedAt: 1
-			})
-		).rejects.toThrow(/id mismatch/);
+		await expect(activator.activate(bundleRecord('wrong-id', '.x{color:red}'))).rejects.toThrow(
+			/id mismatch/
+		);
 
 		expect(styles.filter((el) => !el.removed)).toHaveLength(0);
 	});
 
 	it('injects CSS before loading the bundle', async () => {
-		type FakeStyle = {
-			attrs: Map<string, string>;
-			textContent: string | null;
-			removed: boolean;
-			setAttribute: (key: string, value: string) => void;
-			remove: () => void;
-		};
-		const styles: FakeStyle[] = [];
-		vi.stubGlobal('document', {
-			createElement: () => {
-				const el: FakeStyle = {
-					attrs: new Map(),
-					textContent: null,
-					removed: false,
-					setAttribute(key: string, value: string) {
-						el.attrs.set(key, value);
-					},
-					remove() {
-						el.removed = true;
-					}
-				};
-				styles.push(el);
-				return el;
-			},
-			head: { appendChild: vi.fn() },
-			querySelector: (selector: string) => {
-				const match = /data-plugin-id="([^"]+)"/.exec(selector);
-				return (
-					styles.find((el) => !el.removed && el.attrs.get('data-plugin-id') === match?.[1]) ?? null
-				);
-			}
-		});
+		const styles = stubStyleDocument();
 
 		const originalLoad = engine.loadPlugin.bind(engine);
 		const loadSpy = vi.spyOn(engine, 'loadPlugin').mockImplementation(async (...args) => {
@@ -304,25 +264,7 @@ describe('OfficialPluginRuntimeActivator', () => {
 		});
 
 		installed.add('test-plugin');
-		await activator.activate({
-			manifest: {
-				id: 'test-plugin',
-				name: { 'zh-CN': 'T' },
-				version: '1',
-				description: { 'zh-CN': 'T' },
-				author: 'Chronos',
-				type: 'tool',
-				bundleFormat: 'esm',
-				bundleUrl: '/b.js',
-				sha256: 'hash',
-				cssUrl: '/style.css',
-				cssSha256: 'hash'
-			},
-			code: SAMPLE_BUNDLE,
-			cssCode: '.x{color:red}',
-			origin: { kind: 'user' as const },
-			installedAt: 1
-		});
+		await activator.activate(bundleRecord('test-plugin', '.x{color:red}'));
 
 		expect(loadSpy).toHaveBeenCalled();
 		expect(styles.filter((el) => !el.removed)).toHaveLength(1);
@@ -359,22 +301,7 @@ describe('OfficialPluginRuntimeActivator', () => {
 
 	it('unload disposes engine plugin handle', async () => {
 		installed.add('test-plugin');
-		await activator.activate({
-			manifest: {
-				id: 'test-plugin',
-				name: { 'zh-CN': 'T' },
-				version: '1',
-				description: { 'zh-CN': 'T' },
-				author: 'Chronos',
-				type: 'tool',
-				bundleFormat: 'esm',
-				bundleUrl: '/b.js',
-				sha256: 'hash'
-			},
-			code: SAMPLE_BUNDLE,
-			origin: { kind: 'user' as const },
-			installedAt: 1
-		});
+		await activator.activate(bundleRecord());
 		expect(engine.isPluginLoaded('test-plugin')).toBe(true);
 
 		await activator.deactivate('test-plugin');
@@ -385,22 +312,7 @@ describe('OfficialPluginRuntimeActivator', () => {
 		const revertSpy = vi.spyOn(engine, 'revertToDefaultThemes');
 		installed.add('test-plugin');
 
-		await activator.activate({
-			manifest: {
-				id: 'test-plugin',
-				name: { 'zh-CN': 'T' },
-				version: '1',
-				description: { 'zh-CN': 'T' },
-				author: 'Chronos',
-				type: 'tool',
-				bundleFormat: 'esm',
-				bundleUrl: '/b.js',
-				sha256: 'hash'
-			},
-			code: SAMPLE_BUNDLE,
-			origin: { kind: 'user' as const },
-			installedAt: 1
-		});
+		await activator.activate(bundleRecord());
 
 		expect(revertSpy).not.toHaveBeenCalled();
 	});
@@ -446,22 +358,7 @@ describe('OfficialPluginRuntimeActivator', () => {
 		engine.configureDefaultTheme({ pluginId: 'default-plugin', themeId: 'default-theme' });
 		installed.add('test-plugin');
 
-		await activator.activate({
-			manifest: {
-				id: 'test-plugin',
-				name: { 'zh-CN': 'T' },
-				version: '1',
-				description: { 'zh-CN': 'T' },
-				author: 'Chronos',
-				type: 'tool',
-				bundleFormat: 'esm',
-				bundleUrl: '/b.js',
-				sha256: 'hash'
-			},
-			code: SAMPLE_BUNDLE,
-			origin: { kind: 'user' as const },
-			installedAt: 1
-		});
+		await activator.activate(bundleRecord());
 
 		await engine.updatePreferences({
 			visualThemeId: 'third-party-theme',
@@ -590,7 +487,7 @@ export default {
   apply() {}
 };
 `;
-		await activator.activate({
+		const record: InstalledOfficialPluginRecord = {
 			manifest: {
 				id: 'net-plugin',
 				name: { 'zh-CN': 'Net' },
@@ -606,7 +503,8 @@ export default {
 			code: bundleWithDomains,
 			origin: { kind: 'user' as const },
 			installedAt: 1
-		});
+		};
+		await activator.activate(record);
 
 		const httpWithoutManifestDomains = engine
 			.getPluginContext('net-plugin')
@@ -616,22 +514,8 @@ export default {
 		).rejects.toThrow('not allowed');
 
 		await activator.activate({
-			manifest: {
-				id: 'net-plugin',
-				name: { 'zh-CN': 'Net' },
-				version: '1.0.0',
-				description: { 'zh-CN': 'Net' },
-				author: 'Chronos',
-				type: 'tool',
-				toolGroup: 'utility',
-				bundleFormat: 'esm',
-				bundleUrl: '/net.js',
-				sha256: 'hash',
-				allowedDomains: ['example.org']
-			},
-			code: bundleWithDomains,
-			origin: { kind: 'user' as const },
-			installedAt: 1
+			...record,
+			manifest: { ...record.manifest, allowedDomains: ['example.org'] }
 		});
 
 		const httpIntersected = engine.getPluginContext('net-plugin').service(IPluginHttpService);
@@ -653,7 +537,7 @@ export default {
   apply() {}
 };
 `;
-		await activator.activate({
+		const record: InstalledOfficialPluginRecord = {
 			manifest: {
 				id: 'clock-candidate',
 				name: { 'zh-CN': 'Clock' },
@@ -669,27 +553,15 @@ export default {
 			code: bundleDeclaringClock,
 			origin: { kind: 'user' as const },
 			installedAt: 1
-		});
+		};
+		await activator.activate(record);
 		expect(engine.getPluginContext('clock-candidate').clock).toBeUndefined();
 
-		await activator.activate({
-			manifest: {
-				id: 'clock-candidate',
-				name: { 'zh-CN': 'Clock' },
-				version: '1.0.0',
-				description: { 'zh-CN': 'Clock' },
-				author: 'Chronos',
-				type: 'tool',
-				toolGroup: 'dev',
-				bundleFormat: 'esm',
-				bundleUrl: '/clock.js',
-				sha256: 'hash',
-				capabilities: ['clock']
-			},
-			code: bundleDeclaringClock,
-			origin: { kind: 'user' as const },
-			installedAt: 1
-		});
+		const granted: InstalledOfficialPluginRecord = {
+			...record,
+			manifest: { ...record.manifest, capabilities: ['clock'] }
+		};
+		await activator.activate(granted);
 		const grantedCtx = engine.getPluginContext('clock-candidate');
 		expect(grantedCtx.clock).toBeDefined();
 		grantedCtx.clock?.set(new Date('2026-05-01T10:00:00Z'));
@@ -704,24 +576,7 @@ export default {
   apply() {}
 };
 `;
-		await activator.activate({
-			manifest: {
-				id: 'clock-candidate',
-				name: { 'zh-CN': 'Clock' },
-				version: '1.0.0',
-				description: { 'zh-CN': 'Clock' },
-				author: 'Chronos',
-				type: 'tool',
-				toolGroup: 'dev',
-				bundleFormat: 'esm',
-				bundleUrl: '/clock.js',
-				sha256: 'hash',
-				capabilities: ['clock']
-			},
-			code: bundleWithoutClock,
-			origin: { kind: 'user' as const },
-			installedAt: 1
-		});
+		await activator.activate({ ...granted, code: bundleWithoutClock });
 		expect(engine.getPluginContext('clock-candidate').clock).toBeUndefined();
 		expect(engine.state.clockFrozen).toBe(false);
 	});

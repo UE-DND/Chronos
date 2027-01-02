@@ -13,14 +13,17 @@ vi.mock('$app/env', () => ({
 		return environment.dev;
 	}
 }));
-import { ChronosEngine } from '@chronos/core';
-import { PLUGIN_CONFIG_STORAGE_KEY } from '@chronos/core';
+import { ChronosEngine, PLUGIN_CONFIG_STORAGE_KEY } from '@chronos/core';
 import { OfficialPluginService } from './official-plugin-service';
 import { OfficialPluginAssetPipeline } from './asset-pipeline';
 import { OfficialPluginCatalogClient } from './catalog-client';
 import { createTestInstalledStore } from '../../../test-mocks/plugin-installation-repository';
 import { OfficialPluginRuntimeActivator } from './runtime-activator';
-import { INSTALLED_STORAGE_KEY, OFFICIAL_PLUGINS_PLUGIN_ID } from './official-plugin-types';
+import {
+	INSTALLED_STORAGE_KEY,
+	OFFICIAL_PLUGINS_PLUGIN_ID,
+	type InstalledOfficialPluginRecord
+} from './official-plugin-types';
 import { loadEsmPluginFromCode } from './plugin-bundle';
 import type { HttpResponse, OfficialPluginCatalog, PluginManifest } from '@chronos/core';
 import {
@@ -48,6 +51,18 @@ function createService(
 		runtimeActivator,
 		hostVersion,
 		hostBuild
+	});
+}
+
+function sampleManifest(sha256: string, overrides: Partial<PluginManifest> = {}) {
+	return makeOfficialManifest('test-plugin', {
+		name: { 'zh-CN': 'Test' },
+		description: { 'zh-CN': 'Test plugin' },
+		author: 'Chronos',
+		toolGroup: 'utility',
+		bundleUrl: '/test.bundle.js',
+		sha256,
+		...overrides
 	});
 }
 
@@ -84,6 +99,49 @@ describe('OfficialPluginService', () => {
 	let service: OfficialPluginService;
 	let httpRequest: HttpMock;
 	let onNotification: ReturnType<typeof vi.fn>;
+
+	function seedInstallation(
+		record: Pick<
+			InstalledOfficialPluginRecord,
+			'manifest' | 'cssCode' | 'manifestUrl' | 'acceptedHostVersion'
+		> & { installedAt?: number }
+	) {
+		return engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
+			records: [
+				{ code: SAMPLE_BUNDLE, origin: { kind: 'user' }, installedAt: Date.now(), ...record }
+			],
+			removed: [],
+			revision: 0,
+			generation: '',
+			seeded: true
+		});
+	}
+
+	function serveCatalogUpdate(manifest: PluginManifest) {
+		const freshManifest = { ...manifest, version: '0.4.1' };
+		httpRequest.mockImplementation(async (url: string) => {
+			if (url === '/official-plugins/catalog.json') {
+				return httpResponse({
+					json: async <T>() =>
+						({
+							version: 1,
+							updatedAt: Date.now(),
+							manifests: [OFFICIAL_MANIFEST_URL]
+						}) as T
+				});
+			}
+			if (url === OFFICIAL_MANIFEST_URL) {
+				return httpResponse({ json: async <T>() => freshManifest as T });
+			}
+			if (
+				url.split('?')[0] === '/test.bundle.js' ||
+				url.split('?')[0] === 'http://localhost/test.bundle.js'
+			) {
+				return httpResponse({ text: async () => SAMPLE_BUNDLE });
+			}
+			throw new Error(`Unexpected URL: ${url}`);
+		});
+	}
 
 	afterEach(() => {
 		resetHostPlatform();
@@ -224,19 +282,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('installs plugin via loadPlugin after sha256 verification', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 
@@ -246,18 +292,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('rejects install when sha256 mismatch', async () => {
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: 'deadbeef'
-		};
+		const manifest = sampleManifest('deadbeef');
 
 		httpRequest.mockResolvedValue(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 
@@ -266,19 +301,7 @@ describe('OfficialPluginService', () => {
 
 	it('does not persist record when activation fails', async () => {
 		const mismatchedBundle = SAMPLE_BUNDLE.replace("id: 'test-plugin'", "id: 'other-plugin'");
-		const hash = await engine.env.runtime.sha256(mismatchedBundle);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(mismatchedBundle));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => mismatchedBundle }));
 
@@ -288,19 +311,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('uninstalls plugin and clears engine state', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 		await service.install(manifest);
@@ -309,19 +320,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('uninstall wipes plugin-namespaced data', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 		await service.install(manifest);
@@ -338,38 +337,12 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('keeps one installed record and activation across repeated initialization', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		await engine.loadPlugin(await loadEsmPluginFromCode(SAMPLE_BUNDLE));
 		expect(engine.slots.getSlotItem('mine.item', 'test-item')).toBeDefined();
 
-		await engine.storage.setPluginData('core.official-plugins', 'installed_plugins', {
-			records: [
-				{
-					manifest,
-					acceptedHostVersion: '0.4.1',
-					code: SAMPLE_BUNDLE,
-					origin: { kind: 'user' as const },
-					installedAt: Date.now()
-				}
-			],
-			removed: [],
-			revision: 0,
-			generation: '',
-			seeded: true
-		});
+		await seedInstallation({ manifest, acceptedHostVersion: '0.4.1' });
 
 		const loadPluginSpy = vi.spyOn(engine, 'loadPlugin');
 		await service.init();
@@ -389,8 +362,7 @@ describe('OfficialPluginService', () => {
 
 	it('rejects reset while host preparation is in flight before a persisted lock exists', async () => {
 		const entered = Promise.withResolvers<void>();
-		const loaded =
-			Promise.withResolvers<import('./official-plugin-types').InstalledOfficialPluginRecord[]>();
+		const loaded = Promise.withResolvers<InstalledOfficialPluginRecord[]>();
 		vi.spyOn(service.installationStore, 'load').mockImplementationOnce(async () => {
 			entered.resolve();
 			return loaded.promise;
@@ -413,18 +385,12 @@ describe('OfficialPluginService', () => {
 	it('reset waits for an aborted install before stopping runtime', async () => {
 		const started = Promise.withResolvers<void>();
 		const download = Promise.withResolvers<HttpResponse>();
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
+		const manifest = sampleManifest(await engine.runtime.sha256(SAMPLE_BUNDLE), {
 			name: { en: 'Test' },
 			description: { en: 'Test' },
 			author: 'Test',
-			version: '1.0.0',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/b.js',
-			sha256: await engine.runtime.sha256(SAMPLE_BUNDLE)
-		};
+			bundleUrl: '/b.js'
+		});
 		httpRequest.mockImplementationOnce(async () => {
 			started.resolve();
 			return download.promise;
@@ -445,19 +411,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('resetAfterFactoryClear unloads plugins and clears installed cache', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 		await service.install(manifest);
@@ -472,19 +426,12 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('installs from manifest URL', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
 			name: { 'zh-CN': 'Link' },
-			version: '1.0.0',
 			description: { 'zh-CN': 'Link plugin' },
 			author: 'Community',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: 'bundle.js',
-			sha256: hash
-		};
+			bundleUrl: 'bundle.js'
+		});
 		const manifestUrl = 'https://cdn.example.com/plugins/link/manifest.json';
 
 		httpRequest.mockImplementation(async (url: string) => {
@@ -508,19 +455,12 @@ describe('OfficialPluginService', () => {
 	it('installs a version-pinned remote plugin, then restores it offline from the same store', async () => {
 		const url =
 			'https://ue-dnd.github.io/Chronos/plugins/releases/0.4.1/manifests/revision/test-plugin.manifest.json';
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
 			name: {},
 			description: {},
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
 			version: '0.4.1',
-			bundleUrl: '../../bundles/test-plugin/revision/bundle.js',
-			sha256: hash
-		};
+			bundleUrl: '../../bundles/test-plugin/revision/bundle.js'
+		});
 		httpRequest.mockImplementation(async (path) =>
 			path === url
 				? httpResponse({ json: async <T>() => manifest as T })
@@ -545,37 +485,16 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('starts cached compatible plugins without waiting for catalog sync', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const completeManifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
+		const completeManifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
 			version: '0.4.1',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
 			cssUrl: '/style.css',
-			cssSha256: await engine.runtime.sha256('.x{color:red}'),
-			sha256: hash
-		};
+			cssSha256: await engine.runtime.sha256('.x{color:red}')
+		});
 
-		await engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
-			records: [
-				{
-					manifest: completeManifest,
-					code: SAMPLE_BUNDLE,
-					cssCode: '.x{color:red}',
-					manifestUrl: OFFICIAL_MANIFEST_URL,
-					origin: { kind: 'user' as const },
-					installedAt: Date.now()
-				}
-			],
-			removed: [],
-			revision: 0,
-			generation: '',
-			seeded: true
+		await seedInstallation({
+			manifest: completeManifest,
+			cssCode: '.x{color:red}',
+			manifestUrl: OFFICIAL_MANIFEST_URL
 		});
 
 		const syncSpy = vi
@@ -597,62 +516,13 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('syncs stale official plugins from catalog during init without notifications', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const staleManifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '0.4.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
-		const freshManifest: PluginManifest = {
-			...staleManifest,
-			version: '0.4.1'
-		};
-
-		await engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
-			records: [
-				{
-					manifest: staleManifest,
-					code: SAMPLE_BUNDLE,
-					manifestUrl: OFFICIAL_MANIFEST_URL,
-					origin: { kind: 'user' as const },
-					installedAt: Date.now()
-				}
-			],
-			removed: [],
-			revision: 0,
-			generation: '',
-			seeded: true
+		const staleManifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
+			version: '0.4.0'
 		});
 
-		httpRequest.mockImplementation(async (url: string) => {
-			if (url === '/official-plugins/catalog.json') {
-				return httpResponse({
-					json: async <T>() =>
-						({
-							version: 1,
-							updatedAt: Date.now(),
-							manifests: [OFFICIAL_MANIFEST_URL]
-						}) as T
-				});
-			}
-			if (url === OFFICIAL_MANIFEST_URL) {
-				return httpResponse({ json: async <T>() => freshManifest as T });
-			}
-			if (
-				url.split('?')[0] === '/test.bundle.js' ||
-				url.split('?')[0] === 'http://localhost/test.bundle.js'
-			) {
-				return httpResponse({ text: async () => SAMPLE_BUNDLE });
-			}
-			throw new Error(`Unexpected URL: ${url}`);
-		});
+		await seedInstallation({ manifest: staleManifest, manifestUrl: OFFICIAL_MANIFEST_URL });
+
+		serveCatalogUpdate(staleManifest);
 
 		await service.init();
 		await service.retryPendingUpdates();
@@ -662,36 +532,16 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('does not sync external link installs during init', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
 			name: { 'zh-CN': 'Link' },
 			version: '0.4.0',
 			description: { 'zh-CN': 'Link plugin' },
 			author: 'Community',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: 'bundle.js',
-			sha256: hash
-		};
+			bundleUrl: 'bundle.js'
+		});
 		const manifestUrl = 'https://cdn.example.com/plugins/link/manifest.json';
 
-		await engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
-			records: [
-				{
-					manifest,
-					code: SAMPLE_BUNDLE,
-					manifestUrl,
-					origin: { kind: 'user' as const },
-					installedAt: Date.now()
-				}
-			],
-			removed: [],
-			revision: 0,
-			generation: '',
-			seeded: true
-		});
+		await seedInstallation({ manifest, manifestUrl });
 
 		await service.init();
 
@@ -740,35 +590,11 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('retains incompatible official plugins without executing them when offline', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const staleManifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '0.4.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
-
-		await engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
-			records: [
-				{
-					manifest: staleManifest,
-					code: SAMPLE_BUNDLE,
-					manifestUrl: OFFICIAL_MANIFEST_URL,
-					origin: { kind: 'user' as const },
-					installedAt: Date.now()
-				}
-			],
-			removed: [],
-			revision: 0,
-			generation: '',
-			seeded: true
+		const staleManifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
+			version: '0.4.0'
 		});
+
+		await seedInstallation({ manifest: staleManifest, manifestUrl: OFFICIAL_MANIFEST_URL });
 
 		httpRequest.mockRejectedValueOnce(new Error('offline'));
 
@@ -779,65 +605,16 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('preserves plugin config when syncing stale official plugins during init', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const staleManifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '0.4.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
-		const freshManifest: PluginManifest = {
-			...staleManifest,
-			version: '0.4.1'
-		};
-
-		await engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
-			records: [
-				{
-					manifest: staleManifest,
-					code: SAMPLE_BUNDLE,
-					manifestUrl: OFFICIAL_MANIFEST_URL,
-					origin: { kind: 'user' as const },
-					installedAt: Date.now()
-				}
-			],
-			removed: [],
-			revision: 0,
-			generation: '',
-			seeded: true
+		const staleManifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE), {
+			version: '0.4.0'
 		});
+
+		await seedInstallation({ manifest: staleManifest, manifestUrl: OFFICIAL_MANIFEST_URL });
 		await engine.storage.setPluginData('test-plugin', PLUGIN_CONFIG_STORAGE_KEY, {
 			enabled: true
 		});
 
-		httpRequest.mockImplementation(async (url: string) => {
-			if (url === '/official-plugins/catalog.json') {
-				return httpResponse({
-					json: async <T>() =>
-						({
-							version: 1,
-							updatedAt: Date.now(),
-							manifests: [OFFICIAL_MANIFEST_URL]
-						}) as T
-				});
-			}
-			if (url === OFFICIAL_MANIFEST_URL) {
-				return httpResponse({ json: async <T>() => freshManifest as T });
-			}
-			if (
-				url.split('?')[0] === '/test.bundle.js' ||
-				url.split('?')[0] === 'http://localhost/test.bundle.js'
-			) {
-				return httpResponse({ text: async () => SAMPLE_BUNDLE });
-			}
-			throw new Error(`Unexpected URL: ${url}`);
-		});
+		serveCatalogUpdate(staleManifest);
 
 		await service.init();
 		await service.retryPendingUpdates();
@@ -849,18 +626,11 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('does not resurrect cleared optional plugins when an old catalog request completes', async () => {
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
+		const manifest = sampleManifest(await engine.runtime.sha256(SAMPLE_BUNDLE), {
 			name: { en: 'Test' },
 			description: {},
-			author: 'Chronos',
-			version: '0.4.0',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: await engine.runtime.sha256(SAMPLE_BUNDLE)
-		};
+			version: '0.4.0'
+		});
 		await service.installationStore.upsert({
 			manifest,
 			manifestUrl: OFFICIAL_MANIFEST_URL,
@@ -955,34 +725,13 @@ describe('OfficialPluginService', () => {
 	it.each(['web', 'mobile', 'missing', 'integrity', 'canceled', 'changed'] as const)(
 		'prepares future plugins without executing them (%s)',
 		async (scenario) => {
-			const hash = await engine.runtime.sha256(SAMPLE_BUNDLE);
-			const manifest: PluginManifest = {
-				id: 'test-plugin',
+			const manifest = sampleManifest(await engine.runtime.sha256(SAMPLE_BUNDLE), {
 				name: { en: 'Test' },
 				description: { en: '' },
-				author: 'Chronos',
 				version: '0.4.1',
-				type: 'tool',
-				toolGroup: 'utility',
-				bundleFormat: 'esm',
-				bundleUrl: 'https://ue-dnd.github.io/Chronos/plugins/releases/0.4.2/bundles/test.bundle.js',
-				sha256: hash
-			};
-			await engine.storage.setPluginData(OFFICIAL_PLUGINS_PLUGIN_ID, INSTALLED_STORAGE_KEY, {
-				records: [
-					{
-						manifest,
-						code: SAMPLE_BUNDLE,
-						origin: { kind: 'user' },
-						installedAt: 1,
-						manifestUrl: OFFICIAL_MANIFEST_URL
-					}
-				],
-				removed: [],
-				seeded: true,
-				revision: 0,
-				generation: ''
+				bundleUrl: 'https://ue-dnd.github.io/Chronos/plugins/releases/0.4.2/bundles/test.bundle.js'
 			});
+			await seedInstallation({ manifest, installedAt: 1, manifestUrl: OFFICIAL_MANIFEST_URL });
 			const url =
 				'https://ue-dnd.github.io/Chronos/plugins/releases/0.4.2/manifests/abc/test-plugin.manifest.json';
 			httpRequest.mockImplementation(async (path) => {
@@ -1090,19 +839,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('rolls back active runtime when hot update activation fails', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 		await service.install(manifest);
@@ -1124,19 +861,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('updates plugin assets through applyHotUpdate while preserving its data', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifest: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifest = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		httpRequest.mockResolvedValueOnce(httpResponse({ text: async () => SAMPLE_BUNDLE }));
 		await service.install(manifest);
@@ -1163,19 +888,7 @@ describe('OfficialPluginService', () => {
 	});
 
 	it('rolls back runtime when an upgrade install is aborted after deactivation', async () => {
-		const hash = await engine.env.runtime.sha256(SAMPLE_BUNDLE);
-		const manifestV1: PluginManifest = {
-			id: 'test-plugin',
-			name: { 'zh-CN': 'Test' },
-			version: '1.0.0',
-			description: { 'zh-CN': 'Test plugin' },
-			author: 'Chronos',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.bundle.js',
-			sha256: hash
-		};
+		const manifestV1 = sampleManifest(await engine.env.runtime.sha256(SAMPLE_BUNDLE));
 
 		const installedStore = createTestInstalledStore(engine);
 		const runtimeActivator = new OfficialPluginRuntimeActivator(engine, (pluginId) =>
@@ -1244,18 +957,13 @@ describe('profile preinstallation lifecycle', () => {
 			colorsUrl: '/custom.json',
 			colorsSha256: await env.runtime.sha256(colors)
 		};
-		const tool: PluginManifest = {
-			id: 'test-plugin',
+		const tool = sampleManifest(await env.runtime.sha256(SAMPLE_BUNDLE), {
 			name: { en: 'Tool' },
 			description: {},
 			author: 'Test',
 			version: '0.4.1',
-			type: 'tool',
-			toolGroup: 'utility',
-			bundleFormat: 'esm',
-			bundleUrl: '/test.js',
-			sha256: await env.runtime.sha256(SAMPLE_BUNDLE)
-		};
+			bundleUrl: '/test.js'
+		});
 		httpRequest.mockImplementation(async (url: string) => {
 			const path = new URL(url, 'http://localhost').pathname;
 			if (path === '/official-plugins/catalog.json')
