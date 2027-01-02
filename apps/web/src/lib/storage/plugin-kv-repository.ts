@@ -118,12 +118,6 @@ export class PluginKvRepository {
 		});
 	}
 
-	async clearAll(): Promise<void> {
-		await this.database.transaction('rw', this.tables, () =>
-			Promise.all([this.database.pluginData.clear(), this.database.pluginBinary.clear()])
-		);
-	}
-
 	async estimateBytes(): Promise<number> {
 		const [jsonRows, binaryRows] = await Promise.all([
 			this.database.pluginData.toArray(),

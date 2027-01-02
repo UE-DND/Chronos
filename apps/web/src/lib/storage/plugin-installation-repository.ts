@@ -12,6 +12,7 @@ import {
 	type InstalledOfficialPluginRecord
 } from '#lib/services/official-plugins/official-plugin-types.ts';
 
+const installationId = `${OFFICIAL_PLUGINS_PLUGIN_ID}:${INSTALLED_STORAGE_KEY}`;
 const resourceFields = ['code', 'cssCode', 'colorsJson', 'iconThemeJson'] as const;
 
 function hasInlineResources(record: InstalledOfficialPluginRecord): boolean {
@@ -44,18 +45,38 @@ function copyInstallationRecords(state: PluginInstallationState): void {
 	}
 }
 
+function expandResources(
+	state: PluginInstallationState,
+	assets: ReadonlyMap<string, PluginResourceRow>
+) {
+	const expand = (record: InstalledOfficialPluginRecord) => {
+		const resource = assets.get(record.resourceId!);
+		if (!resource) return record;
+		const { id: _id, pluginId: _pluginId, ...body } = resource;
+		return { ...record, ...body };
+	};
+	state.records = state.records.map(expand);
+	if (state.prepared) state.prepared.records = state.prepared.records.map(expand);
+	return state;
+}
+
+function wallpaperIds(records: readonly InstalledOfficialPluginRecord[]) {
+	const ids = new Set<string>();
+	for (const record of records) if (record.wallpaperAssetId) ids.add(record.wallpaperAssetId);
+	return ids;
+}
+
 /** Metadata and resource references commit together; metadata-only changes never rewrite bodies. */
 export function createPluginInstallationRepository(
 	database: ChronosDB
 ): PluginInstallationRepository {
-	const id = `${OFFICIAL_PLUGINS_PLUGIN_ID}:${INSTALLED_STORAGE_KEY}`;
 	const cached = new Map<string, PluginResourceRow>();
 	const allRecords = (state: PluginInstallationState) => [
 		...state.records,
 		...(state.prepared?.records ?? [])
 	];
 	const readMetadata = async () => {
-		const row = await database.pluginData.get(id);
+		const row = await database.pluginData.get(installationId);
 		const state = parseInstallationState(row ? JSON.parse(row.valueJson) : null);
 		if (
 			allRecords(state).some(
@@ -84,15 +105,7 @@ export function createPluginInstallationRepository(
 				else assets.delete(key);
 			});
 		}
-		const expand = (record: InstalledOfficialPluginRecord) => {
-			const resource = assets.get(record.resourceId!);
-			if (!resource) return record;
-			const { id: _id, pluginId: _pluginId, ...body } = resource;
-			return { ...record, ...body };
-		};
-		state.records = state.records.map(expand);
-		if (state.prepared) state.prepared.records = state.prepared.records.map(expand);
-		return state;
+		return expandResources(state, assets);
 	};
 	return {
 		read: async (options) => {
@@ -108,15 +121,7 @@ export function createPluginInstallationRepository(
 				}
 				if (allCached) {
 					for (const key of cached.keys()) if (!referenced.has(key)) cached.delete(key);
-					const expand = (record: InstalledOfficialPluginRecord) => {
-						const resource = cached.get(record.resourceId!);
-						if (!resource) return record;
-						const { id: _id, pluginId: _pluginId, ...body } = resource;
-						return { ...record, ...body };
-					};
-					state.records = state.records.map(expand);
-					if (state.prepared) state.prepared.records = state.prepared.records.map(expand);
-					return state;
+					return expandResources(state, cached);
 				}
 			}
 			return database.transaction('r', [database.pluginData, database.pluginResources], async () =>
@@ -133,15 +138,13 @@ export function createPluginInstallationRepository(
 				[database.pluginData, database.pluginBinary, database.pluginResources, database.images],
 				async () => {
 					const state = await hydrate(await readMetadata(), assets);
-					const previous = new Set(allRecords(state).map((record) => record.resourceId!));
-					const previousImages = new Set(
-						allRecords(state).flatMap((record) =>
-							record.wallpaperAssetId ? [record.wallpaperAssetId] : []
-						)
-					);
+					const before = allRecords(state);
+					const previous = new Set(before.map((record) => record.resourceId!));
+					const previousImages = wallpaperIds(before);
 					change(state);
 					copyInstallationRecords(state);
-					for (const record of allRecords(state)) {
+					const after = allRecords(state);
+					for (const record of after) {
 						if (record.wallpaperBlob) {
 							if (!record.wallpaperAssetId) throw new Error('Missing wallpaper asset identity');
 							await database.images.put({
@@ -164,15 +167,11 @@ export function createPluginInstallationRepository(
 						}
 						for (const field of resourceFields) delete record[field];
 					}
-					const retained = new Set(allRecords(state).map((record) => record.resourceId!));
+					const retained = new Set(after.map((record) => record.resourceId!));
 					const obsolete = [...previous].filter((key) => !retained.has(key));
 					await database.pluginResources.bulkDelete(obsolete);
 					for (const key of assets.keys()) if (!retained.has(key)) assets.delete(key);
-					const retainedImages = new Set(
-						allRecords(state).flatMap((record) =>
-							record.wallpaperAssetId ? [record.wallpaperAssetId] : []
-						)
-					);
+					const retainedImages = wallpaperIds(after);
 					const imageIds = await database.images.toCollection().primaryKeys();
 					const obsoleteImages = imageIds.filter(
 						(key) =>
@@ -182,7 +181,7 @@ export function createPluginInstallationRepository(
 					);
 					if (obsoleteImages.length) await database.images.bulkDelete(obsoleteImages);
 					await database.pluginData.put({
-						id,
+						id: installationId,
 						pluginId: OFFICIAL_PLUGINS_PLUGIN_ID,
 						key: INSTALLED_STORAGE_KEY,
 						valueJson: JSON.stringify(state),
@@ -255,12 +254,7 @@ export async function clearUserDataKeepingPreinstalls(
 				delete state.prepared;
 			});
 			const state = await repository.read();
-			const retainedImages = new Set(
-				state.records.flatMap((record) =>
-					record.wallpaperAssetId ? [record.wallpaperAssetId] : []
-				)
-			);
-			const installationId = `${OFFICIAL_PLUGINS_PLUGIN_ID}:${INSTALLED_STORAGE_KEY}`;
+			const retainedImages = wallpaperIds(state.records);
 			await database.timetables.clear();
 			await database.courses.clear();
 			await database.pluginData.bulkDelete(
