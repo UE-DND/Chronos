@@ -24,10 +24,9 @@
 	interface Props {
 		screen: TimetableScreenController;
 		pagerPreview?: CapsulePagerPreview;
-		class?: string;
 	}
 
-	let { screen, pagerPreview, class: className = '' }: Props = $props();
+	let { screen, pagerPreview }: Props = $props();
 
 	const screenState = $derived(screen.state);
 	const startWeek = $derived(screenState.startWeek);
@@ -375,10 +374,7 @@
 
 {#if hasMultipleWeeks}
 	<div
-		class={[
-			'capsule-indicator-wrapper pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center select-none',
-			className
-		]}
+		class="capsule-indicator-wrapper pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center select-none"
 		style:--indicator-transition-duration={`${STATE_TRANSITION_MS}ms`}
 		style:--indicator-fade-duration={`${INDICATOR_FADE_MS}ms`}
 	>
@@ -484,15 +480,8 @@
 		contain: layout style;
 	}
 
-	.capsule-indicator {
-		--dot-pitch: 11.5px;
-		overflow: hidden;
-		width: calc(4 * var(--dot-pitch) - 6px + 1.25rem + 2px);
-		max-width: min(320px, calc(100vw - 2.5rem));
-		padding-inline: 0.625rem;
-		/* Fade the capsule itself, keeping the backdrop filter stable on Android. */
-		opacity: 0;
-		pointer-events: none;
+	.capsule-indicator,
+	.capsule-nav-button {
 		background-color: color-mix(
 			in srgb,
 			var(--color-surface-container-high, #e5e8f0) 64%,
@@ -503,6 +492,17 @@
 		backdrop-filter: blur(16px) saturate(1.3);
 		border: 1px solid color-mix(in srgb, var(--color-outline-variant, #aeb2bb) 50%, transparent);
 		box-shadow: var(--indicator-shadow);
+	}
+
+	.capsule-indicator {
+		--dot-pitch: 11.5px;
+		overflow: hidden;
+		width: calc(4 * var(--dot-pitch) - 6px + 1.25rem + 2px);
+		max-width: min(320px, calc(100vw - 2.5rem));
+		padding-inline: 0.625rem;
+		/* Fade the capsule itself, keeping the backdrop filter stable on Android. */
+		opacity: 0;
+		pointer-events: none;
 		transition:
 			width var(--indicator-transition-duration) var(--indicator-easing),
 			padding var(--indicator-transition-duration) var(--indicator-easing),
@@ -533,15 +533,6 @@
 		pointer-events: auto;
 		opacity: 1;
 		visibility: visible;
-		background-color: color-mix(
-			in srgb,
-			var(--color-surface-container-high, #e5e8f0) 64%,
-			transparent
-		);
-		-webkit-backdrop-filter: blur(16px) saturate(1.3);
-		backdrop-filter: blur(16px) saturate(1.3);
-		border: 1px solid color-mix(in srgb, var(--color-outline-variant, #aeb2bb) 50%, transparent);
-		box-shadow: var(--indicator-shadow);
 		transition:
 			opacity var(--indicator-transition-duration) var(--indicator-easing),
 			transform var(--indicator-transition-duration) var(--indicator-easing),

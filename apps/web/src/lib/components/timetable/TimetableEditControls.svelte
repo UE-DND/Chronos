@@ -18,19 +18,23 @@
 	} = $props();
 </script>
 
-<Button
-	variant={compactLandscape ? 'text' : 'outlined'}
-	class="edit-bottom-bar-action min-w-0"
-	aria-label={hostT('timetable.edit.aria')}
-	title={hostT('timetable.edit.aria')}
-	onclick={onEdit}
->
-	{#if compactLandscape}
-		<EditNote class="size-6" aria-hidden="true" />
-	{:else}
-		{hostT('timetable.edit.aria')}
-	{/if}
-</Button>
+{#snippet sideAction(label: string, Icon: typeof EditNote, onclick: () => void)}
+	<Button
+		variant={compactLandscape ? 'text' : 'outlined'}
+		class="edit-bottom-bar-action min-w-0"
+		aria-label={label}
+		title={label}
+		{onclick}
+	>
+		{#if compactLandscape}
+			<Icon class="size-6" aria-hidden="true" />
+		{:else}
+			{label}
+		{/if}
+	</Button>
+{/snippet}
+
+{@render sideAction(hostT('timetable.edit.aria'), EditNote, onEdit)}
 {#if hasTimetable}
 	<Button
 		variant="filled"
@@ -42,16 +46,4 @@
 		<Add class="size-6" aria-hidden="true" />
 	</Button>
 {/if}
-<Button
-	variant={compactLandscape ? 'text' : 'outlined'}
-	class="edit-bottom-bar-action min-w-0"
-	aria-label={hostT('timetable.details.section.display')}
-	title={hostT('timetable.details.section.display')}
-	onclick={onLayout}
->
-	{#if compactLandscape}
-		<TuneFill class="size-6" aria-hidden="true" />
-	{:else}
-		{hostT('timetable.details.section.display')}
-	{/if}
-</Button>
+{@render sideAction(hostT('timetable.details.section.display'), TuneFill, onLayout)}

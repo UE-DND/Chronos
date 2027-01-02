@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { ComponentProps } from 'svelte';
+	import type TimetableEditControls from './TimetableEditControls.svelte';
 	import { hostT } from '#lib/i18n/host-i18n.svelte.ts';
 
 	import { DeleteFill } from '#lib/icons/index.ts';
@@ -14,12 +16,7 @@
 	}: {
 		isDragging: boolean;
 		isDragOverDeleteZone: boolean;
-		hasTimetable: boolean;
-		compactLandscape?: boolean;
-		onEdit: () => void;
-		onAdd: () => void;
-		onLayout: () => void;
-	} = $props();
+	} & ComponentProps<typeof TimetableEditControls> = $props();
 
 	const deleteHint = $derived(
 		isDragOverDeleteZone
