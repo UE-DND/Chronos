@@ -3,13 +3,12 @@ import { CHRONOS_NATIVE_BRIDGE_KEY } from '@chronos/ui-kit';
 import {
 	createCapacitorNativeBridge,
 	createMobilePlatformAdapter,
-	initMobilePlatform,
 	shareFileWithMobile
 } from '../src/mobile-platform-adapter';
 
 const mockApp = vi.hoisted(() => ({
 	addListener: vi.fn(),
-	getLaunchUrl: vi.fn(),
+	toggleBackButtonHandler: vi.fn(),
 	exitApp: vi.fn()
 }));
 
@@ -125,8 +124,11 @@ describe('mobile-platform-adapter', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockApp.addListener.mockReset().mockResolvedValue({ remove: vi.fn() });
-		mockApp.getLaunchUrl.mockReset().mockResolvedValue(undefined);
+		mockApp.addListener
+			.mockReset()
+			.mockResolvedValue({ remove: vi.fn().mockResolvedValue(undefined) });
+		mockApp.toggleBackButtonHandler.mockReset().mockResolvedValue(undefined);
+		mockApp.exitApp.mockReset().mockResolvedValue(undefined);
 		mockShare.share.mockReset().mockResolvedValue({});
 		mockFilesystem.writeFile.mockReset().mockResolvedValue({ uri: 'file:///cache/test.txt' });
 		capacitorState.isNative = false;
@@ -197,144 +199,122 @@ describe('mobile-platform-adapter', () => {
 	});
 
 	describe('lifecycle and listener cleanup', () => {
-		it('injects bridge into window and cleans up on teardown', async () => {
+		beforeEach(() => {
 			capacitorState.isNative = true;
-			const handleRemove = vi.fn().mockResolvedValue(undefined);
-			mockApp.addListener.mockResolvedValue({ remove: handleRemove });
-
-			teardown = initMobilePlatform();
-			expect(
-				(window as unknown as Record<string, unknown>)[CHRONOS_NATIVE_BRIDGE_KEY]
-			).toBeDefined();
-
-			cleanupPlatform();
-			expect(
-				(window as unknown as Record<string, unknown>)[CHRONOS_NATIVE_BRIDGE_KEY]
-			).toBeUndefined();
-			await vi.waitFor(() => {
-				expect(handleRemove).toHaveBeenCalled();
-			});
+			capacitorState.platform = 'android';
 		});
 
-		it('handles race condition when teardown is called before addListener resolves', async () => {
-			capacitorState.isNative = true;
-			let resolveListener!: (val: { remove: () => Promise<void> }) => void;
-			const listenerPromise = new Promise<{ remove: () => Promise<void> }>((resolve) => {
-				resolveListener = resolve;
-			});
-			mockApp.addListener.mockReturnValue(listenerPromise);
-
-			teardown = initMobilePlatform();
-			// Teardown is called immediately before listener promise resolves
-			cleanupPlatform();
-
-			const handleRemove = vi.fn().mockResolvedValue(undefined);
-			resolveListener({ remove: handleRemove });
-
-			// Wait for the promise continuation
-			await vi.waitFor(() => {
-				expect(handleRemove).toHaveBeenCalled();
-			});
-		});
-
-		it('invokes onSystemBack and exits app if returning exit', async () => {
-			capacitorState.isNative = true;
-			let backHandler: (() => void) | undefined;
-			mockApp.addListener.mockImplementation((event: string, handler: () => void) => {
-				if (event === 'backButton') backHandler = handler;
-				return Promise.resolve({ remove: vi.fn() });
-			});
-
-			const onSystemBack = vi.fn().mockReturnValue('exit');
-			teardown = initMobilePlatform({ onSystemBack });
-
-			backHandler?.();
-			expect(onSystemBack).toHaveBeenCalled();
-			expect(mockApp.exitApp).toHaveBeenCalled();
-		});
-
-		it('dynamically attaches and detaches backButton listener via updateMobileBackState', async () => {
-			capacitorState.isNative = true;
-			const handleRemove = vi.fn().mockResolvedValue(undefined);
-			mockApp.addListener.mockImplementation((event: string) => {
-				if (event === 'backButton') return Promise.resolve({ remove: handleRemove });
-				return Promise.resolve({ remove: vi.fn() });
-			});
-
+		it('removes late listeners without taking back control after teardown', async () => {
+			const pending = Promise.withResolvers<{ remove: () => Promise<void> }>();
+			mockApp.addListener.mockReturnValue(pending.promise);
 			const adapter = createMobilePlatformAdapter();
-			teardown = adapter.init?.({ onSystemBack: vi.fn() });
-
-			// Initial call in init attaches back listener
-			expect(mockApp.addListener).toHaveBeenCalledWith('backButton', expect.any(Function));
-
-			// Disable back handling (e.g. at root shell)
-			adapter.updateBackState?.(false);
-			await vi.waitFor(() => {
-				expect(handleRemove).toHaveBeenCalled();
-			});
-
-			// Enable back handling (e.g. on secondary page)
-			mockApp.addListener.mockClear();
 			adapter.updateBackState?.(true);
-			expect(mockApp.addListener).toHaveBeenCalledWith('backButton', expect.any(Function));
-
+			teardown = adapter.init?.({ onSystemBack: () => 'consumed' });
+			expect(CHRONOS_NATIVE_BRIDGE_KEY in window).toBe(true);
 			cleanupPlatform();
-		});
+			expect(CHRONOS_NATIVE_BRIDGE_KEY in window).toBe(false);
 
-		it('delivers cold-start and subsequent deep links and invokes onAppResume', async () => {
-			capacitorState.isNative = true;
-			mockApp.getLaunchUrl.mockResolvedValue({ url: 'chronos://s#1.cold-start' });
-			const handlers: Record<string, (ev: unknown) => void> = {};
-			mockApp.addListener.mockImplementation((event: string, handler: (ev: unknown) => void) => {
-				handlers[event] = handler;
-				return Promise.resolve({ remove: vi.fn() });
+			let attached = true;
+			pending.resolve({
+				remove: async () => {
+					attached = false;
+				}
 			});
-
-			const onDeepLink = vi.fn();
-			const onAppResume = vi.fn();
-			teardown = initMobilePlatform({ onDeepLink, onAppResume });
-			await Promise.resolve();
-			expect(onDeepLink).toHaveBeenNthCalledWith(1, new URL('chronos://s#1.cold-start'));
-
-			handlers.appUrlOpen?.({ url: 'chronos://s#1.payload' });
-			expect(onDeepLink).toHaveBeenNthCalledWith(2, new URL('chronos://s#1.payload'));
-
-			handlers.appStateChange?.({ isActive: true });
-			expect(onAppResume).toHaveBeenCalled();
+			await vi.waitFor(() => expect(attached).toBe(false));
+			expect(mockApp.toggleBackButtonHandler).not.toHaveBeenCalled();
 		});
+
+		it('leaves back to Android at the root and consumes each navigation event once', async () => {
+			const listeners = new Set<() => void>();
+			mockApp.addListener.mockImplementation(async (_event: string, handler: () => void) => {
+				listeners.add(handler);
+				return {
+					remove: async () => {
+						listeners.delete(handler);
+					}
+				};
+			});
+			let intercepted = false;
+			mockApp.toggleBackButtonHandler.mockImplementation(
+				async ({ enabled }: { enabled: boolean }) => {
+					intercepted = enabled;
+				}
+			);
+			const history = ['home', 'details', 'dialog'];
+			const adapter = createMobilePlatformAdapter();
+			adapter.updateBackState?.(true);
+			teardown = adapter.init?.({
+				onSystemBack: () => {
+					history.pop();
+					return 'consumed';
+				}
+			});
+			adapter.updateBackState?.(false);
+			adapter.updateBackState?.(true);
+			await vi.waitFor(() => expect(intercepted).toBe(true));
+			for (const back of listeners) back();
+			expect(history).toEqual(['home', 'details']);
+			adapter.updateBackState?.(false);
+			expect(intercepted).toBe(false);
+			for (const back of listeners) back();
+			expect(history).toEqual(['home', 'details']);
+			adapter.updateBackState?.(true);
+			expect(intercepted).toBe(true);
+			cleanupPlatform();
+			expect(intercepted).toBe(false);
+			expect(listeners.size).toBe(0);
+		});
+
+		it.each(['android', 'ios'])(
+			'delivers queued and subsequent links once on %s',
+			async (platform) => {
+				capacitorState.platform = platform;
+				const handlers: Record<string, (ev: unknown) => void> = {};
+				const initial = 'chronos://s#1.cold-start';
+				mockApp.addListener.mockImplementation(
+					async (event: string, handler: (ev: unknown) => void) => {
+						handlers[event] = handler;
+						if (event === 'appUrlOpen') handler({ url: initial });
+						return {
+							remove: async () => {
+								delete handlers[event];
+							}
+						};
+					}
+				);
+				const received: string[] = [];
+				const adapter = createMobilePlatformAdapter();
+				teardown = adapter.init?.({
+					onDeepLink: (link) => received.push(link.href),
+					onAppResume: () => received.push('resume'),
+					onSystemBack: () => 'consumed'
+				});
+				await Promise.resolve();
+				if (platform === 'ios') expect('backButton' in handlers).toBe(false);
+				const open = handlers.appUrlOpen;
+				open?.({ url: initial });
+				handlers.appStateChange?.({ isActive: true });
+				cleanupPlatform();
+				open?.({ url: 'chronos://today' });
+				expect(received).toEqual([initial, initial, 'resume']);
+			}
+		);
 
 		it('ignores invalid deep-link URLs but propagates callback failures for valid events', async () => {
 			capacitorState.isNative = true;
 			const handlers: Record<string, (ev: unknown) => void> = {};
 			mockApp.addListener.mockImplementation((event: string, handler: (ev: unknown) => void) => {
 				handlers[event] = handler;
-				return Promise.resolve({ remove: vi.fn() });
+				return Promise.resolve({ remove: vi.fn().mockResolvedValue(undefined) });
 			});
 			const error = new TypeError('navigation failed');
 			const onDeepLink = vi.fn(() => {
 				throw error;
 			});
-			teardown = initMobilePlatform({ onDeepLink });
+			teardown = createMobilePlatformAdapter().init?.({ onDeepLink });
 			expect(() => handlers.appUrlOpen?.({ url: 'invalid url' })).not.toThrow();
 			expect(onDeepLink).not.toHaveBeenCalled();
 			expect(() => handlers.appUrlOpen?.({ url: 'chronos://s#payload' })).toThrow(error);
-		});
-
-		it('reports a cold-start deep-link callback failure', async () => {
-			capacitorState.isNative = true;
-			mockApp.getLaunchUrl.mockResolvedValue({ url: 'chronos://s#payload' });
-			const error = new TypeError('navigation failed');
-			const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-			try {
-				teardown = initMobilePlatform({
-					onDeepLink: () => {
-						throw error;
-					}
-				});
-				await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.any(String), error));
-			} finally {
-				log.mockRestore();
-			}
 		});
 	});
 

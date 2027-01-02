@@ -13,6 +13,10 @@ const config: CapacitorConfig = {
 		errorPath: 'webview-error.html'
 	},
 	plugins: {
+		App: {
+			// Let Android own back at the root, including predictive back animations.
+			disableBackButtonHandler: true
+		},
 		SystemBars: {
 			// Match app.html before the WebView has parsed its viewport meta tag.
 			initialViewportFitValueHint: 'cover'

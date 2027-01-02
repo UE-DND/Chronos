@@ -137,135 +137,6 @@ export function createCapacitorNativeBridge(): NativeHostBridge {
 	};
 }
 
-let activeSetBackListener: ((enabled: boolean) => void) | null = null;
-
-export function updateMobileBackState(canGoBack: boolean): void {
-	activeSetBackListener?.(canGoBack);
-}
-
-export function initMobilePlatform(callbacks?: HostPlatformInitCallbacks): () => void {
-	if (!isCapacitorNative()) return () => {};
-
-	if (Capacitor.getPlatform() === 'android') void flushAndroidUpdateEvents().catch(() => {});
-
-	// 1. Inject NativeHostBridge onto window for @chronos/ui-kit
-	const bridge = createCapacitorNativeBridge();
-	(window as unknown as Record<string, unknown>)[CHRONOS_NATIVE_BRIDGE_KEY] = bridge;
-
-	// 2. Request persistent storage for WebView IndexedDB
-	if (navigator.storage?.persist) {
-		void navigator.storage.persist().catch(() => {});
-	}
-
-	let disposed = false;
-	let backRequested = false;
-	let backHandle: PluginListenerHandle | null = null;
-	const activeHandles: PluginListenerHandle[] = [];
-
-	function trackListener(promise: Promise<PluginListenerHandle>): void {
-		void promise
-			.then((handle) => {
-				if (disposed) {
-					void handle.remove();
-				} else {
-					activeHandles.push(handle);
-				}
-			})
-			.catch(() => {
-				// Ignore listener attach errors on unsupported platforms
-			});
-	}
-
-	function setBackListener(enabled: boolean): void {
-		if (!Capacitor.isPluginAvailable('App') || disposed) return;
-		backRequested = enabled;
-		if (enabled) {
-			if (!backHandle) {
-				const promise = App.addListener('backButton', () => {
-					const result = callbacks?.onSystemBack ? callbacks.onSystemBack() : 'exit';
-					if (result === 'exit') {
-						void App.exitApp();
-					}
-				});
-				trackListener(promise);
-				void promise.then((handle) => {
-					if (disposed || !backRequested) {
-						void handle.remove();
-					} else {
-						backHandle = handle;
-					}
-				});
-			}
-		} else {
-			if (backHandle) {
-				const handle = backHandle;
-				backHandle = null;
-				const idx = activeHandles.indexOf(handle);
-				if (idx !== -1) activeHandles.splice(idx, 1);
-				void handle.remove();
-			}
-		}
-	}
-
-	activeSetBackListener = setBackListener;
-
-	if (Capacitor.isPluginAvailable('App')) {
-		// Initial Android Back Button listener attach
-		setBackListener(true);
-
-		// Deep links listener
-		if (callbacks?.onDeepLink) {
-			void App.getLaunchUrl()
-				.then((result) => {
-					if (!disposed && result?.url) deliverDeepLink(result.url);
-				})
-				.catch((error: unknown) => {
-					console.error('[Mobile platform] Could not handle launch URL:', error);
-				});
-			trackListener(
-				App.addListener('appUrlOpen', (event) => {
-					if (!disposed) deliverDeepLink(event.url);
-				})
-			);
-		}
-
-		// App state resume listener
-		if (callbacks?.onAppResume) {
-			trackListener(
-				App.addListener('appStateChange', ({ isActive }) => {
-					if (isActive) {
-						callbacks.onAppResume?.();
-						if (Capacitor.getPlatform() === 'android')
-							void flushAndroidUpdateEvents().catch(() => {});
-					}
-				})
-			);
-		}
-	}
-
-	function deliverDeepLink(raw: string): void {
-		let url: URL;
-		try {
-			url = new URL(raw);
-		} catch (error) {
-			if (!(error instanceof TypeError)) throw error;
-			return;
-		}
-		callbacks?.onDeepLink?.(url);
-	}
-
-	return () => {
-		disposed = true;
-		activeSetBackListener = null;
-		setBackListener(false);
-		for (const handle of activeHandles) {
-			void handle.remove();
-		}
-		activeHandles.length = 0;
-		Reflect.deleteProperty(window, CHRONOS_NATIVE_BRIDGE_KEY);
-	};
-}
-
 export async function shareFileWithMobile(
 	filename: string,
 	content: string | Uint8Array,
@@ -307,6 +178,94 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 	const platformType = resolvePlatformType();
 	let splashDismissed = false;
 
+	let canGoBack = false;
+	let backReady = false;
+
+	function toggleBack(enabled: boolean): void {
+		void App.toggleBackButtonHandler({ enabled }).catch((error) =>
+			console.error('[mobile] Could not update Android back handling', error)
+		);
+	}
+
+	function init(callbacks?: HostPlatformInitCallbacks): () => void {
+		if (!isNative) return () => {};
+		const android = platformType === 'android';
+		if (android) void flushAndroidUpdateEvents().catch(() => {});
+
+		const bridge = createCapacitorNativeBridge();
+		(window as unknown as Record<string, unknown>)[CHRONOS_NATIVE_BRIDGE_KEY] = bridge;
+		void navigator.storage?.persist?.().catch(() => {});
+
+		let disposed = false;
+		const handles: PluginListenerHandle[] = [];
+
+		async function track(listener: Promise<PluginListenerHandle>): Promise<boolean> {
+			const handle = await listener;
+			if (disposed) {
+				await handle.remove();
+				return false;
+			}
+			handles.push(handle);
+			return true;
+		}
+
+		if (Capacitor.isPluginAvailable('App')) {
+			const onBack = callbacks?.onSystemBack;
+			if (android && onBack) {
+				const listener = App.addListener('backButton', () => {
+					if (!disposed && canGoBack && onBack() === 'exit') {
+						void App.exitApp().catch(console.error);
+					}
+				});
+				void track(listener)
+					.then((attached) => {
+						if (!attached || disposed) return;
+						backReady = true;
+						if (canGoBack) toggleBack(true);
+					})
+					.catch(console.error);
+			}
+
+			const onDeepLink = callbacks?.onDeepLink;
+			if (onDeepLink) {
+				// Capacitor 9 queues cold-start URLs on both platforms until the first listener.
+				void track(
+					App.addListener('appUrlOpen', ({ url }) => {
+						if (disposed) return;
+						let link: URL;
+						try {
+							link = new URL(url);
+						} catch (error) {
+							if (error instanceof TypeError) return;
+							throw error;
+						}
+						onDeepLink(link);
+					})
+				).catch(console.error);
+			}
+
+			const onResume = callbacks?.onAppResume;
+			if (onResume) {
+				void track(
+					App.addListener('appStateChange', ({ isActive }) => {
+						if (disposed || !isActive) return;
+						onResume();
+						if (android) void flushAndroidUpdateEvents().catch(() => {});
+					})
+				).catch(console.error);
+			}
+		}
+
+		return () => {
+			disposed = true;
+			if (backReady && canGoBack) toggleBack(false);
+			backReady = false;
+			canGoBack = false;
+			for (const handle of handles) void handle.remove().catch(console.error);
+			Reflect.deleteProperty(window, CHRONOS_NATIVE_BRIDGE_KEY);
+		};
+	}
+
 	return {
 		id: 'mobile',
 		isNative,
@@ -314,7 +273,7 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 		supportsPwaInstall: false,
 		shouldShowInstallGuide: false,
 		classNotifications: platformType === 'android' ? createAndroidClassNotifications() : undefined,
-		init: initMobilePlatform,
+		init,
 		syncTheme(isDark: boolean) {
 			if (!isNative) return;
 			void SystemBars.setStyle({
@@ -328,7 +287,11 @@ export function createMobilePlatformAdapter(): HostPlatformAdapter {
 				console.error('[mobile] Failed to hide splash screen', error)
 			);
 		},
-		updateBackState: updateMobileBackState,
+		updateBackState(enabled) {
+			if (enabled === canGoBack) return;
+			canGoBack = enabled;
+			if (backReady) toggleBack(enabled);
+		},
 		shareFile: shareFileWithMobile,
 		...(platformType === 'android'
 			? { updateTodayWidgetSnapshot: updateAndroidTodayWidgetSnapshot }
