@@ -1,6 +1,5 @@
 package org.uednd.chronos;
 import android.content.Intent;
-import android.os.Build;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -36,16 +35,10 @@ public class ChronosClassNotificationsPlugin extends Plugin {
   } catch (Exception error) { call.reject("Could not display test notification", error); }
  }
  @PluginMethod public void openNotificationSettings(PluginCall call) {
-  Intent intent;
-  if (Build.VERSION.SDK_INT >= 26) {
-   boolean channel = ChronosClassReminderScheduler.enabled(getContext());
-   intent = new Intent(channel ? Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS : Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-    .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
-   if (channel) intent.putExtra(Settings.EXTRA_CHANNEL_ID, ChronosClassReminderScheduler.CHANNEL);
-  } else {
-   intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-    android.net.Uri.parse("package:" + getContext().getPackageName()));
-  }
+  boolean channel = ChronosClassReminderScheduler.enabled(getContext());
+  Intent intent = new Intent(channel ? Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS : Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+   .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+  if (channel) intent.putExtra(Settings.EXTRA_CHANNEL_ID, ChronosClassReminderScheduler.CHANNEL);
   getActivity().startActivity(intent);
   call.resolve();
  }

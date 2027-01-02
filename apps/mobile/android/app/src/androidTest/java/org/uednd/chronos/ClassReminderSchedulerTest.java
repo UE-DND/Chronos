@@ -3,6 +3,7 @@ package org.uednd.chronos;
 import static org.junit.Assert.*;
 import android.app.AlarmManager;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.ParcelFileDescriptor;
@@ -71,12 +72,30 @@ public class ClassReminderSchedulerTest {
   ChronosClassReminderScheduler.clear(context);
   awaitVisible(false);
  }
+ @Test public void unrelatedBroadcastsLeaveTheScheduledAlarmIntact() throws Exception {
+  ChronosClassReminderScheduler.replacePlan(context, plan(10));
+  Intent alarm = new Intent(context, ChronosClassReminderReceiver.class)
+   .setAction(ChronosClassReminderScheduler.ALARM_ACTION);
+  int flags = PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE;
+  final int requestCode = 23001;
+  PendingIntent scheduled = PendingIntent.getBroadcast(context, requestCode, alarm, flags);
+  assertNotNull(scheduled);
+  ChronosClassReminderReceiver receiver = new ChronosClassReminderReceiver();
+  receiver.onReceive(context, new Intent());
+  receiver.onReceive(context, new Intent(Intent.ACTION_TIME_TICK));
+  receiver.onReceive(context, alarm.putExtra("generation", -1L));
+  assertEquals(scheduled, PendingIntent.getBroadcast(context, requestCode, alarm, flags));
+  receiver.onReceive(context, new Intent(Intent.ACTION_TIMEZONE_CHANGED));
+  PendingIntent restored = PendingIntent.getBroadcast(context, requestCode, alarm, flags);
+  assertNotNull(restored);
+  assertNotEquals(scheduled, restored);
+ }
  @Test public void restoresFutureQueueWithoutShowingMissedReminders() throws Exception {
   ChronosClassReminderScheduler.replacePlan(context, plan(-2));
-  ChronosClassReminderScheduler.receive(context, new Intent(Intent.ACTION_BOOT_COMPLETED));
+  new ChronosClassReminderReceiver().onReceive(context, new Intent(Intent.ACTION_BOOT_COMPLETED));
   assertFalse("Reboot must not replay expired reminders", visible());
   ChronosClassReminderScheduler.replacePlan(context, plan(10));
-  ChronosClassReminderScheduler.receive(context, new Intent(Intent.ACTION_TIMEZONE_CHANGED));
+  new ChronosClassReminderReceiver().onReceive(context, new Intent(Intent.ACTION_TIMEZONE_CHANGED));
   assertTrue(context.getSystemService(AlarmManager.class).canScheduleExactAlarms());
   ChronosClassReminderScheduler.sendTest(context, "Test", "Test body"); awaitVisible(true);
   ChronosClassReminderScheduler.replacePlan(context, new JSONArray()); awaitVisible(false);

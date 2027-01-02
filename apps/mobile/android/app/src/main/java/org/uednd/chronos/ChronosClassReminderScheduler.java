@@ -30,17 +30,14 @@ final class ChronosClassReminderScheduler {
  private static final int TEST_ID = 23002;
 
  static void ensureChannel(Context context) {
-  if (Build.VERSION.SDK_INT >= 26) {
-   NotificationChannel channel = new NotificationChannel(CHANNEL,
-    context.getString(R.string.class_reminder_channel), NotificationManager.IMPORTANCE_HIGH);
-   channel.setDescription(context.getString(R.string.class_reminder_channel_description));
-   context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
-  }
+  NotificationChannel channel = new NotificationChannel(CHANNEL,
+   context.getString(R.string.class_reminder_channel), NotificationManager.IMPORTANCE_HIGH);
+  channel.setDescription(context.getString(R.string.class_reminder_channel_description));
+  context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
  }
  static boolean enabled(Context context) { return NotificationManagerCompat.from(context).areNotificationsEnabled(); }
  static boolean channelEnabled(Context context) {
   ensureChannel(context);
-  if (Build.VERSION.SDK_INT < 26) return true;
   return context.getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE;
  }
  static boolean allowed(Context context) {
@@ -117,14 +114,13 @@ final class ChronosClassReminderScheduler {
   if (next != Long.MAX_VALUE) context.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(
    AlarmManager.RTC_WAKEUP, next, alarmIntent(context, state.optLong("generation"), PendingIntent.FLAG_UPDATE_CURRENT));
  }
- static void receive(Context context, Intent intent) throws Exception {
+ static void receive(Context context, Long alarmGeneration) throws Exception {
   synchronized (LOCK) {
    JSONObject state = read(context);
-   boolean alarm = ALARM_ACTION.equals(intent.getAction());
-   if (alarm && intent.getLongExtra("generation", -1) != state.optLong("generation")) return;
+   if (alarmGeneration != null && alarmGeneration != state.optLong("generation")) return;
    cancelAlarm(context);
    if (!allowed(context)) return;
-   if (alarm) {
+   if (alarmGeneration != null) {
     long now = System.currentTimeMillis();
     JSONArray plan = state.getJSONArray("plan");
     JSONObject delivered = state.getJSONObject("delivered");
