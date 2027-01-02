@@ -176,23 +176,6 @@ function createTimetableScreen() {
 		expandedSlots.add(slotKey);
 	}
 
-	function collapseSlot(slotKey: string) {
-		expandedSlots.delete(slotKey);
-	}
-
-	function isSlotExpanded(slotKey: string): boolean {
-		return expandedSlots.has(slotKey);
-	}
-
-	function setEditing(editing: boolean) {
-		if (editing) interaction.enterEdit();
-		else interaction.exitEdit();
-	}
-
-	function toggleEditing() {
-		interaction.toggleEditing();
-	}
-
 	function requestWeekDelete(course: Course, week: number) {
 		pendingWeekDelete = { course, week };
 	}
@@ -239,10 +222,6 @@ function createTimetableScreen() {
 		setDisplayedWeek,
 		jumpToCurrentWeek,
 		expandSlot,
-		collapseSlot,
-		isSlotExpanded,
-		setEditing,
-		toggleEditing,
 		requestWeekDelete,
 		cancelWeekDelete,
 		confirmWeekDelete

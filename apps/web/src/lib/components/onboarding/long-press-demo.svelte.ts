@@ -135,21 +135,11 @@ export function createLongPressDemo(names: () => { primary: string; secondary: s
 			beginDrag(event, true);
 		},
 		beginDrag,
-		moveTo(dayOfWeek: number, startPeriod: number) {
-			interaction.updateDragTarget({
-				targetColIndex: dayOfWeek - 1,
-				targetDayOfWeek: dayOfWeek,
-				targetStartPeriod: startPeriod
-			});
-		},
 		overDelete() {
 			interaction.setDragOverDeleteZone(true);
 		},
 		release,
 		confirmDelete,
-		cancelDelete() {
-			pendingDelete = null;
-		},
 		destroy() {
 			interaction.destroy();
 			drop.destroy();

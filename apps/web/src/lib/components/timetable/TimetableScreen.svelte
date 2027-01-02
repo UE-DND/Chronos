@@ -104,12 +104,12 @@
 		) {
 			return;
 		}
-		screen.setEditing(false);
+		screen.interaction.exitEdit();
 	}
 
 	$effect(() => {
 		if (!active && screenState.isEditing) {
-			screen.setEditing(false);
+			screen.interaction.exitEdit();
 		}
 	});
 </script>

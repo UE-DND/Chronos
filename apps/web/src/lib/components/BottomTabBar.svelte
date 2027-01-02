@@ -98,7 +98,7 @@
 	function handleTabClick(event: MouseEvent, tab: BottomTabSlotContribution) {
 		haptic.medium();
 		if (timetableScreen.state.isEditing && tab.hostPanel !== 'timetable') {
-			timetableScreen.setEditing(false);
+			timetableScreen.interaction.exitEdit();
 		}
 		if (tab.onClick) {
 			const ctx = controller.getPluginContextForSlot('shell.bottom-bar.tab', tab.id);

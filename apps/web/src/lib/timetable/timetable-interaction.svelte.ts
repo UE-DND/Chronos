@@ -8,36 +8,28 @@ const TIMETABLE_LONG_PRESS_CLICK_SUPPRESS_MS = 50;
 
 export type TimetableInteractionMode = 'view' | 'edit' | 'dragging';
 
-export interface TimetableDragSession {
-	course: Course;
-	placed: PlacedCourseCapsule;
-	pointerId: number;
-	week: number;
-	targetColIndex: number;
-	targetDayOfWeek: number;
-	targetStartPeriod: number;
-	persistAfterDrop: boolean;
-	overDeleteZone: boolean;
-}
-
-export interface BeginDragInput {
-	course: Course;
-	placed: PlacedCourseCapsule;
-	pointerId: number;
-	week: number;
-	targetColIndex: number;
-	targetDayOfWeek: number;
-	targetStartPeriod: number;
-	persistAfterDrop: boolean;
-	waitForMove?: boolean;
-	originX?: number;
-	originY?: number;
-}
-
 export interface DragTargetPatch {
 	targetColIndex: number;
 	targetDayOfWeek: number;
 	targetStartPeriod: number;
+}
+
+interface DragSource extends DragTargetPatch {
+	course: Course;
+	placed: PlacedCourseCapsule;
+	pointerId: number;
+	week: number;
+	persistAfterDrop: boolean;
+}
+
+export interface TimetableDragSession extends DragSource {
+	overDeleteZone: boolean;
+}
+
+export interface BeginDragInput extends DragSource {
+	waitForMove?: boolean;
+	originX?: number;
+	originY?: number;
 }
 
 export interface DragGridGeometry {
@@ -147,11 +139,6 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 			armClickGuard();
 		}
 		mode = 'view';
-	}
-
-	function toggleEditing() {
-		if (mode === 'view') enterEdit();
-		else exitEdit();
 	}
 
 	function beginDrag(input: BeginDragInput): boolean {
@@ -296,9 +283,7 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		}
 	}
 
-	const notePointerUp = (event: PointerEvent) => finishPointer(event, 'up');
 	const notePointerLost = (event: PointerEvent) => finishPointer(event, 'lost');
-	const notePointerCancel = (event: PointerEvent) => finishPointer(event, 'cancel');
 
 	function consumeClickSuppression(): boolean {
 		clearTimer();
@@ -349,7 +334,7 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 				notePointerMove(event);
 			},
 			onpointerup: (event: PointerEvent) => {
-				notePointerUp(event);
+				finishPointer(event, 'up');
 				cancelMovedTap(event);
 				if (emptyTap?.pointerId !== event.pointerId) return;
 				emptyTap = null;
@@ -365,7 +350,7 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 			},
 			onpointercancel: (event: PointerEvent) => {
 				if (emptyTap?.pointerId === event.pointerId) emptyTap = null;
-				notePointerCancel(event);
+				finishPointer(event, 'cancel');
 			},
 			onclick: (event: MouseEvent) => {
 				if (suppressTouchClick && event.detail !== 0) {
@@ -420,9 +405,6 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 	}
 
 	return {
-		get mode() {
-			return mode;
-		},
 		get drag() {
 			return drag;
 		},
@@ -432,29 +414,20 @@ export function createTimetableInteraction(options: TimetableInteractionOptions 
 		get isDragging() {
 			return mode === 'dragging';
 		},
-		get allowPagerTouch() {
-			return mode === 'view';
-		},
 		enterEdit,
 		enterEditFromLongPress,
 		exitEdit,
-		toggleEditing,
 		beginDrag,
-		updateDragTarget,
 		updateDragFromPointer,
 		setDragOverDeleteZone,
 		endDrag,
 		cancelDrag: endDrag,
-		watchLongPress,
 		notePointerMove,
 		notePagerFirstMove,
-		notePointerUp,
 		notePointerLost,
-		notePointerCancel,
 		createGridHandlers,
 		handleCourseCardPointerDown,
 		handleCourseCardClick,
-		isClickGuarded,
 		destroy
 	};
 }
