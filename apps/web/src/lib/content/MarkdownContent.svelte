@@ -3,6 +3,7 @@
 	import FetchErrorState from '#lib/components/ui/FetchErrorState.svelte';
 	import LoadingIndicator from '#lib/components/ui/LoadingIndicator.svelte';
 	import { parseMarkdown } from '#lib/content/markdown.ts';
+	import './markdown-prose.css';
 
 	let { markdown, class: className = '' }: { markdown: string; class?: string } = $props();
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
