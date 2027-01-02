@@ -31,8 +31,10 @@ function resolvePluginCapabilities(
  * Activation failures clean up partial state and rethrow for upper-layer rollback.
  */
 export class OfficialPluginRuntimeActivator {
-	private activeHandles = new Map<string, Disposable>();
-	private pendingAcceptance = new Map<string, PluginLoadHandle>();
+	private readonly registrations = new Map<
+		string,
+		{ handle: Disposable; instance: PluginLoadHandle; revision: number | null }
+	>();
 	private styleElements = new Map<string, HTMLStyleElement>();
 
 	constructor(
@@ -43,8 +45,13 @@ export class OfficialPluginRuntimeActivator {
 		private readonly images = new ImageRepository()
 	) {}
 
-	isActive(pluginId: string): boolean {
-		return this.activeHandles.has(pluginId);
+	get registeredIds() {
+		return this.registrations.keys();
+	}
+
+	isActive(pluginId: string, revision?: number): boolean {
+		const accepted = this.registrations.get(pluginId)?.revision;
+		return accepted != null && (revision === undefined || accepted === revision);
 	}
 
 	private injectCss(pluginId: string, css: string, styles?: DocumentFragment): void {
@@ -168,7 +175,6 @@ export class OfficialPluginRuntimeActivator {
 
 			const instance = await this.engine.loadPlugin(plugin, { deferAcceptance: true });
 			disposables.push(instance);
-			this.pendingAcceptance.set(manifest.id, instance);
 			if (record.code && staticColorTheme) {
 				const theme = this.engine.themes.getTheme(staticColorTheme.id);
 				if (
@@ -207,22 +213,30 @@ export class OfficialPluginRuntimeActivator {
 					for (const d of disposables) d.dispose();
 				}
 			};
-			this.activeHandles.set(manifest.id, composite);
+			this.registrations.set(manifest.id, { handle: composite, instance, revision: null });
 			if (!options?.deferAcceptance) this.accept(record);
 			return composite;
 		} catch (error) {
 			for (const d of disposables) d.dispose();
 			this.removeCss(manifest.id);
-			this.pendingAcceptance.delete(manifest.id);
-			this.activeHandles.delete(manifest.id);
+			this.registrations.delete(manifest.id);
 			await this.engine.unloadPlugin(manifest.id);
 			throw error;
 		}
 	}
 
 	accept(record: InstalledOfficialPluginRecord): void {
-		this.pendingAcceptance.get(record.manifest.id)?.accept(record.revision);
-		this.pendingAcceptance.delete(record.manifest.id);
+		const registration = this.registrations.get(record.manifest.id);
+		if (!registration) throw new Error(`Plugin activation was stopped: ${record.manifest.id}`);
+		if (registration.revision !== null) return;
+		// The engine emits plugin:loaded synchronously from accept().
+		registration.revision = record.revision ?? 0;
+		try {
+			registration.instance.accept(record.revision);
+		} catch (error) {
+			registration.revision = null;
+			throw error;
+		}
 	}
 
 	private async prepareBundledPlugin(record: InstalledOfficialPluginRecord) {
@@ -276,9 +290,8 @@ export class OfficialPluginRuntimeActivator {
 			: undefined;
 		const ownsPreferred = preferred !== undefined && this.providesTheme(pluginId, preferred);
 		await this.engine.unloadPlugin(pluginId);
-		this.pendingAcceptance.delete(pluginId);
-		this.activeHandles.get(pluginId)?.dispose();
-		this.activeHandles.delete(pluginId);
+		this.registrations.get(pluginId)?.handle.dispose();
+		this.registrations.delete(pluginId);
 		this.removeCss(pluginId);
 		if (
 			preferred !== undefined &&
@@ -292,15 +305,14 @@ export class OfficialPluginRuntimeActivator {
 	}
 
 	async deactivateAll(): Promise<void> {
-		for (const id of this.activeHandles.keys()) {
+		for (const id of this.registrations.keys()) {
 			await this.deactivate(id, { revertThemes: false });
 		}
 	}
 
 	disposeAll(): void {
-		for (const handle of this.activeHandles.values()) handle.dispose();
-		this.activeHandles.clear();
-		this.pendingAcceptance.clear();
+		for (const { handle } of this.registrations.values()) handle.dispose();
+		this.registrations.clear();
 		for (const el of this.styleElements.values()) el.remove();
 		this.styleElements.clear();
 	}

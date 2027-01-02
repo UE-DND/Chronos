@@ -580,4 +580,21 @@ export default {
 		expect(engine.getPluginContext('clock-candidate').clock).toBeUndefined();
 		expect(engine.state.clockFrozen).toBe(false);
 	});
+
+	it('publishes only an accepted installation as active', async () => {
+		const record = bundleRecord();
+		const published: boolean[] = [];
+		const subscription = engine.on('plugin:loaded', ({ pluginId }) => {
+			published.push(activator.isActive(pluginId, 7));
+		});
+		await activator.activate(record, { deferAcceptance: true });
+		expect(activator.isActive(record.manifest.id)).toBe(false);
+		activator.accept({ ...record, revision: 7 });
+		subscription.dispose();
+		expect(published).toEqual([true]);
+		expect(engine.isPluginLoaded(record.manifest.id)).toBe(true);
+		expect(activator.isActive(record.manifest.id)).toBe(true);
+		await activator.deactivate(record.manifest.id);
+		expect(activator.isActive(record.manifest.id)).toBe(false);
+	});
 });
