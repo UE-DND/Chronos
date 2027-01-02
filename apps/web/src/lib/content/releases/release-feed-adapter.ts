@@ -11,7 +11,7 @@ import {
 	selectIosUpdate,
 	type AppResult
 } from '@chronos/core';
-import { createLocalReleaseCatalog, type ReleaseCatalog } from './local-catalog';
+import type { ReleaseCatalog } from './local-catalog';
 import { HOST_BUILD, ANDROID_SIGNING_CERTIFICATE } from '#lib/config/app-meta.ts';
 import { type Release } from './release';
 
@@ -153,11 +153,11 @@ export function createReleaseFeedAdapter(
 		fetchFn = fetch,
 		versionUrl,
 		fetchLatestRelease: customFetchRelease,
-		localCatalog = createLocalReleaseCatalog(),
 		allowLocalFallback = true,
 		requireVersionUrl = false,
 		feedKind = requireVersionUrl ? 'android' : 'web'
 	} = options;
+	let localCatalog = options.localCatalog;
 
 	return {
 		async fetchLatestRelease(): Promise<AppResult<Release>> {
@@ -176,7 +176,11 @@ export function createReleaseFeedAdapter(
 				: await fetchLatestProjectRelease(fetchFn, versionUrl, feedKind);
 			if (remoteResult.ok || !allowLocalFallback) return remoteResult;
 
-			// Fallback to local catalog when offline or remote unavailable
+			// Keep historical release notes out of the automatic update check at startup.
+			if (!localCatalog) {
+				const { createLocalReleaseCatalog } = await import('./local-catalog');
+				localCatalog ??= createLocalReleaseCatalog();
+			}
 			const localResult = await localCatalog.listReleases();
 			return localResult.ok && localResult.value.length > 0
 				? success(localResult.value[0])

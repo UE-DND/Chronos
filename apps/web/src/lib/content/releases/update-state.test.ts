@@ -216,6 +216,22 @@ describe('fetchLatestProjectRelease', () => {
 });
 
 describe('createReleaseFeedAdapter', () => {
+	it('uses bundled notes offline and prefers the published feed after reconnecting', async () => {
+		let offline = true;
+		const published = { tagName: 'v9.0.0', name: 'Remote', publishedAt: '', body: 'New' };
+		const adapter = createReleaseFeedAdapter({
+			fetchLatestRelease: async () =>
+				offline ? failure(AppError.network('offline')) : success(published)
+		});
+
+		expect(await adapter.fetchLatestRelease()).toMatchObject({
+			ok: true,
+			value: { tagName: `v${HOST_BUILD.version}`, body: expect.stringMatching(/\S/) }
+		});
+		offline = false;
+		expect(await adapter.fetchLatestRelease()).toEqual(success(published));
+	});
+
 	it('does not fall back to the bundled catalog when remote-only mode is enabled', async () => {
 		const listReleases = vi.fn(async () =>
 			success([{ tagName: 'v9.9.9', name: 'local', publishedAt: '', body: '' }])

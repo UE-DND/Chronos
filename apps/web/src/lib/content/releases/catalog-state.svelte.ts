@@ -41,8 +41,6 @@ export function createReleaseListState(catalog: ReleaseCatalog = createLocalRele
 	);
 }
 
-export type ReleaseListStateController = ReturnType<typeof createReleaseListState>;
-
 export function createReleaseDetailState(
 	getTag: () => string,
 	catalog: ReleaseCatalog = createLocalReleaseCatalog()
@@ -51,8 +49,6 @@ export function createReleaseDetailState(
 		catalog.getRelease(normalizeReleaseTag(getTag()))
 	);
 }
-
-export type ReleaseDetailStateController = ReturnType<typeof createReleaseDetailState>;
 
 export function formatPublishedDate(value: string): string {
 	if (!value) return '-';
