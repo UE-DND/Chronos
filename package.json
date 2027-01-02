@@ -5,7 +5,7 @@
 	"type": "module",
 	"packageManager": "pnpm@12.4.2",
 	"engines": {
-		"node": "^26.13.0"
+		"node": "^26.15.1"
 	},
 	"scripts": {
 		"version:bump": "node --experimental-strip-types scripts/bump-version.ts",

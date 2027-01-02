@@ -17,7 +17,7 @@ Chronos 仓库包含 Web 宿主、共享包、插件包和 Capacitor 移动端�
 
 ### 环境要求
 
-本地开发和 CI 使用 Node.js 26.13.0 LTS，不再支持 Node.js 24。Vercel 函数使用平台提供的 Node.js 26.x，补丁版本由平台更新。
+本地开发和 CI 使用 Node.js 26.15.1 LTS，不再支持 Node.js 24。Vercel 函数使用平台提供的 Node.js 26.x，补丁版本由平台更新。
 
 根目录和 Web 包的 `.node-version` 固定为同一版本。CI 读根目录那份；Web 包单独固定，是为了避免它的 `engines.node` 范围盖过 Vite+ 从父目录继承的版本。升级 Node 时，同时改这两个文件、两处 `engines.node` 和 `@types/node`，然后运行 `vp install`、完整检查和发行版构建。Vercel 的预构建跑在已经装好 Vite+ 的 GitHub Actions 里，安装依赖使用 `vp`，不依赖 Node.js 自带的 Corepack。
 
