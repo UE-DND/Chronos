@@ -21,12 +21,10 @@
 		configureNavigationCoordinator,
 		stageShellTabDeparture,
 		isShellRoute,
-		isSecondaryRoute,
-		canSystemBack
+		isSecondaryRoute
 	} from '#lib/navigation/index.ts';
 	import { getHostPlatform } from '#lib/platform/host-platform.ts';
 	import {
-		onAfterNavigate,
 		onBeforeNavigate,
 		syncNavigationPage,
 		getPendingTraversal
@@ -73,7 +71,8 @@
 			shellTab.setActiveTab(tabId);
 			shellTab.reconcileActiveTab();
 		},
-		historyGo: (delta) => history.go(delta)
+		historyGo: (delta) => history.go(delta),
+		updateBackState: getHostPlatform().updateBackState
 	});
 
 	beforeNavigate((navigation) => {
@@ -96,15 +95,14 @@
 		if (shallow && type === 'goto') return;
 
 		// SvelteKit's initial enter callback runs before its public history API is ready.
-		if (type === 'enter') queueMicrotask(onAfterNavigate);
-		else onAfterNavigate();
+		if (type === 'enter') queueMicrotask(() => syncNavigationPage(true));
+		else syncNavigationPage(true);
 	});
 
 	$effect(() => {
 		void page.state;
 		void page.url;
 		syncNavigationPage();
-		getHostPlatform().updateBackState?.(canSystemBack());
 	});
 
 	const blockShell = $derived(onboardingController.isActive(page.url.pathname));

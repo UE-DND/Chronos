@@ -61,6 +61,7 @@ export type NavigationCoordinatorDeps = {
 	getPage: () => { url: URL; state: App.PageState };
 	setActiveTab: (tabId: string) => void;
 	historyGo: (delta: number) => void;
+	updateBackState?: (enabled: boolean) => void;
 };
 let deps: NavigationCoordinatorDeps | undefined;
 interface CoordinatorState {
@@ -126,6 +127,7 @@ function runHistoryGo(
 		if (state !== targetState || targetState.pendingHistoryGo !== pending) return;
 		clearPendingHistoryGo(targetState);
 		onNoNavigation('error');
+		deps?.updateBackState?.(canSystemBack());
 		return;
 	}
 	if (state !== targetState || targetState.pendingHistoryGo !== pending) return;
@@ -133,6 +135,7 @@ function runHistoryGo(
 		if (state !== targetState || targetState.pendingHistoryGo !== pending) return;
 		clearPendingHistoryGo(targetState);
 		onNoNavigation('timeout');
+		deps?.updateBackState?.(canSystemBack());
 	}, HISTORY_GO_TIMEOUT_MS);
 }
 
@@ -343,6 +346,13 @@ export function onBeforeNavigate(navigation: BeforeNavigate): void {
 }
 /** Called after successful route navigation AND when public page.state changes (shallow routing). */
 export function syncNavigationPage(completed = false): void {
+	// The page effect may run before afterNavigate clears a pending traversal.
+	// Publish the reconciled state for both shallow changes and completed navigations.
+	reconcileNavigationPage(completed);
+	deps?.updateBackState?.(canSystemBack());
+}
+
+function reconcileNavigationPage(completed: boolean): void {
 	if (!deps || (!state.ready && !completed)) return;
 	const page = deps.getPage();
 	if (!state.ready) {
@@ -454,9 +464,6 @@ export function syncNavigationPage(completed = false): void {
 		state.backPending = false;
 		state.intent = undefined;
 	}
-}
-export function onAfterNavigate(): void {
-	syncNavigationPage(true);
 }
 export function openOverlayHistory(
 	overlayId: string,

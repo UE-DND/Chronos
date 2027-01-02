@@ -7,7 +7,6 @@ import {
 	navigateBack,
 	navigateForward,
 	onBeforeNavigate,
-	onAfterNavigate,
 	syncNavigationPage,
 	openOverlayHistory,
 	registerPageBackFallback,
@@ -29,6 +28,7 @@ function browserAdapter(initial = '/') {
 		}
 	];
 	let position = 0;
+	let backIntercepted = false;
 	let renderedHref = initial;
 	let pendingDelta: number | undefined;
 	let fail = false;
@@ -79,7 +79,7 @@ function browserAdapter(initial = '/') {
 			position++;
 		}
 		renderedHref = to.pathname + to.search + to.hash;
-		onAfterNavigate();
+		syncNavigationPage(true);
 		syncNavigationPage();
 	});
 	const historyGo = vi.fn((delta: number) => {
@@ -91,6 +91,9 @@ function browserAdapter(initial = '/') {
 		replaceState,
 		goto,
 		historyGo,
+		updateBackState: (enabled) => {
+			backIntercepted = enabled;
+		},
 		setActiveTab
 	});
 	initNavStack(initial, initial !== '/');
@@ -110,13 +113,16 @@ function browserAdapter(initial = '/') {
 			} as never);
 		if (full) {
 			renderedHref = getPage().url.pathname + getPage().url.search + getPage().url.hash;
-			onAfterNavigate();
-		}
-		syncNavigationPage();
+			syncNavigationPage();
+			syncNavigationPage(true);
+		} else syncNavigationPage();
 	}
 	return {
 		entries,
 		traversals,
+		get backIntercepted() {
+			return backIntercepted;
+		},
 		get renderedHref() {
 			return renderedHref;
 		},
@@ -199,7 +205,7 @@ describe('navigation and overlay browser contract', () => {
 			setActiveTab: vi.fn(),
 			getPage: () => page
 		});
-		onAfterNavigate();
+		syncNavigationPage(true);
 		expect(page.url.hash).toBe('#1.payload');
 		expect(page.url.search).toBe('?source=share');
 	});
@@ -216,7 +222,7 @@ describe('navigation and overlay browser contract', () => {
 		});
 		syncNavigationPage();
 		expect(replaceState).not.toHaveBeenCalled();
-		onAfterNavigate();
+		syncNavigationPage(true);
 		expect(replaceState).toHaveBeenCalledOnce();
 	});
 
@@ -241,7 +247,7 @@ describe('navigation and overlay browser contract', () => {
 		const removed = openOverlayHistory('unmounted', vi.fn());
 		removed.dispose();
 		expect(writes).toHaveLength(0);
-		onAfterNavigate();
+		syncNavigationPage(true);
 		await Promise.resolve();
 		expect(writes).toHaveLength(1);
 		expect(getTopFrame()).toMatchObject({ kind: 'overlay', overlayId: 'initial' });
@@ -442,14 +448,17 @@ describe('navigation and overlay browser contract', () => {
 			expect(dismiss).toHaveBeenCalled();
 		});
 
-		it('consumes back and pops when on a secondary route', async () => {
+		it('hands back to the system when traversal completes after the page effect', async () => {
 			const browser = browserAdapter('/');
 			await navigateForward('/about');
 			expect(browser.renderedHref).toBe('/about');
 
 			expect(canSystemBack()).toBe(true);
 			expect(dispatchSystemBack()).toBe('consumed');
-			expect(browser.historyGo).toHaveBeenCalledWith(-1);
+			expect(browser.backIntercepted).toBe(true);
+			browser.complete();
+			expect(browser.renderedHref).toBe('/');
+			expect(browser.backIntercepted).toBe(false);
 		});
 
 		it('consumes back across nested secondary routes and preserves canSystemBack', async () => {
