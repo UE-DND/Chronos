@@ -280,8 +280,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@material-symbols-svg/svelte':
-        specifier: ^0.15.0
-        version: 0.15.0(svelte@5.64.0)
+        specifier: ^0.19.4
+        version: 0.19.4(svelte@5.64.0)
       '@vite-pwa/workbox-window':
         specifier: ^8.0.15
         version: 8.0.15
@@ -1463,8 +1463,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@material-symbols-svg/svelte@0.15.0':
-    resolution: {integrity: sha512-jdX1GejRLv0u95qDe2QLl5PL4rFLtehI+lvYtr7PPRGZ6YPcRC9ApJ1VlrK/n8hLpjvoar2/2Rfa6j3jX1tPpw==}
+  '@material-symbols-svg/svelte@0.19.4':
+    resolution: {integrity: sha512-4EA+62V2NttjgRb/bsw2PNLY0YmOkcgS/vV4kFysoSXdfSqYpPepGEflPCYPjVBun/0VMdjRkHovXXKpqLUsRg==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       svelte: ^5.0.0
@@ -5285,7 +5285,7 @@ snapshots:
       - encoding
       - supports-color
 
-  '@material-symbols-svg/svelte@0.15.0(svelte@5.64.0)':
+  '@material-symbols-svg/svelte@0.19.4(svelte@5.64.0)':
     dependencies:
       svelte: 5.64.0
 

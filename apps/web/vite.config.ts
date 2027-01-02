@@ -13,7 +13,6 @@ import {
 } from './scripts/build-config/deploy-targets.ts';
 import { withPwa } from '@vite-pwa/sveltekit';
 import { bundleAnalyzerPlugin } from 'vite/rolldown/experimental';
-import { materialSymbolsWeightPlugin } from './src/lib/icons/material-symbols-weight-plugin.ts';
 import {
 	createChronosAlias,
 	createChronosAliasRecord
@@ -109,9 +108,6 @@ export default defineConfig(({ mode }) => {
 			targetDef.target === 'cloudflare'
 				? { resolve: { conditions: CLOUDFLARE_SERVER_CONDITIONS } }
 				: undefined,
-		optimizeDeps: {
-			exclude: ['@material-symbols-svg/svelte']
-		},
 		define: {
 			__BUILD_TIME__: JSON.stringify(
 				new Date(Number(process.env.SOURCE_DATE_EPOCH ?? 0) * 1000).toISOString()
@@ -182,7 +178,6 @@ export default defineConfig(({ mode }) => {
 					]
 				: []),
 			chronosLicensePlugin(webRoot),
-			materialSymbolsWeightPlugin(),
 			chronosProfilePlugin(webRoot),
 			chronosVersionPlugin(host),
 
