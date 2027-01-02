@@ -13,68 +13,27 @@ import { getHostPlatform } from '#lib/platform/host-platform.ts';
 
 /** Host-owned analytics events (apps/web UI, PWA, settings). Plugin events use `trackPluginAnalytics`. */
 export type HostAnalyticsEvent =
-	| 'wallpaper_pick'
-	| 'wallpaper_crop_cancel'
-	| 'wallpaper_crop_confirm'
-	| 'wallpaper_clear'
-	| 'wallpaper_colors_change'
-	| 'wallpaper_mask_change'
-	| 'wallpaper_source_change'
+	| `wallpaper_${'pick' | 'crop_cancel' | 'crop_confirm' | 'clear'}`
+	| `wallpaper_${'colors_change' | 'mask_change' | 'source_change'}`
 	| 'shell_tab_scroll_top'
-	| 'onboarding_step_next'
-	| 'onboarding_step_back'
-	| 'onboarding_skip'
-	| 'onboarding_legal_continue'
-	| 'onboarding_start_import'
-	| 'onboarding_layout_selected'
-	| 'empty_import_click'
-	| 'empty_import_guide_open'
-	| 'timetable_week_swipe'
-	| 'timetable_week_scrub'
-	| 'timetable_week_jump_current'
-	| 'course_detail_open'
-	| 'course_editor_open'
-	| 'course_save'
-	| 'course_delete'
-	| 'import_source_select'
-	| 'share_link_decode_success'
-	| 'share_link_decode_fail'
-	| 'import_mode_select'
-	| 'import_confirm'
+	| `onboarding_${'step_next' | 'step_back' | 'skip'}`
+	| `onboarding_${'legal_continue' | 'start_import' | 'layout_selected'}`
+	| `empty_import_${'click' | 'guide_open'}`
+	| `timetable_week_${'swipe' | 'scrub' | 'jump_current'}`
+	| `course_${'detail_open' | 'editor_open' | 'save' | 'delete'}`
+	| `import_${'source_select' | 'mode_select' | 'confirm'}`
+	| `share_link_decode_${'success' | 'fail'}`
 	| 'export_copy_link'
-	| 'export_slot_execute_attempt'
-	| 'export_slot_execute_success'
-	| 'export_slot_execute_fail'
-	| 'settings_theme_change'
-	| 'settings_color_scheme_change'
-	| 'settings_layout_change'
-	| 'settings_capsule_corner_change'
-	| 'settings_locale_change'
-	| 'settings_haptic_feedback_change'
-	| 'settings_period_highlight_change'
-	| 'settings_reduce_motion_change'
-	| 'settings_prepare_reminder_change'
-	| 'timetable_switch'
-	| 'timetable_delete'
-	| 'timetable_overlap_expand'
-	| 'timetable_course_reorder'
-	| 'timetable_course_delete_week'
-	| 'timetable_details_save'
-	| 'timetable_details_reset'
-	| 'pwa_install_prompt_show'
-	| 'pwa_install_accept'
-	| 'pwa_install_snooze'
-	| 'pwa_install_dismiss'
-	| 'pwa_install_cta_click'
-	| 'pwa_update_apply'
-	| 'pwa_update_install_fail'
-	| 'android_update_start'
-	| 'android_update_confirmation'
-	| 'android_update_result'
+	| `export_slot_execute_${'attempt' | 'success' | 'fail'}`
+	| `settings_${'theme' | 'color_scheme' | 'layout' | 'capsule_corner' | 'locale'}_change`
+	| `settings_${'haptic_feedback' | 'period_highlight' | 'reduce_motion' | 'prepare_reminder'}_change`
+	| `timetable_${'switch' | 'delete' | 'overlap_expand'}`
+	| `timetable_${'course_reorder' | 'course_delete_week' | 'details_save' | 'details_reset'}`
+	| `pwa_install_${'prompt_show' | 'accept' | 'snooze' | 'dismiss' | 'cta_click'}`
+	| `pwa_update_${'apply' | 'install_fail'}`
+	| `android_update_${'start' | 'confirmation' | 'result'}`
 	| 'external_update_open'
-	| 'update_check_attempt'
-	| 'update_check_success'
-	| 'update_check_fail'
+	| `update_check_${'attempt' | 'success' | 'fail'}`
 	| 'release_detail_open'
 	| 'about_clear_all_data'
 	| 'developer_page_open';
