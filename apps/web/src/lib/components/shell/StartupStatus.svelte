@@ -74,7 +74,13 @@
 	}
 </script>
 
-{#if startupState.core === 'ready' && !showing && needsMotionWarmup && !motionReady && RouteMotionWarmup}
+{#if
+	startupState.core === 'ready' &&
+	!showing &&
+	needsMotionWarmup &&
+	!motionReady &&
+	RouteMotionWarmup
+}
 	<RouteMotionWarmup onready={() => (motionReady = true)} />
 {/if}
 
@@ -90,9 +96,9 @@
 			</p>
 			<Button onclick={() => window.location.reload()}>{hostT('startup.restart')}</Button>
 			{#if startupState.core === 'ready'}
-				<Button variant="outlined" onclick={enterTimetable}
-					>{hostT('startup.enterTimetable')}</Button
-				>
+				<Button variant="outlined" onclick={enterTimetable}>
+					{hostT('startup.enterTimetable')}
+				</Button>
 			{/if}
 		{:else}
 			<LoadingIndicator />

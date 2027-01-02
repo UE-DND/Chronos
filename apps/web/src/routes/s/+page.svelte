@@ -46,8 +46,8 @@
 	{:else}
 		<p class="text-body-large text-on-surface-variant">{hostT('share.failed')}</p>
 
-		<a href={resolve('transfer/import')} class="text-label-large text-brand"
-			>{hostT('share.manualImport')}</a
-		>
+		<a href={resolve('transfer/import')} class="text-label-large text-brand">
+			{hostT('share.manualImport')}
+		</a>
 	{/if}
 </div>

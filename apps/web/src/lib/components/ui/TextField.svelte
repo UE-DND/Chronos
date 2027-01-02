@@ -44,7 +44,8 @@
 			enterkeyhint="enter"
 			bind:value
 			oninput={handleInput}
-			{...props}></textarea>
+			{...props}
+		></textarea>
 	{:else}
 		<input
 			id={fieldId}

@@ -152,8 +152,9 @@
 			<div
 				class="text-body-small flex w-[var(--sidebar-width)] translate-x-[2px] items-center justify-center whitespace-nowrap {timetableTopTextClass()}"
 			>
-				<span data-adaptive-text="">{timetableMonthLabel(gridModel.monthLabel, hostTranslate)}</span
-				>
+				<span data-adaptive-text="">
+					{timetableMonthLabel(gridModel.monthLabel, hostTranslate)}
+				</span>
 			</div>
 			<div class="flex min-w-0 flex-1">
 				{#each gridModel.visibleDays as day (day.dayOfWeek)}

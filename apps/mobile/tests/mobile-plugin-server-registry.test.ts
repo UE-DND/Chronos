@@ -49,7 +49,7 @@ describe('mobile plugin server registry', () => {
 		const createSession = vi.fn();
 		const sessions: IHostHttpSessionService = { createSession };
 		let context: MobilePluginServerContext | undefined;
-		const registry = createMobilePluginServerRegistry(
+		createMobilePluginServerRegistry(
 			[
 				registration((createdContext) => {
 					context = createdContext;
@@ -58,8 +58,6 @@ describe('mobile plugin server registry', () => {
 			],
 			sessions
 		);
-		void registry;
-
 		void context?.createHttpSession();
 		expect(createSession).toHaveBeenCalledWith({
 			allowedDomains: ['example.org'],

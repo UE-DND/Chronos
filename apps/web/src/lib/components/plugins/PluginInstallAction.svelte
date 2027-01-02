@@ -50,7 +50,9 @@
 </script>
 
 <div class="flex items-center justify-end">
-	{#if task?.status === 'downloading' || task?.status === 'verifying' || task?.status === 'installing'}
+	{#if
+		task?.status === 'downloading' || task?.status === 'verifying' || task?.status === 'installing'
+	}
 		<div class="flex items-center gap-2">
 			<span class="text-caption font-mono text-[11px] text-primary">
 				{stageText}
@@ -99,7 +101,8 @@
 					onclick={onCancel}
 				>
 					<!-- Stop square in center -->
-					<span class="size-2.5 rounded-[2px] bg-primary transition-transform group-hover:scale-110"
+					<span
+						class="size-2.5 rounded-[2px] bg-primary transition-transform group-hover:scale-110"
 					></span>
 				</button>
 			</div>
@@ -135,9 +138,9 @@
 			</Button>
 		</div>
 	{:else if installed && needsUpdate}
-		<Button variant="outlined" {disabled} onclick={onInstall}
-			>{hostT('plugins.action.update')}</Button
-		>
+		<Button variant="outlined" {disabled} onclick={onInstall}>
+			{hostT('plugins.action.update')}
+		</Button>
 	{:else if installed}
 		<span
 			class="text-label-large inline-flex h-7 min-h-7 min-w-24 shrink-0 items-center justify-center gap-1 rounded-full border border-transparent bg-primary-container/50 px-2.5 text-primary"

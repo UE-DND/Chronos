@@ -137,9 +137,11 @@
 					<SelectableOption
 						name="current-timetable"
 						label={timetable.name}
-						description={switchingId === timetable.id
-							? hostT('common.switching')
-							: hostT('timetable.manage.courseCount', { count: timetable.courseCount })}
+						description={
+							switchingId === timetable.id
+								? hostT('common.switching')
+								: hostT('timetable.manage.courseCount', { count: timetable.courseCount })
+						}
 						selected={isActive}
 						disabled={busy}
 						onclick={() => handleSwitch(timetable.id)}
@@ -154,11 +156,13 @@
 	bind:open={deleteDialogOpen}
 	showHandle={false}
 	title={hostT('timetable.manage.delete.title')}
-	description={deleteTarget
-		? hostT('timetable.manage.delete.descNamed', {
-				name: deleteTarget.name
-			})
-		: hostT('timetable.manage.delete.descGeneric')}
+	description={
+		deleteTarget
+			? hostT('timetable.manage.delete.descNamed', {
+					name: deleteTarget.name
+				})
+			: hostT('timetable.manage.delete.descGeneric')
+	}
 >
 	{#snippet footer()}
 		<Button variant="text" disabled={busy} onclick={() => (deleteDialogOpen = false)}>

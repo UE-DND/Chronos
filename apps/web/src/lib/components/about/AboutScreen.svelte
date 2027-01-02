@@ -186,8 +186,7 @@
 
 	<footer class="copyright">
 		<p class="text-body-small text-supporting text-on-surface-variant">
-			© {formatCopyrightYearRange()}
-			{COPYRIGHT_HOLDER} ·
+			© {formatCopyrightYearRange()} {COPYRIGHT_HOLDER} ·
 			<a href={resolve('open-source-licenses/project')} class="license-link">
 				{PROJECT_LICENSE}
 			</a>

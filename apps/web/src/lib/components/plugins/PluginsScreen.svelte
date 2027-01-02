@@ -137,19 +137,18 @@
 		aria-labelledby="{instanceId}-{activeTab}"
 		class="flex flex-col gap-5"
 	>
-		{#if screen.state.installationFrozen}<p
-				role="status"
-				class="text-body-medium px-4 text-on-surface-variant"
-			>
+		{#if screen.state.installationFrozen}
+			<p role="status" class="text-body-medium px-4 text-on-surface-variant">
 				{hostT('plugins.update.locked')}
-			</p>{/if}
+			</p>
+		{/if}
 		{#if activeTab === 'installed'}
 			{#if screen.state.preinstallFailures.length}
 				<section class="ui-section">
 					{#each screen.state.preinstallFailures as [id, error] (id)}<p>{id}: {error}</p>{/each}
-					<Button onclick={() => screen.retryPreinstall()}
-						>{hostT('plugins.preinstall.retry')}</Button
-					>
+					<Button onclick={() => screen.retryPreinstall()}>
+						{hostT('plugins.preinstall.retry')}
+					</Button>
 				</section>
 			{/if}
 			{#if screen.state.activeInstallTasks.length > 0}
@@ -263,15 +262,17 @@
 												variant="outlined"
 												disabled={isBusy || screen.state.installationFrozen}
 												onclick={() => screen.confirmCompatibility(record.manifest.id)}
-												>{hostT('plugins.action.confirmCompatibility')}</Button
 											>
+												{hostT('plugins.action.confirmCompatibility')}
+											</Button>
 										{:else if update.status !== 'downloading'}
 											<Button
 												variant="outlined"
 												disabled={screen.state.installationFrozen}
 												onclick={() => screen.retryPendingUpdates()}
-												>{hostT('plugins.action.retry')}</Button
 											>
+												{hostT('plugins.action.retry')}
+											</Button>
 										{/if}
 									{/if}
 									{#if record.manifest.configSchema}
@@ -383,9 +384,9 @@
 												{#if manifest.author || manifest.downloadSizeBytes !== undefined}
 													<div class="mt-1 flex flex-wrap items-center gap-1">
 														{#if manifest.author}
-															<span class="text-caption text-on-surface-variant/70"
-																>by {manifest.author}</span
-															>
+															<span class="text-caption text-on-surface-variant/70">
+																by {manifest.author}
+															</span>
 														{/if}
 														{#if manifest.downloadSizeBytes !== undefined}
 															<span

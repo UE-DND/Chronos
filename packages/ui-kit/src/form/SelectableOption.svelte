@@ -51,14 +51,16 @@
 		aria-describedby={description ? `${instanceId}-description` : undefined}
 	/>
 	<span class="flex flex-col justify-center">
-		<span id="{instanceId}-label" class="text-body-large font-semibold text-on-surface"
-			>{label}</span
-		>
+		<span id="{instanceId}-label" class="text-body-large font-semibold text-on-surface">
+			{label}
+		</span>
 		{#if description}
 			<span
 				id="{instanceId}-description"
-				class="text-body-small text-supporting mt-0.5 text-on-surface-variant">{description}</span
+				class="text-body-small text-supporting mt-0.5 text-on-surface-variant"
 			>
+				{description}
+			</span>
 		{/if}
 	</span>
 </label>

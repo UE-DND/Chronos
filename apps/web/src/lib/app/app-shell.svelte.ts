@@ -70,7 +70,7 @@ export function createAppShell() {
 	const hasWallpaper = $derived(Boolean(wallpaperUri));
 
 	const wallpaperColorsAvailable = $derived.by(() => {
-		void controller.slotVersion;
+		const _slotVersion = controller.slotVersion;
 		return (
 			canUseWallpaperColors(
 				engine,
@@ -140,8 +140,8 @@ export function createAppShell() {
 			});
 
 			$effect(() => {
-				void isDark;
-				void wallpaperUri;
+				const _isDark = isDark;
+				const _wallpaperUri = wallpaperUri;
 				untrack(() => coordinator.refresh());
 			});
 

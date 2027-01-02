@@ -205,7 +205,11 @@
 									{/if}
 								</div>
 
-								{#if (screen.scope === 'all' && entry.hit.timetableName) || entry.hit.course.location || entry.hit.course.teacher}
+								{#if
+									(screen.scope === 'all' && entry.hit.timetableName) ||
+									entry.hit.course.location ||
+									entry.hit.course.teacher
+								}
 									<div class="text-body-small mt-1 flex flex-col gap-1 text-on-surface-variant">
 										{#if screen.scope === 'all' && entry.hit.timetableName}
 											<p>{pt('screen.course.timetable', { name: entry.hit.timetableName })}</p>
@@ -224,16 +228,20 @@
 										aria-hidden="true"
 										class="text-caption grid size-5 shrink-0 place-items-center rounded-full tabular-nums"
 										style:background-color={paint.background}
-										style:color={paint.foreground}>{entry.hit.course.startPeriod}</span
+										style:color={paint.foreground}
 									>
+										{entry.hit.course.startPeriod}
+									</span>
 									{#if entry.hit.course.endPeriod !== entry.hit.course.startPeriod}
 										<span class="h-px w-2 bg-outline/50" aria-hidden="true"></span>
 										<span
 											aria-hidden="true"
 											class="text-caption grid size-5 shrink-0 place-items-center rounded-full tabular-nums"
 											style:background-color={paint.background}
-											style:color={paint.foreground}>{entry.hit.course.endPeriod}</span
+											style:color={paint.foreground}
 										>
+											{entry.hit.course.endPeriod}
+										</span>
 									{/if}
 								</div>
 							</div>
@@ -247,7 +255,8 @@
 									? 'opacity-60'
 									: ''}"
 								onclick={() =>
-									courseNavigation.openCourseDetail?.(entry.hit.course.id, entry.hit.timetableId)}
+									courseNavigation.openCourseDetail?.(entry.hit.course.id, entry.hit.timetableId)
+								}
 							>
 								{@render courseRowContent()}
 							</button>

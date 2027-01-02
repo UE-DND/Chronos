@@ -76,9 +76,9 @@
 			courseDisplayModels={preview.courseDisplayModels}
 			coursePalette={resolvedPalette}
 			paletteCourses={timetable.courses}
-			hasDynamicBackground={renderWallpaper
-				? hasDynamicBackground && Boolean(wallpaperUri)
-				: hasDynamicBackground}
+			hasDynamicBackground={
+				renderWallpaper ? hasDynamicBackground && Boolean(wallpaperUri) : hasDynamicBackground
+			}
 			layoutMode={prefs.timetableLayoutMode}
 			capsuleCornerStyle={prefs.capsuleCornerStyle}
 			{interactive}

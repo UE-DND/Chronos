@@ -128,8 +128,9 @@
 					<HighlightRow
 						icon={Update}
 						title={hostT('about.update.latest')}
-						subtitle={updateState.state.latestRelease.name ||
-							updateState.state.latestRelease.tagName}
+						subtitle={
+							updateState.state.latestRelease.name || updateState.state.latestRelease.tagName
+						}
 					/>
 					<HighlightRow
 						icon={CalendarMonthFill}
@@ -159,7 +160,11 @@
 						phase={updateState.state.installPhase ?? 'downloading'}
 						percent={updateState.state.installPercent}
 					/>
-					{#if updateMode === 'native-apk' && (updateState.state.installPhase === 'awaiting-permission' || updateState.state.installPhase === 'awaiting-confirmation')}
+					{#if
+						updateMode === 'native-apk' &&
+						(updateState.state.installPhase === 'awaiting-permission' ||
+							updateState.state.installPhase === 'awaiting-confirmation')
+					}
 						<Button
 							variant="filled"
 							class="mt-3 w-full"
@@ -177,7 +182,11 @@
 							{hostT('about.update.android.cancel')}
 						</Button>
 					{/if}
-					{#if updateMode === 'external-ipa' && (updateState.state.installPhase === 'downloading' || updateState.state.installPhase === 'verifying')}
+					{#if
+						updateMode === 'external-ipa' &&
+						(updateState.state.installPhase === 'downloading' ||
+							updateState.state.installPhase === 'verifying')
+					}
 						<Button
 							variant="outlined"
 							class="mt-3 w-full"

@@ -34,7 +34,7 @@ export function createPluginUiProps(
 	pluginId: string,
 	options: { active?: boolean; viewId?: string; edgeActions?: EdgeBarActionsController } = {}
 ): PluginUiProps | undefined {
-	void controller.slotVersion;
+	const _slotVersion = controller.slotVersion;
 	let context: ChronosContext;
 	try {
 		context = controller.getPluginContext(pluginId);

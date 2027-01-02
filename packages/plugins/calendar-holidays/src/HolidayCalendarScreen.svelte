@@ -164,9 +164,9 @@
 					<ul class="divide-y divide-outline/10">
 						{#each group.items as holiday (holiday.date)}
 							<li class="py-3">
-								<span class="text-body-medium text-on-surface"
-									>{formatHolidayRow(holiday, appLocaleToBcp47(ui.current.locale))}</span
-								>
+								<span class="text-body-medium text-on-surface">
+									{formatHolidayRow(holiday, appLocaleToBcp47(ui.current.locale))}
+								</span>
 							</li>
 						{/each}
 					</ul>

@@ -162,13 +162,17 @@ Within the template, snippets are values just like any other. As such, they can 
 <table>
 	{#if header}
 		<thead>
-			<tr>{@render header()}</tr>
+			<tr>
+				{@render header()}
+			</tr>
 		</thead>
 	{/if}
 
 	<tbody>
 		{#each data as d}
-			<tr>{@render row(d)}</tr>
+			<tr>
+				{@render row(d)}
+			</tr>
 		{/each}
 	</tbody>
 </table>
@@ -238,13 +242,17 @@ As an authoring convenience, snippets declared directly _inside_ a component imp
 <table>
 	{#if header}
 		<thead>
-			<tr>{@render header()}</tr>
+			<tr>
+				{@render header()}
+			</tr>
 		</thead>
 	{/if}
 
 	<tbody>
 		{#each data as d}
-			<tr>{@render row(d)}</tr>
+			<tr>
+				{@render row(d)}
+			</tr>
 		{/each}
 	</tbody>
 </table>

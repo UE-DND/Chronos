@@ -97,8 +97,10 @@
 				onclick={() => {
 					const id = pluginId;
 					void loadConfig(id, () => open && pluginId === id);
-				}}>{hostT('common.retry')}</Button
+				}}
 			>
+				{hostT('common.retry')}
+			</Button>
 		{:else if Object.keys(schema).length > 0}
 			<SchemaForm
 				{schema}

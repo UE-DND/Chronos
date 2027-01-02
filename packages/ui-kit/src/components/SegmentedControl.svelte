@@ -60,7 +60,9 @@
 		<div
 			class="ui-segmented-thumb"
 			style:left="calc({trackPadding} + {safeIndex} * ((100% - {trackPadding} * 2) / {segmentCount}))"
-			style:right="calc({trackPadding} + {segmentCount - safeIndex - 1} * ((100% - {trackPadding} * 2)
+			style:right="calc({trackPadding} + {segmentCount -
+			safeIndex -
+			1} * ((100% - {trackPadding} * 2)
 			/ {segmentCount}))"
 			style:transition={animateThumb ? undefined : 'none'}
 			{@attach attachThumb}

@@ -25,7 +25,7 @@ export function configureHostI18n(options: {
 }
 
 export function hostT(key: HostMessageKey, params?: Record<string, unknown>): string {
-	void localeVersion;
+	const _localeVersion = localeVersion;
 	const engine = untrack(getAppEngine);
 	registerHostLocaleSyncIfAvailable(engine, engine.locale);
 	return engine.translateForPlugin(HOST_UI_PLUGIN_ID, key, params);

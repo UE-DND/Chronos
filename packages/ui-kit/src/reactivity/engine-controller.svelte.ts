@@ -159,7 +159,7 @@ export class ReactiveChronosController implements ChronosUiController {
 	): ChronosContext => this.engine.getPluginContextForSlot(slotName, slotId);
 
 	getSlots<K extends keyof StandardSlotMap>(slotName: K): Array<StandardSlotMap[K]> {
-		void this.slotVersion;
+		const _slotVersion = this.slotVersion;
 		return this.engine.slots.get(slotName);
 	}
 
@@ -167,7 +167,7 @@ export class ReactiveChronosController implements ChronosUiController {
 		slotName: K,
 		id: string
 	): StandardSlotMap[K] | undefined {
-		void this.slotVersion;
+		const _slotVersion = this.slotVersion;
 		return this.engine.slots.getSlotItem(slotName, id);
 	}
 
@@ -175,12 +175,12 @@ export class ReactiveChronosController implements ChronosUiController {
 		slotName: K,
 		slotId: string
 	): string | undefined {
-		void this.slotVersion;
+		const _slotVersion = this.slotVersion;
 		return this.engine.slots.resolveOwner(slotName, slotId);
 	}
 
 	resolveHolidays(timetable: ReadonlyTimetable) {
-		void this.calendarRevision;
+		const _calendarRevision = this.calendarRevision;
 		return this.engine.resolveHolidays(timetable);
 	}
 
@@ -261,7 +261,7 @@ export class ReactiveChronosController implements ChronosUiController {
 	}
 
 	translatePlugin(pluginId: string, key: string, params?: Record<string, unknown>): string {
-		void this.slotVersion;
+		const _slotVersion = this.slotVersion;
 		return this.engine.translateForPlugin(pluginId, key, params);
 	}
 

@@ -67,7 +67,8 @@
 									? undefined
 									: Number(e.currentTarget.value)
 								: e.currentTarget.value
-						)}
+						)
+					}
 				/>
 			{:else if field.type === 'boolean'}
 				<Checkbox

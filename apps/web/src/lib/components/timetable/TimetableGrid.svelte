@@ -699,9 +699,9 @@
 							class="absolute box-border overflow-hidden transition-transform duration-200 ease-out {isConcealed
 								? 'opacity-0'
 								: ''}"
-							style:visibility={placements.visible && !placements.visible.has(item)
-								? 'hidden'
-								: undefined}
+							style:visibility={
+								placements.visible && !placements.visible.has(item) ? 'hidden' : undefined
+							}
 							style:top="calc((var(--row-height) * {item.geometry.startPeriod - 1}))"
 							style:left="{item.geometry.leftPercent}%"
 							style:width="{item.geometry.widthPercent}%"

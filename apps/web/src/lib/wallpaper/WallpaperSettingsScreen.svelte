@@ -204,9 +204,11 @@
 				title={hostT(`wallpaper.source.${mode}`)}
 				aria-disabled={disabled}
 				style={disabled ? 'opacity: 0.5; cursor: not-allowed;' : undefined}
-				supporting={mode === 'theme' && !selectedTheme?.wallpaper
-					? hostT('wallpaper.source.themeEmpty')
-					: undefined}
+				supporting={
+					mode === 'theme' && !selectedTheme?.wallpaper
+						? hostT('wallpaper.source.themeEmpty')
+						: undefined
+				}
 			>
 				{#snippet trailing()}
 					<Radio

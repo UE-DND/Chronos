@@ -95,7 +95,8 @@
 						<p class="text-body-medium text-on-surface">{entry.message}</p>
 						{#if entry.stack}
 							<pre
-								class="text-body-small text-supporting mt-2 max-h-40 overflow-auto font-mono whitespace-pre-wrap text-on-surface-variant">{entry.stack}</pre>
+								class="text-body-small text-supporting mt-2 max-h-40 overflow-auto font-mono whitespace-pre-wrap text-on-surface-variant"
+								>{entry.stack}</pre>
 						{/if}
 					</div>
 					<button

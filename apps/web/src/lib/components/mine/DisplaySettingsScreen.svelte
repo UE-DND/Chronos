@@ -174,8 +174,10 @@
 			<div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
 				<span
 					class="flex h-11 min-h-[44px] items-center text-sm font-semibold text-on-surface-variant"
-					aria-hidden="true">A</span
+					aria-hidden="true"
 				>
+					A
+				</span>
 				<div class="relative min-w-0 pb-5">
 					<input
 						id="font-size-slider"
@@ -204,8 +206,9 @@
 								{#if scale === 1}
 									<span
 										class="text-body-small text-supporting absolute top-2 whitespace-nowrap text-on-surface-variant"
-										>{hostT('display.font.standard')}</span
 									>
+										{hostT('display.font.standard')}
+									</span>
 								{/if}
 							</div>
 						{/each}
@@ -219,8 +222,10 @@
 				</div>
 				<span
 					class="flex h-11 min-h-[44px] items-center text-[2.5rem] leading-none text-on-surface-variant"
-					aria-hidden="true">A</span
+					aria-hidden="true"
 				>
+					A
+				</span>
 			</div>
 		</div>
 	</MineSection>
@@ -231,9 +236,11 @@
 			<MineRow
 				label={true}
 				title={option.label}
-				supporting={compactLandscape && option.mode === 'compact'
-					? hostT('display.layout.compact.landscapeUnavailable')
-					: option.description}
+				supporting={
+					compactLandscape && option.mode === 'compact'
+						? hostT('display.layout.compact.landscapeUnavailable')
+						: option.description
+				}
 				aria-disabled={compactLandscape && option.mode === 'compact'}
 			>
 				{#snippet trailing()}

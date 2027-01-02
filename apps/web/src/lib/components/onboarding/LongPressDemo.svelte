@@ -71,9 +71,9 @@
 			/>
 		{:else}
 			<div class="toolbar-view flex h-full items-center justify-around">
-				<span class="rounded-full bg-primary-container px-5 py-1 text-on-primary-container"
-					><CalendarMonthFill class="size-6" /></span
-				>
+				<span class="rounded-full bg-primary-container px-5 py-1 text-on-primary-container">
+					<CalendarMonthFill class="size-6" />
+				</span>
 				<Person class="size-6 text-on-surface-variant" />
 			</div>
 		{/if}
