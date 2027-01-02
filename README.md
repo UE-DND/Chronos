@@ -45,8 +45,6 @@ Chronos 的核心功能仅为查看、管理与分享课表。另外，您可在
 
 ### 重庆理工大学 Profile
 
-PWA 应用：<https://timetable.uednd.tech/>
-
 支持以下与教务系统相关的导入方式：
 
 #### 知行理工
