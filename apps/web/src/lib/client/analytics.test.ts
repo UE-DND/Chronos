@@ -11,8 +11,7 @@ const envState = vi.hoisted(() => ({
 }));
 
 const analyticsContext = vi.hoisted(() => ({
-	profile: 'chronos-default',
-	platform: 'web'
+	profile: 'chronos-default'
 }));
 
 const mockAndroidAnalytics = vi.hoisted(() => ({
@@ -64,13 +63,6 @@ vi.mock('#lib/boot/profile-registry.ts', () => ({
 	resolveActiveProfile: () => ({ profileId: analyticsContext.profile })
 }));
 
-vi.mock('#lib/platform/host-platform.ts', () => ({
-	getHostPlatform: () => ({
-		platformType: analyticsContext.platform,
-		analytics: analyticsContext.platform === 'android' ? mockAndroidAnalytics : undefined
-	})
-}));
-
 function configureWebFirebase() {
 	Object.assign(envState, {
 		PUBLIC_FIREBASE_API_KEY: 'public-api-key',
@@ -83,13 +75,19 @@ function configureWebFirebase() {
 	});
 }
 
+async function bindWebAnalytics() {
+	const analytics = await import('./analytics');
+	const port = new analytics.AnalyticsSession();
+	const unbind = port.bind({ platformType: 'web' });
+	return { ...analytics, port, unbind };
+}
+
 describe('analytics', () => {
 	beforeEach(() => {
 		vi.resetModules();
 		vi.clearAllMocks();
 		Object.keys(envState).forEach((key) => ((envState as Record<string, string>)[key] = ''));
 		analyticsContext.profile = 'chronos-default';
-		analyticsContext.platform = 'web';
 		vi.stubEnv('DEV', false);
 		vi.stubEnv('MODE', 'production');
 		firebaseApp.getApps.mockReturnValue([]);
@@ -101,7 +99,7 @@ describe('analytics', () => {
 	});
 
 	it('does not initialize or send events without Firebase configuration', async () => {
-		const { setAnalyticsCollectionEnabled, trackEvent } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled, trackEvent } = await bindWebAnalytics();
 
 		expect(() => setAnalyticsCollectionEnabled(true)).not.toThrow();
 		expect(() => trackEvent('onboarding_skip')).not.toThrow();
@@ -111,7 +109,7 @@ describe('analytics', () => {
 
 	it('initializes Firebase Web and enables collection when configured', async () => {
 		configureWebFirebase();
-		const { setAnalyticsCollectionEnabled } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled } = await bindWebAnalytics();
 
 		setAnalyticsCollectionEnabled(true);
 
@@ -135,7 +133,7 @@ describe('analytics', () => {
 
 	it('flushes queued events with Chronos profile and platform properties', async () => {
 		configureWebFirebase();
-		const { setAnalyticsCollectionEnabled, trackEvent } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled, trackEvent } = await bindWebAnalytics();
 
 		setAnalyticsCollectionEnabled(true);
 		trackEvent('share_link_decode_success');
@@ -154,10 +152,10 @@ describe('analytics', () => {
 
 	it('normalizes plugin event names and forces profile/platform properties', async () => {
 		configureWebFirebase();
-		const { setAnalyticsCollectionEnabled, captureAnalyticsEvent } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled, port } = await bindWebAnalytics();
 
 		setAnalyticsCollectionEnabled(true);
-		captureAnalyticsEvent('plugin.tool-wallpaper.pick', {
+		port.track('plugin.tool-wallpaper.pick', {
 			source: 'plugin',
 			bad: { nested: 'value' },
 			chronos_profile: 'spoofed-profile',
@@ -190,23 +188,11 @@ describe('analytics', () => {
 		});
 	});
 
-	it('classifies Android profile events consistently', async () => {
-		analyticsContext.profile = 'chronos-cqut-offline';
-		analyticsContext.platform = 'android';
-		const { buildAnalyticsProperties } = await import('./analytics');
-
-		expect(buildAnalyticsProperties({ action: 'create' })).toEqual({
-			action: 'create',
-			chronos_profile: 'chronos-cqut-offline',
-			chronos_platform: 'android'
-		});
-		expect(firebaseApp.initializeApp).not.toHaveBeenCalled();
-	});
-
 	it('uses host platform analytics adapter on Android', async () => {
 		analyticsContext.profile = 'chronos-cqut-offline';
-		analyticsContext.platform = 'android';
-		const { setAnalyticsCollectionEnabled, trackEvent } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled, trackEvent, AnalyticsSession } =
+			await import('./analytics');
+		new AnalyticsSession().bind({ platformType: 'android', analytics: mockAndroidAnalytics });
 
 		setAnalyticsCollectionEnabled(true);
 		trackEvent('onboarding_skip');
@@ -225,22 +211,92 @@ describe('analytics', () => {
 		expect(firebaseWebAnalytics.initializeAnalytics).not.toHaveBeenCalled();
 	});
 
-	it('routes trackEvent through the bound analytics port', async () => {
-		const { trackEvent, bindAnalyticsPort } = await import('./analytics');
-		const track = vi.fn();
-		bindAnalyticsPort({ track });
+	it('isolates pending Web initialization and stale plugin events from a new native session', async () => {
+		configureWebFirebase();
+		const { port, unbind, AnalyticsSession, setAnalyticsCollectionEnabled, trackEvent } =
+			await bindWebAnalytics();
+		const check = Promise.withResolvers<boolean>();
+		const started = Promise.withResolvers<void>();
+		firebaseWebAnalytics.isSupported.mockImplementationOnce(() => {
+			started.resolve();
+			return check.promise;
+		});
+		setAnalyticsCollectionEnabled(true);
+		port.track('old_queued');
+		await started.promise;
+		unbind();
 
-		trackEvent('course_save', { source: 'test' });
-
-		expect(track).toHaveBeenCalledWith('course_save', { source: 'test' });
+		const native = new AnalyticsSession();
+		native.bind({ platformType: 'android', analytics: mockAndroidAnalytics });
+		trackEvent('onboarding_skip');
+		setAnalyticsCollectionEnabled(true);
+		trackEvent('course_save');
+		port.track('stale_plugin_event');
+		unbind();
+		check.resolve(true);
+		await check.promise;
+		await Promise.resolve();
+		native.track('plugin.tool.pick');
+		expect(firebaseWebAnalytics.initializeAnalytics).not.toHaveBeenCalled();
 		expect(firebaseWebAnalytics.logEvent).not.toHaveBeenCalled();
+		const properties = { chronos_profile: 'chronos-default', chronos_platform: 'android' };
+		expect(mockAndroidAnalytics.logEvent.mock.calls).toEqual([
+			['course_save', properties],
+			['plugin_tool_pick', properties]
+		]);
+	});
+
+	it('disables an initialized native client and starts a new session without inherited consent', async () => {
+		configureWebFirebase();
+		const { AnalyticsSession, setAnalyticsCollectionEnabled, trackEvent } =
+			await import('./analytics');
+		const unbind = new AnalyticsSession().bind({
+			platformType: 'android',
+			analytics: mockAndroidAnalytics
+		});
+		setAnalyticsCollectionEnabled(true);
+		await Promise.resolve();
+		trackEvent('course_save');
+		unbind();
+		expect(mockAndroidAnalytics.setEnabled).toHaveBeenLastCalledWith(false);
+		await bindWebAnalytics();
+		trackEvent('onboarding_skip');
+		setAnalyticsCollectionEnabled(true);
+		trackEvent('share_link_decode_success');
+		await vi.waitFor(() => {
+			expect(firebaseWebAnalytics.logEvent.mock.calls).toEqual([
+				[
+					expect.anything(),
+					'share_link_decode_success',
+					{ chronos_profile: 'chronos-default', chronos_platform: 'web' }
+				]
+			]);
+		});
+		expect(mockAndroidAnalytics.logEvent.mock.calls).toEqual([
+			['course_save', { chronos_profile: 'chronos-default', chronos_platform: 'android' }]
+		]);
+	});
+
+	it('drops native events if consent ends before the adapter is ready', async () => {
+		const { AnalyticsSession, setAnalyticsCollectionEnabled, trackEvent } =
+			await import('./analytics');
+		const ready = Promise.withResolvers<void>();
+		mockAndroidAnalytics.setEnabled.mockReturnValueOnce(ready.promise);
+		new AnalyticsSession().bind({ platformType: 'android', analytics: mockAndroidAnalytics });
+		setAnalyticsCollectionEnabled(true);
+		trackEvent('course_save');
+		setAnalyticsCollectionEnabled(false);
+		ready.resolve();
+		await ready.promise;
+		expect(mockAndroidAnalytics.setEnabled).toHaveBeenLastCalledWith(false);
+		expect(mockAndroidAnalytics.logEvent).not.toHaveBeenCalled();
 	});
 
 	it('does not initialize or queue events until collection is enabled', async () => {
 		configureWebFirebase();
-		const { captureAnalyticsEvent, setAnalyticsCollectionEnabled } = await import('./analytics');
+		const { port, setAnalyticsCollectionEnabled } = await bindWebAnalytics();
 
-		captureAnalyticsEvent('before_consent');
+		port.track('before_consent');
 		expect(firebaseWebAnalytics.setAnalyticsCollectionEnabled).not.toHaveBeenCalled();
 
 		setAnalyticsCollectionEnabled(true);
@@ -255,26 +311,30 @@ describe('analytics', () => {
 
 	it('stops collection and drops queued and future events when consent is withdrawn', async () => {
 		configureWebFirebase();
-		const { captureAnalyticsEvent, setAnalyticsCollectionEnabled } = await import('./analytics');
+		const { port, setAnalyticsCollectionEnabled } = await bindWebAnalytics();
 
 		setAnalyticsCollectionEnabled(true);
-		captureAnalyticsEvent('queued_event');
+		port.track('queued_event');
 		setAnalyticsCollectionEnabled(false);
-
+		port.track('after_opt_out');
+		setAnalyticsCollectionEnabled(true);
+		port.track('after_opt_in');
 		await vi.waitFor(() => {
-			expect(firebaseWebAnalytics.setAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(
-				expect.anything(),
-				false
-			);
+			expect(firebaseWebAnalytics.logEvent.mock.calls.map((args) => args[1])).toEqual([
+				'after_opt_in'
+			]);
 		});
-		captureAnalyticsEvent('after_opt_out');
-		expect(firebaseWebAnalytics.logEvent).not.toHaveBeenCalled();
+		setAnalyticsCollectionEnabled(false);
+		expect(firebaseWebAnalytics.setAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(
+			expect.anything(),
+			false
+		);
 	});
 
 	it('keeps collection disabled in development builds', async () => {
 		configureWebFirebase();
 		vi.stubEnv('DEV', true);
-		const { setAnalyticsCollectionEnabled } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled } = await bindWebAnalytics();
 
 		setAnalyticsCollectionEnabled(true);
 		await Promise.resolve();
@@ -285,7 +345,7 @@ describe('analytics', () => {
 	it('keeps collection disabled in test mode even when a Firebase project is configured', async () => {
 		configureWebFirebase();
 		vi.stubEnv('MODE', 'test');
-		const { setAnalyticsCollectionEnabled } = await import('./analytics');
+		const { setAnalyticsCollectionEnabled } = await bindWebAnalytics();
 
 		setAnalyticsCollectionEnabled(true);
 		await Promise.resolve();

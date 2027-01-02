@@ -13,7 +13,7 @@ import {
 	type OfficialPluginService
 } from '#lib/services/official-plugins/official-plugin-service.ts';
 import { snackbar } from '#lib/components/ui/snackbar-state.svelte.ts';
-import { bindAnalyticsPort, trackEvent } from '#lib/client/analytics.ts';
+import { trackEvent } from '#lib/client/analytics.ts';
 import { deploymentHasServerPlugins } from '#lib/boot/plugin-proxy-meta.generated.ts';
 import { enStartup, zhCnStartup } from '#lib/i18n/host-messages/startup.ts';
 import { HOST_UI_PLUGIN_ID } from '#lib/i18n/host-messages/meta.ts';
@@ -29,7 +29,7 @@ import {
 	type CoursePaletteRef
 } from '#lib/services/course-presentation-port.ts';
 
-function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions): ChronosEngine {
+function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions) {
 	const hostPlatform = getHostPlatform();
 	const env = createWebChronosEnv({
 		...options,
@@ -46,7 +46,6 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 			}
 		}
 	});
-	bindAnalyticsPort(env.analytics);
 	const initialLocale = detectSystemAppLocale();
 	const engine = new ChronosEngine({
 		env,
@@ -63,7 +62,7 @@ function createEngine(paletteRef: CoursePaletteRef, options?: WebProviderOptions
 		});
 	}
 	env.coursePresentation = createWebCoursePresentationPort(paletteRef, () => engine);
-	return engine;
+	return { engine, unbindAnalytics: env.analytics.bind(hostPlatform) };
 }
 
 function applyThemeFromPreferences(engine: ChronosEngine): void {
@@ -90,7 +89,9 @@ class HostBootstrapSession {
 	private ensureEngine(options?: WebProviderOptions): ChronosEngine {
 		this.assertActive();
 		if (!this.engine) {
-			this.engine = createEngine(this.palette, options);
+			const { engine, unbindAnalytics } = createEngine(this.palette, options);
+			this.engine = engine;
+			this.addShutdownCleanup(unbindAnalytics);
 			this.plugins = createOfficialPluginService(this.engine, options?.database);
 		}
 		return this.engine;

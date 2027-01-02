@@ -10,9 +10,8 @@ import { WebHttpProxyProvider } from './web-http';
 import { PluginProxyHttpAdapter } from './plugin-proxy-http';
 import { WebErrorCaptureProvider } from './web-error-capture';
 import { PUBLIC_CHRONOS_SHARE_IMPORT_URL } from '$app/env/public';
-import { captureAnalyticsEvent } from '#lib/client/analytics.ts';
+import { AnalyticsSession } from '#lib/client/analytics.ts';
 import type {
-	IAnalyticsService,
 	ICoursePresentationService,
 	IHostNavigation,
 	IHttpService,
@@ -30,13 +29,6 @@ export class WebRuntimeProvider implements IRuntimeService {
 		const bytes = typeof data === 'string' ? utf8Encoder.encode(data) : data;
 		const hashBuffer = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer);
 		return Array.from(new Uint8Array(hashBuffer), (b) => b.toString(16).padStart(2, '0')).join('');
-	}
-}
-
-/** Bridges custom engine and plugin telemetry events to Firebase Analytics. */
-export class WebAnalyticsProvider implements IAnalyticsService {
-	track(event: string, properties?: Record<string, unknown>): void {
-		captureAnalyticsEvent(event, properties);
 	}
 }
 
@@ -87,7 +79,7 @@ export function createWebProviders(options?: WebProviderOptions) {
 		),
 		http,
 		runtime: new WebRuntimeProvider(),
-		analytics: new WebAnalyticsProvider(),
+		analytics: new AnalyticsSession(),
 		errorCapture: new WebErrorCaptureProvider()
 	};
 }
