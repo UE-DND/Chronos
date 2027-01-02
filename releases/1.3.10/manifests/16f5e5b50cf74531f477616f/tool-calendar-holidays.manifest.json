@@ -1,0 +1,25 @@
+{
+	"id": "tool-calendar-holidays",
+	"name": {
+		"zh-CN": "法定节假日",
+		"en": "Public Holidays"
+	},
+	"version": "1.3.10",
+	"description": {
+		"zh-CN": "在课表中展示法定节假日",
+		"en": "Show public holidays on the timetable"
+	},
+	"author": "Chronos",
+	"type": "tool",
+	"bundleFormat": "esm",
+	"toolGroup": "utility",
+	"allowedDomains": [
+		"fastly.jsdelivr.net",
+		"raw.githubusercontent.com"
+	],
+	"downloadSizeBytes": 107278,
+	"bundleUrl": "../../bundles/tool-calendar-holidays/16f5e5b50cf74531f477616f/bundle.js",
+	"sha256": "1f667665df04bc472f4becc2448d11138786e2b7e29f1747c316463bda529321",
+	"cssUrl": "../../bundles/tool-calendar-holidays/16f5e5b50cf74531f477616f/bundle.css",
+	"cssSha256": "082ff3d66a4c9000e1b01341a9a720dbdebba66a19e1f7f44c62bc95def88515"
+}
