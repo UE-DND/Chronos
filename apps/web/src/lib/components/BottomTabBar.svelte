@@ -12,7 +12,13 @@
 	import type { ShellTabController } from '#lib/shell/shell-tab.svelte.ts';
 	import { getAppController, getAppEngine } from '#lib/services/app-engine.ts';
 
-	import { resolveShellIcon, shellIconSizeClass } from '#lib/shell/resolve-shell-icon.ts';
+	import {
+		CORE_TAB_ICON_MAP,
+		extractRegistryIconId,
+		resolveShellIconFromMap,
+		shellIconSizeClass,
+		type ShellIconMap
+	} from '#lib/shell/tab-bar-icons.ts';
 	import ShellSvgIcon from '#lib/shell/ShellSvgIcon.svelte';
 	import { haptic } from '#lib/haptic/haptic.ts';
 	import { getNavigableTabs } from '#lib/shell/resolve-navigation-tab.ts';
@@ -33,9 +39,45 @@
 	const hasTimetable = $derived(Boolean(timetableScreen.state.currentTimetable));
 
 	let layoutOptionsSheet = $state(false);
-	let LayoutOptionsSheet = $state<typeof import('./timetable/LayoutOptionsSheet.svelte').default>();
+	let LayoutOptionsSheet =
+		$state.raw<typeof import('./timetable/LayoutOptionsSheet.svelte').default>();
+	let extendedIconMap = $state.raw<ShellIconMap | null>(null);
+	const iconMap = $derived<ShellIconMap>(extendedIconMap ?? CORE_TAB_ICON_MAP);
+
 	$effect(() => {
 		if (!isEditing) layoutOptionsSheet = false;
+	});
+
+	function getTabIconRef(tab: BottomTabSlotContribution, active: boolean) {
+		const engine = getAppEngine();
+		const iconThemeId = controller.activeIconThemeId;
+		const iconTheme =
+			iconThemeId !== HOST_DEFAULT_ICON_THEME_ID
+				? engine.iconThemes.getIconTheme(iconThemeId)
+				: undefined;
+		const iconOverride = iconTheme?.bottomTabIcons?.[tab.id];
+
+		return active
+			? (iconOverride?.iconFill ?? iconOverride?.icon ?? tab.iconFill ?? tab.icon)
+			: (iconOverride?.icon ?? tab.icon);
+	}
+
+	const needsExtendedIcons = $derived.by(() => {
+		if (extendedIconMap) return false;
+		for (const tab of displayedTabs) {
+			for (const active of [false, true]) {
+				const id = extractRegistryIconId(getTabIconRef(tab, active));
+				if (id && !Object.hasOwn(CORE_TAB_ICON_MAP, id)) return true;
+			}
+		}
+		return false;
+	});
+
+	$effect(() => {
+		if (!needsExtendedIcons || extendedIconMap) return;
+		void import('#lib/boot/mine-icons.ts').then((module) => {
+			extendedIconMap = module.SHELL_ICON_MAP;
+		});
 	});
 
 	async function openLayout() {
@@ -50,19 +92,7 @@
 	}
 
 	function resolveTabIcon(tab: BottomTabSlotContribution, active: boolean) {
-		const engine = getAppEngine();
-		const iconThemeId = controller.activeIconThemeId;
-		const iconTheme =
-			iconThemeId !== HOST_DEFAULT_ICON_THEME_ID
-				? engine.iconThemes.getIconTheme(iconThemeId)
-				: undefined;
-		const iconOverride = iconTheme?.bottomTabIcons?.[tab.id];
-
-		const iconRef = active
-			? (iconOverride?.iconFill ?? iconOverride?.icon ?? tab.iconFill ?? tab.icon)
-			: (iconOverride?.icon ?? tab.icon);
-
-		return resolveShellIcon(iconRef);
+		return resolveShellIconFromMap(getTabIconRef(tab, active), iconMap);
 	}
 
 	function handleTabClick(event: MouseEvent, tab: BottomTabSlotContribution) {
