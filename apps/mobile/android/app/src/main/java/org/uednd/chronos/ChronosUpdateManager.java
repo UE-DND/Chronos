@@ -1,5 +1,6 @@
 package org.uednd.chronos;
 
+import android.app.Application;
 import android.app.DownloadManager;
 import android.app.PendingIntent;
 import android.app.job.JobInfo;
@@ -32,7 +33,7 @@ final class ChronosUpdateManager {
     static final int JOB_ID = 0x434852;
     private static final String HOST_PATH = "assets/public/version.json";
     private static ChronosUpdateManager instance;
-    private final Context context;
+    private final Application context;
     private final AtomicFile store;
     private final DownloadManager downloads;
     private final JobScheduler jobs;
@@ -42,10 +43,10 @@ final class ChronosUpdateManager {
     private Intent confirmation;
 
     static synchronized ChronosUpdateManager get(Context context) {
-        if (instance == null) instance = new ChronosUpdateManager(context.getApplicationContext());
+        if (instance == null) instance = new ChronosUpdateManager((Application) context.getApplicationContext());
         return instance;
     }
-    private ChronosUpdateManager(Context context) {
+    private ChronosUpdateManager(Application context) {
         this.context = context;
         downloads = context.getSystemService(DownloadManager.class);
         jobs = context.getSystemService(JobScheduler.class);
@@ -183,7 +184,7 @@ final class ChronosUpdateManager {
         return snapshot();
     }
     boolean hasInstallPermission() {
-        return Build.VERSION.SDK_INT < 26 || context.getPackageManager().canRequestPackageInstalls();
+        return context.getPackageManager().canRequestPackageInstalls();
     }
     synchronized void permissionReturned() {
         if (phase().equals("awaiting-permission") && hasInstallPermission()) {
@@ -275,7 +276,7 @@ final class ChronosUpdateManager {
                 // An interrupted staging session contains no committed installation.
                 int session = record.optInt("sessionId", -1);
                 PackageInstaller.SessionInfo info = installer.getSessionInfo(session);
-                if (info != null && isSessionSealed(info)) {
+                if (info != null && info.isSealed()) {
                     put("committed", true); transition("installing", null);
                 } else {
                     abandon(); schedule();
@@ -283,7 +284,7 @@ final class ChronosUpdateManager {
             } else if (phase().equals("installing") && !processing.get()) {
                 PackageInstaller.SessionInfo info = installer.getSessionInfo(record.optInt("sessionId", -1));
                 if (info == null) transition("failed", "install_failed");
-                else if (!isSessionSealed(info)) { abandon(); transition("verifying", null); schedule(); }
+                else if (!info.isSealed()) { abandon(); transition("verifying", null); schedule(); }
             } else if (phase().equals("awaiting-permission") && hasInstallPermission()) {
                 prepare(record.optBoolean("privateReady") && privateApk().isFile());
             } else if (phase().equals("awaiting-confirmation") && installer.getSessionInfo(record.optInt("sessionId", -1)) == null) {
@@ -304,14 +305,6 @@ final class ChronosUpdateManager {
     }
     synchronized Intent pendingConfirmation() { return confirmation; }
     synchronized void confirmationLaunched() { confirmation = null; }
-    private boolean isSessionSealed(PackageInstaller.SessionInfo info) throws IOException {
-        if (Build.VERSION.SDK_INT >= 26) return info.isSealed();
-        try (PackageInstaller.Session session = installer.openSession(info.getSessionId())) {
-            // Android 7 rejects even this read-only query after commit seals a session.
-            try { session.getNames(); return false; }
-            catch (SecurityException sealed) { return true; }
-        }
-    }
     synchronized JSONObject cancel() {
         if (active() && !record.optBoolean("committed")) {
             transition("canceled", null); cleanup(false);
@@ -424,7 +417,7 @@ final class ChronosUpdateManager {
                     try { session.commit(pending.getIntentSender()); }
                     catch (Exception error) {
                         PackageInstaller.SessionInfo info = installer.getSessionInfo(sessionId);
-                        if (info == null || !isSessionSealed(info)) put("committed", false);
+                        if (info == null || !info.isSealed()) put("committed", false);
                         throw error;
                     }
                 }

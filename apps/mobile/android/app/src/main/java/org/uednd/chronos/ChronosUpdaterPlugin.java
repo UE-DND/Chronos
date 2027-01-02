@@ -2,7 +2,6 @@ package org.uednd.chronos;
 
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -49,7 +48,7 @@ public class ChronosUpdaterPlugin extends Plugin {
         call.reject(code, code, error);
     }
     private void openPermission() {
-        if (Build.VERSION.SDK_INT >= 26 && !manager().hasInstallPermission()) {
+        if (!manager().hasInstallPermission()) {
             getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + getContext().getPackageName())));
         }
