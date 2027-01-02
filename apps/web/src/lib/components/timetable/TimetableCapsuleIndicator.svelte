@@ -5,7 +5,7 @@
 	import {
 		applyScrollingDotTrackVisual,
 		calculateExpandedDotPitchPx,
-		calculateExpandedDots,
+		indicatorDotOpacity,
 		calculateExpandedTooltipOffsetX,
 		calculateScrollingDotTrack,
 		scrollingDotTrackNeedsStructureUpdate
@@ -67,8 +67,7 @@
 	const hasGlass = $derived(isExpanded || pagerPreviewActive || glassLingerActive);
 	let hasFinePointer = $state(false);
 	const isInteractive = $derived(hasGlass || hasFinePointer);
-	const indicatorWeek = $derived(gesture.isScrubbing ? gesture.scrubWeek : displayedWeek);
-	const ariaWeek = $derived(gesture.isScrubbing ? Math.round(gesture.scrubWeek) : displayedWeek);
+	const ariaWeek = $derived(gesture.isScrubbing ? gesture.scrubWeek : displayedWeek);
 	const isInterpolating = $derived(pagerPreviewActive);
 
 	let compactViewportEl = $state<HTMLDivElement | null>(null);
@@ -249,15 +248,6 @@
 		});
 	});
 
-	const expandedDots = $derived(
-		calculateExpandedDots({
-			startWeek,
-			endWeek,
-			currentWeek: indicatorWeek,
-			currentAcademicWeek: academicWeek
-		})
-	);
-
 	const expandedDotStyle = $derived.by(() => {
 		if (totalWeeks > 20) {
 			return { base: 3.5, gap: 0.25 };
@@ -361,10 +351,10 @@
 		style:gap={`${expandedDotStyle.gap}rem`}
 		aria-hidden="true"
 	>
-		{#each expandedDots as dot (dot.week)}
+		{#each screenState.weeks as week (week)}
 			<span
 				class="indicator-dot aspect-square rounded-full bg-on-surface"
-				style:opacity={dot.opacity}
+				style:opacity={indicatorDotOpacity(week, ariaWeek)}
 				style:width={`${expandedDotStyle.base}px`}
 				style:height={`${expandedDotStyle.base}px`}
 			></span>

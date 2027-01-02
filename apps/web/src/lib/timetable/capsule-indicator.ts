@@ -26,14 +26,18 @@ export interface CalculateScrollingDotTrackOptions {
 const INACTIVE_OPACITY = 0.4;
 const ACTIVE_OPACITY = 1.0;
 
-function createDot(week: number, displayedWeek: number, currentAcademicWeek: number): IndicatorDot {
+export function indicatorDotOpacity(week: number, displayedWeek: number): number {
 	const emphasis = Math.max(0, 1 - Math.abs(week - displayedWeek));
+	return INACTIVE_OPACITY + (ACTIVE_OPACITY - INACTIVE_OPACITY) * emphasis;
+}
+
+function createDot(week: number, displayedWeek: number, currentAcademicWeek: number): IndicatorDot {
 	return {
 		week,
 		active: week === Math.round(displayedWeek),
 		isCurrentWeek: week === currentAcademicWeek,
 		scale: 1.0,
-		opacity: INACTIVE_OPACITY + (ACTIVE_OPACITY - INACTIVE_OPACITY) * emphasis
+		opacity: indicatorDotOpacity(week, displayedWeek)
 	};
 }
 
@@ -111,24 +115,4 @@ export function calculateExpandedTooltipOffsetX(
 
 export function calculateExpandedDotPitchPx(base: number, gapRem: number): number {
 	return base + gapRem * 16;
-}
-
-export function calculateExpandedDots({
-	startWeek,
-	endWeek,
-	currentWeek,
-	currentAcademicWeek
-}: {
-	startWeek: number;
-	endWeek: number;
-	currentWeek: number;
-	currentAcademicWeek: number;
-}): IndicatorDot[] {
-	if (startWeek > endWeek) return [];
-	const clampedWeek = Math.max(startWeek, Math.min(endWeek, currentWeek));
-	const dots: IndicatorDot[] = [];
-	for (let week = startWeek; week <= endWeek; week += 1) {
-		dots.push(createDot(week, clampedWeek, currentAcademicWeek));
-	}
-	return dots;
 }
