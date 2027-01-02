@@ -2,7 +2,6 @@ import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 import { trackEvent } from '#lib/client/analytics.ts';
 import type { CourseDraft } from '#lib/models/drafts.ts';
 import { courseToDraft } from '#lib/timetable/timetable-mappers.ts';
-import { getAppController } from '#lib/services/app-engine.ts';
 import { snackbarKey } from '#lib/components/ui/snackbar-state.svelte.ts';
 import {
 	AcademicCalendarService,
@@ -53,7 +52,13 @@ function draftCourse(
 }
 
 export function createCourseEditor(
-	shell: AppShellController,
+	shell: {
+		state: Pick<AppShellController['state'], 'initialized'>;
+		controller: Pick<
+			AppShellController['controller'],
+			'currentTimetable' | 'todayIso' | 'saveCourse' | 'deleteCourse'
+		>;
+	},
 	getCourseId: () => string | null,
 	onDone: () => void | Promise<void>
 ) {
@@ -63,13 +68,13 @@ export function createCourseEditor(
 	let isSaving = $state(false);
 	let isDeleting = $state(false);
 	let newCourseId = '';
-	const controller = getAppController();
+	const { controller } = shell;
 	const calendarService = new AcademicCalendarService();
 
-	const timetable = $derived(shell.controller.currentTimetable);
+	const timetable = $derived(controller.currentTimetable);
 	const academicWeek = $derived(
 		timetable
-			? calendarService.calculateAcademicWeek(shell.controller.todayIso, timetable.academicConfig)
+			? calendarService.calculateAcademicWeek(controller.todayIso, timetable.academicConfig)
 			: null
 	);
 	const candidate = $derived(
@@ -91,7 +96,7 @@ export function createCourseEditor(
 
 	function syncFromRoute() {
 		const courseId = getCourseId();
-		const currentTimetable = shell.controller.currentTimetable;
+		const currentTimetable = controller.currentTimetable;
 		if (courseId && !currentTimetable) {
 			syncedCourseKey = null;
 			syncedTimetableId = null;
@@ -141,7 +146,7 @@ export function createCourseEditor(
 			!draft?.id ||
 			isSaving ||
 			isDeleting ||
-			shell.controller.currentTimetable?.id !== syncedTimetableId
+			controller.currentTimetable?.id !== syncedTimetableId
 		)
 			return;
 		isDeleting = true;

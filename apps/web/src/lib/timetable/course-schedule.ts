@@ -7,12 +7,10 @@ export type CourseScheduleDraft = Pick<
 	'recurrenceMode' | 'dayOfWeek' | 'startPeriod' | 'endPeriod' | 'selectedWeeks'
 >;
 
-export interface ResolvedCourseSchedule {
-	dayOfWeek: number;
-	startPeriod: number;
-	endPeriod: number;
-	weeks: number[];
-}
+export type ResolvedCourseSchedule = Pick<
+	Course,
+	'dayOfWeek' | 'startPeriod' | 'endPeriod' | 'weeks'
+>;
 
 function sortedUniqueWeeks(weeks: readonly number[]): number[] {
 	return [...new Set(weeks)].sort((left, right) => left - right);
@@ -30,14 +28,13 @@ export function createCourseScheduleDraft(): CourseScheduleDraft {
 
 export function courseScheduleFromCourse(course: DeepReadonly<Course>): CourseScheduleDraft {
 	const weeks = sortedUniqueWeeks(course.weeks);
-	const base = {
+	return {
 		dayOfWeek: course.dayOfWeek,
 		startPeriod: course.startPeriod,
 		endPeriod: course.endPeriod,
-		selectedWeeks: []
+		selectedWeeks: weeks,
+		recurrenceMode: weeks.length ? 'weeks' : 'all'
 	};
-	if (weeks.length === 0) return { ...base, recurrenceMode: 'all' };
-	return { ...base, recurrenceMode: 'weeks', selectedWeeks: weeks };
 }
 
 export function buildCourseSchedule(

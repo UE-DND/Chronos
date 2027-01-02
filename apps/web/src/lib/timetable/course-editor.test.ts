@@ -1,19 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createCourse, createTimetable, type Timetable } from '@chronos/core';
 import { createCourseEditor } from './course-editor.svelte';
-import type { AppShellController } from '#lib/app/app-shell.svelte.ts';
 
 const mocks = vi.hoisted(() => ({
 	saveCourse: vi.fn(),
 	deleteCourse: vi.fn(),
 	snackbarKey: vi.fn()
-}));
-
-vi.mock('#lib/services/app-engine.ts', () => ({
-	getAppController: () => ({
-		saveCourse: mocks.saveCourse,
-		deleteCourse: mocks.deleteCourse
-	})
 }));
 
 vi.mock('#lib/components/ui/snackbar-state.svelte.ts', () => ({
@@ -44,16 +36,15 @@ function timetable(patch: Partial<Timetable> = {}): Timetable {
 }
 
 function shellWith(currentTimetable: Timetable | null) {
-	const controller = { currentTimetable, todayIso: '2026-03-16' };
-	const shell = {
+	return {
 		state: { initialized: currentTimetable !== null },
-		controller
-	} as unknown as AppShellController;
-	return Object.assign(shell, {
-		setTimetable(timetable: Timetable | null) {
-			controller.currentTimetable = timetable;
+		controller: {
+			currentTimetable,
+			todayIso: '2026-03-16',
+			saveCourse: mocks.saveCourse,
+			deleteCourse: mocks.deleteCourse
 		}
-	});
+	};
 }
 
 describe('createCourseEditor', () => {
@@ -95,7 +86,7 @@ describe('createCourseEditor', () => {
 		editor.syncFromRoute();
 		expect(editor.isLoading).toBe(true);
 		expect(editor.draft).toBeNull();
-		shell.setTimetable(timetable({ courses: [existing] }));
+		shell.controller.currentTimetable = timetable({ courses: [existing] });
 		shell.state.initialized = true;
 		editor.syncFromRoute();
 		expect(editor.isLoading).toBe(false);
@@ -109,7 +100,7 @@ describe('createCourseEditor', () => {
 		const shell = shellWith(null);
 		const editor = createCourseEditor(shell, () => 'missing-course', vi.fn());
 		editor.syncFromRoute();
-		shell.setTimetable(timetable());
+		shell.controller.currentTimetable = timetable();
 		shell.state.initialized = true;
 		editor.syncFromRoute();
 		expect(editor.draft).toBeNull();
@@ -126,7 +117,7 @@ describe('createCourseEditor', () => {
 			startPeriod: 1,
 			endPeriod: 2
 		});
-		shell.setTimetable(timetable());
+		shell.controller.currentTimetable = timetable();
 		shell.state.initialized = true;
 		editor.syncFromRoute();
 		expect(editor.draft?.name).toBe('新课程');
@@ -146,7 +137,7 @@ describe('createCourseEditor', () => {
 		const editor = createCourseEditor(shell, () => existing.id, onDone);
 		editor.syncFromRoute();
 		editor.draft!.name = '未保存的修改';
-		shell.setTimetable(timetable({ id: 'timetable-b' }));
+		shell.controller.currentTimetable = timetable({ id: 'timetable-b' });
 		editor.syncFromRoute();
 
 		expect(editor.draft).toBeNull();
@@ -168,7 +159,7 @@ describe('createCourseEditor', () => {
 			startPeriod: 1,
 			endPeriod: 2
 		});
-		shell.setTimetable(timetable({ id: 'timetable-b' }));
+		shell.controller.currentTimetable = timetable({ id: 'timetable-b' });
 		editor.syncFromRoute();
 
 		expect(editor.draft).toMatchObject({
@@ -192,7 +183,7 @@ describe('createCourseEditor', () => {
 		const editor = createCourseEditor(shell, () => existing.id, vi.fn());
 		editor.syncFromRoute();
 		editor.draft!.name = '未保存的修改';
-		shell.setTimetable(timetable({ courses: [{ ...existing }] }));
+		shell.controller.currentTimetable = timetable({ courses: [{ ...existing }] });
 		editor.syncFromRoute();
 
 		expect(editor.draft?.name).toBe('未保存的修改');
@@ -213,7 +204,7 @@ describe('createCourseEditor', () => {
 			const onDone = vi.fn();
 			const editor = createCourseEditor(shell, () => existing.id, onDone);
 			editor.syncFromRoute();
-			shell.setTimetable(timetable({ id: 'timetable-b' }));
+			shell.controller.currentTimetable = timetable({ id: 'timetable-b' });
 
 			await editor[action]();
 
