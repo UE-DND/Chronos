@@ -184,8 +184,12 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK" > "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature.txt"
-          ACTUAL_CERTIFICATE="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/apk-signature.txt")"
-          [[ "$ACTUAL_CERTIFICATE" == "$PUBLIC_ANDROID_SIGNING_CERT_SHA256" ]] || { echo 'APK signing certificate mismatch'; exit 1; }
+          ACTUAL_CERTIFICATE="$(awk '/^Signer #1 certificate SHA-256 digest:/ {sub(/\r$/, "", $NF); print tolower($NF)}' "$RUNNER_TEMP/apk-signature.txt" | sort -u)"
+          if [[ "$ACTUAL_CERTIFICATE" != "$PUBLIC_ANDROID_SIGNING_CERT_SHA256" ]]; then
+            echo "APK signing certificate mismatch (expected: $PUBLIC_ANDROID_SIGNING_CERT_SHA256, actual: $ACTUAL_CERTIFICATE)" >&2
+            cat "$RUNNER_TEMP/apk-signature.txt" >&2
+            exit 1
+          fi
           FLAVOR="${CHRONOS_PROFILE#chronos-}"
           BASE_NAME="Chronos-${FLAVOR}-${{ needs.version.outputs.version }}"
           mkdir -p "$GITHUB_WORKSPACE/release-apks"
@@ -198,7 +202,12 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --min-sdk-version 21 --print-certs release-apks/*.apk > "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/apk-signature.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature.txt"
-          [[ "$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/apk-signature.txt")" == "$PUBLIC_ANDROID_SIGNING_CERT_SHA256" ]]
+          ACTUAL_CERTIFICATE="$(awk '/^Signer #1 certificate SHA-256 digest:/ {sub(/\r$/, "", $NF); print tolower($NF)}' "$RUNNER_TEMP/apk-signature.txt" | sort -u)"
+          if [[ "$ACTUAL_CERTIFICATE" != "$PUBLIC_ANDROID_SIGNING_CERT_SHA256" ]]; then
+            echo "APK signing certificate mismatch (expected: $PUBLIC_ANDROID_SIGNING_CERT_SHA256, actual: $ACTUAL_CERTIFICATE)" >&2
+            cat "$RUNNER_TEMP/apk-signature.txt" >&2
+            exit 1
+          fi
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

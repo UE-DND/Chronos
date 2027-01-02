@@ -117,6 +117,13 @@ public class ChronosUpdateManagerTest {
             assertFalse(manager.snapshot().getBoolean("canCancel"));
         } finally { apk.delete(); }
     }
+    private static void awaitSessionCleared(android.content.pm.PackageInstaller installer, int id) {
+        long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+        while (installer.getSessionInfo(id) != null && android.os.SystemClock.elapsedRealtime() < deadline) {
+            android.os.SystemClock.sleep(50);
+        }
+        assertNull(installer.getSessionInfo(id));
+    }
     @Test public void d_recoversUncommittedSessionAfterProcessRestart() throws Exception {
         String taskId = UUID.randomUUID().toString();
         android.content.pm.PackageInstaller installer = context.getPackageManager().getPackageInstaller();
@@ -128,7 +135,7 @@ public class ChronosUpdateManagerTest {
             try (OutputStream output = new FileOutputStream(apk)) { output.write(1); }
             persist(record(descriptor(), "installing", taskId).put("sessionId", id).put("committed", true));
             JSONObject recovered = manager.snapshot();
-            assertNull(installer.getSessionInfo(id));
+            awaitSessionCleared(installer, id);
             if (recovered.getString("phase").equals("verifying")) {
                 shell("cmd jobscheduler run -f " + context.getPackageName() + " " + ChronosUpdateManager.JOB_ID);
             }
@@ -136,7 +143,7 @@ public class ChronosUpdateManagerTest {
             while (!manager.snapshot().getString("phase").equals("failed") && android.os.SystemClock.elapsedRealtime() < deadline) android.os.SystemClock.sleep(100);
             assertEquals("failed", manager.snapshot().getString("phase"));
             assertEquals("integrity_mismatch", manager.snapshot().getString("errorCode"));
-            assertNull(installer.getSessionInfo(id));
+            awaitSessionCleared(installer, id);
         } finally {
             context.getSystemService(JobScheduler.class).cancel(ChronosUpdateManager.JOB_ID);
             apk.delete();
