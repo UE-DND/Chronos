@@ -6,7 +6,7 @@
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import type { Component } from 'svelte';
 	import { createAppShell } from '#lib/app/app-shell.svelte.ts';
-	import { getTimetableScreen } from '#lib/timetable/timetable-screen.svelte.ts';
+	import { createTimetableScreen } from '#lib/timetable/timetable-screen.svelte.ts';
 	import { createPlatformBootstrap } from '#lib/platform/platform-bootstrap.svelte.ts';
 	import Snackbar from '#lib/components/ui/Snackbar.svelte';
 	import { setContext } from 'svelte';
@@ -54,7 +54,7 @@
 	let { children } = $props();
 
 	const shell = createAppShell();
-	const timetableScreen = getTimetableScreen();
+	const timetableScreen = createTimetableScreen();
 	const shellTab = createShellTabController(shell.controller);
 	const platform = createPlatformBootstrap({ shell, timetableScreen, shellTab });
 

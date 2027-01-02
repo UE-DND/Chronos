@@ -6,12 +6,14 @@
 	let {
 		courseName,
 		week,
+		saving = false,
 		onCancel,
 		onConfirm,
 		children
 	}: {
 		courseName: string;
 		week: number;
+		saving?: boolean;
 		onCancel: () => void;
 		onConfirm: () => void;
 		children?: Snippet<[{ title: string; description: string; footer: Snippet }]>;
@@ -22,10 +24,10 @@
 </script>
 
 {#snippet footer()}
-	<Button variant="text" onclick={onCancel}>
+	<Button variant="text" disabled={saving} onclick={onCancel}>
 		{hostT('common.cancel')}
 	</Button>
-	<Button variant="filled" onclick={onConfirm}>
+	<Button variant="filled" disabled={saving} onclick={onConfirm}>
 		{hostT('common.delete')}
 	</Button>
 {/snippet}

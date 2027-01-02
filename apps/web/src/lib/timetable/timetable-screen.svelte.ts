@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { trackEvent } from '#lib/client/analytics.ts';
 import {
@@ -24,15 +25,21 @@ import { getHostPlatform } from '#lib/platform/host-platform.ts';
 
 const calendarService = new AcademicCalendarService();
 
-let sharedTimetableScreen: TimetableScreenController | null = null;
+type TimetableShell = {
+	state: Pick<AppShellController['state'], 'initialized'>;
+	controller: Pick<
+		AppShellController['controller'],
+		| 'currentTimetable'
+		| 'todayIso'
+		| 'now'
+		| 'resolveHolidays'
+		| 'rearrangeCourse'
+		| 'deleteCourseForWeek'
+	>;
+};
 
-export function getTimetableScreen(): TimetableScreenController {
-	sharedTimetableScreen ??= createTimetableScreen();
-	return sharedTimetableScreen;
-}
-
-function createTimetableScreen() {
-	let shellRef = $state<AppShellController | null>(null);
+export function createTimetableScreen() {
+	let shellRef = $state.raw<TimetableShell | null>(null);
 	const expandedSlots = new SvelteSet<string>();
 	const interaction = createTimetableInteraction({
 		onLongPressFeedback: () => {
@@ -45,12 +52,20 @@ function createTimetableScreen() {
 	let scrubWeek = $state<number | null>(null);
 	let displayedWeekMemory = $state(1);
 	let displayedWeekTimetableIdMemory = $state<string | null>(null);
-	let pendingWeekDelete = $state<{ course: Course; week: number } | null>(null);
+	let pendingWeekDelete = $state<{
+		timetableId: string;
+		courseId: string;
+		courseName: string;
+		week: number;
+		saving: boolean;
+	} | null>(null);
 
 	const timetable = $derived(shellRef?.controller.currentTimetable ?? null);
 	const drop = createTimetableDropController({
 		getTimetable: () => timetable,
 		save: (id, courseId, change) => shellRef!.controller.rearrangeCourse(courseId, change, id),
+		// A storage update can move the pager to a different week without local navigation.
+		onContextChange: interaction.exitEdit,
 		onError: () => snackbarKey('transfer.error.saveFailed'),
 		onSaved: () => trackEvent('timetable_course_reorder')
 	});
@@ -80,11 +95,15 @@ function createTimetableScreen() {
 			: null
 	);
 
-	$effect(() => {
-		const timetableId = timetable?.id ?? null;
-		if (displayedWeekTimetableIdMemory === timetableId) return;
-		displayedWeekMemory = displayedWeek;
-		displayedWeekTimetableIdMemory = timetableId;
+	// A layout survives route changes. A gesture or confirmation belongs to just one timetable.
+	const timetableId = $derived(timetable?.id ?? null);
+	$effect.pre(() => {
+		const id = timetableId;
+		untrack(() => {
+			resetInteractions();
+			displayedWeekMemory = displayedWeek;
+			displayedWeekTimetableIdMemory = id;
+		});
 	});
 
 	const hasLoadedAppState = $derived(shellRef?.state.initialized ?? false);
@@ -146,15 +165,22 @@ function createTimetableScreen() {
 		}
 	};
 
-	function init(shell: AppShellController) {
+	function init(shell: TimetableShell) {
 		if (shellRef) return;
 		shellRef = shell;
 	}
 
-	function destroy() {
+	function resetInteractions() {
+		expandedSlots.clear();
+		scrubWeek = null;
+		pendingWeekDelete = null;
 		drop.destroy();
-		shellRef = null;
 		interaction.destroy();
+	}
+
+	function destroy() {
+		resetInteractions();
+		shellRef = null;
 	}
 
 	function setDisplayedWeek(week: number) {
@@ -177,7 +203,14 @@ function createTimetableScreen() {
 	}
 
 	function requestWeekDelete(course: Course, week: number) {
-		pendingWeekDelete = { course, week };
+		if (timetableId === null) return;
+		pendingWeekDelete = {
+			timetableId,
+			courseId: course.id,
+			courseName: course.name,
+			week,
+			saving: false
+		};
 	}
 
 	function cancelWeekDelete() {
@@ -186,21 +219,30 @@ function createTimetableScreen() {
 
 	async function confirmWeekDelete() {
 		const pending = pendingWeekDelete;
-		if (!pending) return;
-
-		if (!timetable) {
+		if (!pending || pending.saving) return;
+		if (!shellRef || pending.timetableId !== timetableId) {
 			pendingWeekDelete = null;
 			return;
 		}
 
+		pending.saving = true;
 		try {
-			await shellRef?.controller.deleteCourseForWeek(pending.course.id, pending.week, timetable.id);
-			pendingWeekDelete = null;
-			trackEvent('timetable_course_delete_week');
-			haptic.warning();
+			await shellRef.controller.deleteCourseForWeek(
+				pending.courseId,
+				pending.week,
+				pending.timetableId
+			);
 		} catch {
-			snackbarKey('transfer.error.saveFailed');
+			if (pending === pendingWeekDelete) {
+				pending.saving = false;
+				snackbarKey('transfer.error.saveFailed');
+			}
+			return;
 		}
+		trackEvent('timetable_course_delete_week');
+		if (pending !== pendingWeekDelete) return;
+		pendingWeekDelete = null;
+		haptic.warning();
 	}
 
 	return {

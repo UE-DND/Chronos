@@ -106,12 +106,6 @@
 		}
 		screen.interaction.exitEdit();
 	}
-
-	$effect(() => {
-		if (!active && screenState.isEditing) {
-			screen.interaction.exitEdit();
-		}
-	});
 </script>
 
 <svelte:window onkeydown={active ? onWindowKeydown : undefined} />
@@ -156,8 +150,9 @@
 	{const DeleteConfirm = $derived(WeekDeleteConfirmation)}
 	{const Sheet = $derived(BottomSheet)}
 	<DeleteConfirm
-		courseName={pendingWeekDelete.course.name}
+		courseName={pendingWeekDelete.courseName}
 		week={pendingWeekDelete.week}
+		saving={pendingWeekDelete.saving}
 		onCancel={() => (weekDeleteSheetOpen = false)}
 		onConfirm={() => void screen.confirmWeekDelete()}
 	>
