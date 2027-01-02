@@ -61,7 +61,7 @@ vp run dev
 
 测试文件放在对应模块旁边，用 `.test.ts` 或 `.spec.ts` 命名。提交前运行 `vp run check` 和 `vp run test`。改动范围清楚时，开发过程中可以先跑相关文件，结束前再跑完整套件。只改文档时可以不跑测试，但至少运行 `vp fmt --check <文件>` 和 `git diff --check`。
 
-`vp run check` 还会检查运行时依赖、源码导入和 Svelte 脚本，并同时解析 Web 与 Mobile 的平台别名。生产 Web 构建会再检查最终模块图，避免把 Capacitor 打进纯 Web 产物。
+`vp run check` 还会检查运行时依赖、源码导入和 Svelte 脚本，按 Web 与 Mobile 的平台别名分别检查静态循环依赖。只引用类型时使用 `import type`，避免保留模块副作用。生产 Web 构建会再检查最终模块图，避免把 Capacitor 打进纯 Web 产物。
 
 改了官方插件时，运行 `vp run build:official-plugins` 或相应的应用构建，并核对安装、激活和相关界面。领域、HTML 解析、分享往返和浏览器导入共用同一组[课表场景](packages/core/tests/fixtures/README.md)。新增场景时，输入和预期结果一起维护。
 
@@ -124,6 +124,8 @@ Android 发布构建与 Quality 并行准备 APK。插件历史写入、部署�
 
 公开的引擎状态、课表事件和 UI 快照是只读的领域视图。数据进入引擎时会复制并冻结，读取时不再整份复制。编辑表单使用单独的草稿。新增、修改、删除、按周删除和拖动课程，都通过语义动作提交到最新的已保存课表，而不是把界面上的旧课程列表整份写回。细节见 [ADR 0051](.agents/docs/adr/0051-atomic-domain-and-plugin-boundaries.md)。
 
+修改课表发布逻辑时，从 [TimetableState](packages/core/src/runtime/engine/timetable-state.ts) 查看选择和快照如何同步。修改插件启动或回滚时，从 [PluginRuntimeReconciler](apps/web/src/lib/services/official-plugins/runtime-reconcile.ts) 查看安装修订如何与运行实例核对。宿主会话的资源归属、跨窗口竞态和依赖检查范围见 [ADR 0053](.agents/docs/adr/0053-runtime-ownership-and-synchronization.md)。
+
 ### 错误处理
 
 缺少数据、正常的空结果和执行失败要分开表示。存储查询只在记录不存在时返回 `null`。数据库访问、反序列化和映射失败要向上传递，不能用空列表或默认配置代替。核心启动会等本地课表列表和当前课表都读取成功。
@@ -138,7 +140,7 @@ Android 发布构建与 Quality 并行准备 APK。插件历史写入、部署�
 
 ### 文案
 
-宿主翻译在 `apps/web/messages/{locale}.json`。插件翻译和插件源码放在一起，通常是各包的 `src/messages.ts`。宿主界面用 `hostT`，插件文案用插件提供的 `t` 或 `pluginText`。改文案时同时看 `zh-cn` 和 `en`。
+宿主翻译在 `apps/web/src/lib/i18n/host-messages/{zh-cn,en}.ts`，启动失败提示共用同目录的 `startup.ts`。插件翻译和插件源码放在一起，通常是各包的 `src/messages.ts`。宿主界面用 `hostT`，插件文案用插件提供的 `t` 或 `pluginText`。改文案时同时看 `zh-cn` 和 `en`。
 
 ### 构建缓存
 
